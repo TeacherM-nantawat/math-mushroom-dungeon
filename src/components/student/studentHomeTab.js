@@ -1,0 +1,310 @@
+import Swal from 'sweetalert2';
+import { iconHtml, refreshIcons } from '../../lib/icons.js';
+import { ACTIVE_ACHIEVEMENTS_LIST, DEFERRED_ACHIEVEMENTS_REPORT } from '../../services/titlesConfig.js';
+import { uploadStudentProfilePic, upgradeStats, syncAndEquipTitle } from '../../services/rpgService.js';
+
+let newsTimer = null;
+
+export function renderStudentHomeTab(containerEl, { profile, rpg, news, onReload }) {
+  const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+  const avatarSrc = profile.profile_pic_url || 'https://placehold.co/150x150/141d2e/2dd4bf?text=MUSH';
+  const availPts = Number(rpg.available_points || 0);
+
+  containerEl.innerHTML = `
+    <div class="fade-in">
+      <!-- การ์ดโปรไฟล์ & สเตตัส 5 ค่า -->
+      <div class="dungeon-panel" style="text-align:center; margin-bottom:18px; position:relative; overflow:hidden;">
+        <div style="position:absolute; top:0; left:0; right:0; height:84px; background:linear-gradient(135deg, rgba(45,212,191,0.16), rgba(139,92,246,0.18)); border-bottom:1px solid var(--border-arcane);"></div>
+
+        <div style="position:relative; z-index:2; width:104px; height:104px; margin:10px auto 12px;">
+          <img id="stu-profile-img" src="${avatarSrc}" alt="Avatar"
+               style="width:100%; height:100%; border-radius:50%; object-fit:cover; border:3px solid var(--spore-cyan); box-shadow:var(--glow-cyan); cursor:zoom-in;" />
+          <button id="btn-change-avatar" title="เปลี่ยนรูปโปรไฟล์"
+                  style="position:absolute; bottom:0; right:0; width:34px; height:34px; border-radius:50%; border:2px solid #0f1623; background:var(--arcane-gold); color:#1f1100; cursor:pointer; display:flex; align-items:center; justify-content:center;">
+            ${iconHtml('camera', 16)}
+          </button>
+          <input type="file" id="input-avatar-file" accept="image/*" style="display:none;" />
+        </div>
+
+        <h3 style="font-size:1.15rem; color:#fff; margin-bottom:6px;">${profile.full_name}</h3>
+
+        <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <button id="btn-open-titles" class="badge-arcane badge-gold" style="cursor:pointer; padding:6px 12px;">
+            ${iconHtml('medal', 14)} <span id="home-title-text">${rpg.equipped_title || 'ยังไม่มีฉายา'}</span>
+          </button>
+          <span class="badge-arcane badge-cyan">${iconHtml('briefcase', 13)} ${rpg.career_name || 'นักเดินทางฝึกหัด'}</span>
+        </div>
+
+        <!-- กริด 5 สเตตัส -->
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap:10px; margin-top:16px;">
+          <div class="stat-tile"><span style="color:#f59e0b;">${iconHtml('zap', 20)}</span><span class="stat-name">พลังงาน</span><strong class="font-num">${fmt(rpg.energy)}</strong></div>
+          <div class="stat-tile"><span style="color:#38bdf8;">${iconHtml('brain', 20)}</span><span class="stat-name">ความรู้</span><strong class="font-num">${fmt(rpg.knowledge)}</strong></div>
+          <div class="stat-tile"><span style="color:#10b981;">${iconHtml('smile', 20)}</span><span class="stat-name">ความสุข</span><strong class="font-num">${fmt(rpg.happiness)}</strong></div>
+          <div class="stat-tile"><span style="color:#a78bfa;">${iconHtml('briefcase', 20)}</span><span class="stat-name">ความน่าเชื่อถือ</span><strong class="font-num">${fmt(rpg.credit)}</strong></div>
+          <div class="stat-tile"><span style="color:#2dd4bf;">${iconHtml('clover', 20)}</span><span class="stat-name">โชค</span><strong class="font-num">${fmt(rpg.luck)}</strong></div>
+        </div>
+
+        <button id="btn-upgrade-stats" class="${availPts > 0 ? 'btn-gold' : 'btn-ghost'}" style="width:100%; margin-top:16px;" ${availPts <= 0 ? 'disabled' : ''}>
+          ${iconHtml('arrow-up-right', 16)} อัปเกรดสถานะ / แลกเงิน (พอยต์คงเหลือ: ${availPts})
+        </button>
+      </div>
+
+      <!-- แถบข่าวสาร (News Ticker) -->
+      <div class="dungeon-panel" style="padding:14px 18px; margin-bottom:18px; border-color:var(--border-gold); background:linear-gradient(135deg, rgba(245,158,11,0.12), rgba(18,26,41,0.9)); display:flex; align-items:center; gap:12px;">
+        <span style="color:var(--arcane-gold-light); flex-shrink:0;">${iconHtml('megaphone', 20)}</span>
+        <div id="home-news-slot" style="flex:1; font-size:0.88rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+          ไม่มีประกาศสถานการณ์ปัจจุบัน
+        </div>
+      </div>
+
+      <!-- ภาพรวมความมั่งคั่ง -->
+      <div class="dungeon-panel">
+        <h3 style="font-size:1rem; color:var(--spore-cyan); margin-bottom:14px; display:flex; align-items:center; gap:8px;">
+          ${iconHtml('wallet', 18)} ภาพรวมความมั่งคั่ง & รายการหักรายสัปดาห์
+        </h3>
+
+        <div class="wealth-grid" style="margin-bottom:12px;">
+          <div class="wealth-card wealth-highlight">
+            <div class="wealth-label">${iconHtml('gem', 14)} ความมั่งคั่งสุทธิ (Net Worth)</div>
+            <div class="wealth-val font-num" style="color:var(--arcane-gold-light);">฿${fmt(rpg.net_worth)}</div>
+          </div>
+          <div class="wealth-card">
+            <div class="wealth-label">${iconHtml('coins', 14)} เงินสด (Cash)</div>
+            <div class="wealth-val font-num" style="color:var(--spore-cyan);">฿${fmt(rpg.cash)}</div>
+          </div>
+          <div class="wealth-card">
+            <div class="wealth-label">${iconHtml('landmark', 14)} เงินฝากธนาคาร (Saving + Fixed)</div>
+            <div class="wealth-val font-num">฿${fmt(Number(rpg.bank_saving || 0) + Number(rpg.bank_fixed || 0))}</div>
+          </div>
+          <div class="wealth-card">
+            <div class="wealth-label">${iconHtml('trending-up', 14)} มูลค่าการลงทุน (Invest)</div>
+            <div class="wealth-val font-num" style="color:#38bdf8;">฿${fmt(rpg.invest_value)}</div>
+          </div>
+          <div class="wealth-card">
+            <div class="wealth-label">${iconHtml('file-warning', 14)} หนี้สินคงค้าง (Debt)</div>
+            <div class="wealth-val font-num" style="color:var(--crimson-danger);">฿${fmt(rpg.debt)}</div>
+          </div>
+          <div class="wealth-card">
+            <div class="wealth-label">${iconHtml('piggy-bank', 14)} กองทุนบำนาญสะสม (Week 20)</div>
+            <div class="wealth-val font-num" style="color:#a78bfa;">฿${fmt(rpg.pension_total)}</div>
+          </div>
+        </div>
+
+        <div style="background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.28); border-radius:12px; padding:12px 14px;">
+          <div style="font-size:0.8rem; color:#fca5a5; font-weight:600; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
+            ${iconHtml('calendar-clock', 15)} รายการหักเงินอัตโนมัติ (ทุกวันศุกร์ 17:00 น.)
+          </div>
+          <div style="display:flex; justify-content:space-around; flex-wrap:wrap; gap:8px; font-size:0.84rem;" class="font-num">
+            <span>ฝากประจำ: <b style="color:#fca5a5;">฿${fmt(Math.abs(rpg.deduct_fixed || 0))}</b></span>
+            <span>หักหนี้: <b style="color:#fca5a5;">฿${fmt(Math.abs(rpg.deduct_debt || 0))}</b></span>
+            <span>บำนาญ: <b style="color:#fca5a5;">฿${fmt(Math.abs(rpg.deduct_pension || 0))}</b></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  refreshIcons();
+
+  // News Ticker Rotation
+  if (newsTimer) clearInterval(newsTimer);
+  const newsSlot = document.getElementById('home-news-slot');
+  if (news && news.length > 0) {
+    let idx = 0;
+    const renderNewsItem = (n) => {
+      const valText = n.amount_display ? `: <b style="color:var(--arcane-gold-light);" class="font-num">${n.amount_display}</b> ${n.unit || ''}` : '';
+      const detText = n.detail ? ` <span style="color:var(--text-secondary);">| ${n.detail}</span>` : '';
+      newsSlot.innerHTML = `<b>${n.title}</b>${valText}${detText}`;
+    };
+    renderNewsItem(news[0]);
+    if (news.length > 1) {
+      newsTimer = setInterval(() => {
+        idx = (idx + 1) % news.length;
+        renderNewsItem(news[idx]);
+      }, 4000);
+    }
+  }
+
+  // Lightbox Zoom
+  document.getElementById('stu-profile-img').onclick = () => {
+    Swal.fire({ imageUrl: avatarSrc, imageAlt: profile.full_name, showConfirmButton: false, showCloseButton: true });
+  };
+
+  // Upload Avatar to Google Drive
+  const fileInput = document.getElementById('input-avatar-file');
+  document.getElementById('btn-change-avatar').onclick = () => fileInput.click();
+  fileInput.onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) return Swal.fire('ไฟล์ใหญ่เกินไป', 'จำกัดขนาดภาพไม่เกิน 3MB', 'warning');
+
+    const reader = new FileReader();
+    reader.onload = async (evt) => {
+      document.getElementById('global-loader').style.display = 'flex';
+      try {
+        const newUrl = await uploadStudentProfilePic(profile.id, profile.member_id, evt.target.result, file.type);
+        profile.profile_pic_url = newUrl;
+        document.getElementById('global-loader').style.display = 'none';
+        Swal.fire({ icon: 'success', title: 'อัปเดตโปรไฟล์สำเร็จ', timer: 1400, showConfirmButton: false });
+        onReload();
+      } catch (err) {
+        document.getElementById('global-loader').style.display = 'none';
+        Swal.fire('อัปโหลดไม่สำเร็จ', err.message, 'error');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // เปิดคลังฉายา (ซิงก์และคัดกรองฉายา v1.0.0)
+  document.getElementById('btn-open-titles').onclick = () => openTitlesModal(onReload);
+
+  // อัปเกรดสเตตัส / แลกเงิน (แก้บั๊ก calcUpgPts แล้ว)
+  if (availPts > 0) {
+    document.getElementById('btn-upgrade-stats').onclick = () => openUpgradeStatsModal(availPts, onReload);
+  }
+}
+
+async function openTitlesModal(onReload) {
+  document.getElementById('global-loader').style.display = 'flex';
+  try {
+    const res = await syncAndEquipTitle(null);
+    document.getElementById('global-loader').style.display = 'none';
+
+    const unlocked = res.unlocked_ids || [];
+    const customList = (res.custom_titles || []).map((c) => ({ ...c, icon: 'star', isCustom: true }));
+    const allTitles = [...ACTIVE_ACHIEVEMENTS_LIST, ...customList];
+
+    customList.forEach((c) => { if (!unlocked.includes(c.id)) unlocked.push(c.id); });
+
+    const cardsHtml = allTitles.map((t) => {
+      const isUnlocked = unlocked.includes(t.id);
+      const isEquipped = res.equipped === t.name;
+      const showName = !isUnlocked && t.isHidden ? '??? (ฉายาลับ)' : t.name;
+      const showDesc = !isUnlocked && t.isHidden ? 'เงื่อนไขถูกซ่อนไว้ จงค้นหาด้วยตัวเอง' : t.desc;
+      const showIcon = !isUnlocked && t.isHidden ? 'help-circle' : t.icon;
+
+      return `
+        <div class="title-item-card ${isEquipped ? 'equipped' : (isUnlocked ? 'unlocked' : 'locked')}"
+             ${isUnlocked && !isEquipped ? `data-equip-title="${t.name}"` : ''}>
+          <div style="width:40px; height:40px; border-radius:10px; background:rgba(245,158,11,0.12); color:${isUnlocked ? '#fcd34d' : '#64748b'}; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+            ${iconHtml(showIcon, 20)}
+          </div>
+          <div style="flex:1; text-align:left;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <b style="color:${isUnlocked ? '#fff' : '#94a3b8'}; font-size:0.9rem;">${showName}</b>
+              ${isUnlocked ? `<span class="badge-arcane badge-gold font-num">฿${Number(t.rewardCash || 0).toLocaleString()}</span>` : ''}
+            </div>
+            <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;">${showDesc}</div>
+            <div style="font-size:0.72rem; margin-top:4px; color:${isEquipped ? '#10b981' : (isUnlocked ? '#38bdf8' : '#ef4444')};">
+              ${isEquipped ? 'กำลังสวมใส่อยู่' : (isUnlocked ? 'คลิกเพื่อสวมใส่ฉายา' : 'ยังไม่ปลดล็อก')}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const deferredHtml = DEFERRED_ACHIEVEMENTS_REPORT.map(
+      (g) => `<div style="margin-bottom:4px;"><b>${g.group}:</b> ${g.ids.join(', ')}</div>`
+    ).join('');
+
+    await Swal.fire({
+      title: `คลังฉายา (${unlocked.length} / ${allTitles.length})`,
+      html: `
+        <div style="max-height:52vh; overflow-y:auto; padding-right:4px;">${cardsHtml}</div>
+        <details style="margin-top:12px; text-align:left; font-size:0.75rem; background:rgba(7,10,16,0.6); padding:10px; border-radius:10px; border:1px solid var(--border-subtle);">
+          <summary style="cursor:pointer; color:var(--arcane-gold-light); font-weight:600;">ฉายาที่พักไว้ชั่วคราวใน v1.0.0 (28 ฉายา)</summary>
+          <div style="margin-top:6px; color:var(--text-secondary); line-height:1.5;">${deferredHtml}</div>
+        </details>
+      `,
+      showConfirmButton: false,
+      showCloseButton: true,
+      customClass: { popup: 'swal-wide' },
+      didOpen: () => {
+        refreshIcons();
+        document.querySelectorAll('[data-equip-title]').forEach((el) => {
+          el.onclick = async () => {
+            const titleName = el.dataset.equipTitle;
+            Swal.close();
+            document.getElementById('global-loader').style.display = 'flex';
+            try {
+              await syncAndEquipTitle(titleName);
+              document.getElementById('global-loader').style.display = 'none';
+              Swal.fire({ icon: 'success', title: 'เปลี่ยนฉายาสำเร็จ', text: titleName, timer: 1200, showConfirmButton: false });
+              onReload();
+            } catch (err) {
+              document.getElementById('global-loader').style.display = 'none';
+              Swal.fire('ผิดพลาด', err.message, 'error');
+            }
+          };
+        });
+      }
+    });
+  } catch (err) {
+    document.getElementById('global-loader').style.display = 'none';
+    Swal.fire('ผิดพลาด', err.message, 'error');
+  }
+}
+
+async function openUpgradeStatsModal(maxPts, onReload) {
+  const res = await Swal.fire({
+    title: 'อัปเกรดสถานะ / แลกเงินสด',
+    html: `
+      <div style="background:rgba(45,212,191,0.1); border:1px solid var(--border-arcane); padding:10px; border-radius:10px; margin-bottom:12px;">
+        พอยต์คงเหลือ: <b id="upg-avail" class="font-num" style="font-size:1.2rem; color:#10b981;">${maxPts}</b> พอยต์
+      </div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; text-align:left; font-size:0.82rem;">
+        <div><label>พลังงาน (+1)</label><input type="number" id="upg-energy" class="dungeon-input font-num" min="0" value="0" /></div>
+        <div><label>ความรู้ (+1)</label><input type="number" id="upg-knowledge" class="dungeon-input font-num" min="0" value="0" /></div>
+        <div><label>ความสุข (+1)</label><input type="number" id="upg-happiness" class="dungeon-input font-num" min="0" value="0" /></div>
+        <div><label>ความน่าเชื่อถือ (+1)</label><input type="number" id="upg-credit" class="dungeon-input font-num" min="0" value="0" /></div>
+        <div><label>โชค (+1)</label><input type="number" id="upg-luck" class="dungeon-input font-num" min="0" value="0" /></div>
+        <div><label style="color:#fcd34d;">แลกเงินสด (1:1,000฿)</label><input type="number" id="upg-money" class="dungeon-input font-num" min="0" value="0" style="border-color:var(--arcane-gold);" /></div>
+      </div>
+      <div id="upg-warning" style="color:#ef4444; font-size:0.82rem; margin-top:10px; display:none; font-weight:600;">พอยต์ไม่เพียงพอ! กรุณาลดจำนวนลง</div>
+    `,
+    showCancelButton: true,
+    confirmButtonText: 'ยืนยันอัปเกรด',
+    confirmButtonColor: '#2dd4bf',
+    didOpen: () => {
+      const ids = ['upg-energy', 'upg-knowledge', 'upg-happiness', 'upg-credit', 'upg-luck', 'upg-money'];
+      const recalc = () => {
+        const sum = ids.reduce((acc, id) => acc + Math.max(0, Number(document.getElementById(id).value) || 0), 0);
+        const rem = maxPts - sum;
+        const availEl = document.getElementById('upg-avail');
+        const warnEl = document.getElementById('upg-warning');
+        availEl.textContent = rem;
+        availEl.style.color = rem < 0 ? '#ef4444' : '#10b981';
+        warnEl.style.display = rem < 0 ? 'block' : 'none';
+        Swal.getConfirmButton().disabled = (rem < 0 || sum === 0);
+      };
+      ids.forEach((id) => document.getElementById(id).addEventListener('input', recalc));
+      recalc();
+    },
+    preConfirm: () => {
+      const payload = {
+        energy: Number(document.getElementById('upg-energy').value) || 0,
+        knowledge: Number(document.getElementById('upg-knowledge').value) || 0,
+        happiness: Number(document.getElementById('upg-happiness').value) || 0,
+        credit: Number(document.getElementById('upg-credit').value) || 0,
+        luck: Number(document.getElementById('upg-luck').value) || 0,
+        moneyPts: Number(document.getElementById('upg-money').value) || 0
+      };
+      const total = payload.energy + payload.knowledge + payload.happiness + payload.credit + payload.luck + payload.moneyPts;
+      if (total <= 0) { Swal.showValidationMessage('กรุณาระบุอย่างน้อย 1 แต้ม'); return false; }
+      if (total > maxPts) { Swal.showValidationMessage('พอยต์ไม่เพียงพอ'); return false; }
+      return payload;
+    }
+  });
+
+  if (!res.isConfirmed) return;
+  document.getElementById('global-loader').style.display = 'flex';
+  try {
+    const out = await upgradeStats(res.value);
+    document.getElementById('global-loader').style.display = 'none';
+    await Swal.fire('สำเร็จ', out.message, 'success');
+    onReload();
+  } catch (err) {
+    document.getElementById('global-loader').style.display = 'none';
+    Swal.fire('ผิดพลาด', err.message, 'error');
+  }
+}

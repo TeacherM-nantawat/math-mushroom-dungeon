@@ -1,0 +1,343 @@
+import Swal from 'sweetalert2';
+import { iconHtml, refreshIcons } from '../lib/icons.js';
+import { loginWithEmail, requestMembership, submitPinAction } from '../services/authService.js';
+
+export function renderLoginView(rootEl, onAuthenticated) {
+  rootEl.innerHTML = `
+    <div class="portal-stage fade-in">
+      <!-- เอฟเฟกต์แสงเวทมนตร์และบรรยากาศแฟนตาซีพื้นหลัง -->
+      <div class="portal-ambient-glow" aria-hidden="true"></div>
+
+      <!-- กรอบซีนซุ้มประตูเห็ดแบบเต็มภาพ (ใช้ภาพต้นฉบับจริง 100%) -->
+      <div class="mushroom-scene-frame">
+        <div class="mushroom-scene-aura" aria-hidden="true"></div>
+
+        <!-- กล่องฟอร์มที่วางซ้อนพอดีเป๊ะในช่องโถงประตู -->
+        <div class="portal-doorway-box">
+          <div class="portal-tabs">
+            <button class="portal-tab active" id="tab-portal-login">
+              ${iconHtml('key-round', 15)} เข้าสู่ระบบ
+            </button>
+            <button class="portal-tab" id="tab-portal-register">
+              ${iconHtml('mail-plus', 15)} ขอสมัครสมาชิก
+            </button>
+          </div>
+
+          <!-- Form 1: Login ด้วย Email & Password -->
+          <form id="form-dungeon-login">
+            <div class="input-icon-wrap">
+              <span class="input-icon-left">${iconHtml('mail', 16)}</span>
+              <input type="email" id="login-email" class="dungeon-input portal-pill-input" placeholder="อีเมลที่ลงทะเบียนไว้กับครู" required autocomplete="email" />
+            </div>
+
+            <div class="input-icon-wrap">
+              <span class="input-icon-left">${iconHtml('lock', 16)}</span>
+              <input type="password" id="login-password" class="dungeon-input portal-pill-input" style="padding-right:42px;" placeholder="รหัสผ่านเข้าดันเจี้ยน" required />
+              <span class="input-icon-right" id="toggle-login-pass">${iconHtml('eye', 16)}</span>
+            </div>
+
+            <button type="submit" class="btn-portal-gold" style="width:100%; margin-top:2px;">
+              ${iconHtml('door-open', 18)} เปิดประตูซุ้มเห็ดเข้าสู่ระบบ
+            </button>
+
+            <div class="portal-helper-text">
+              ใช้ได้เฉพาะอีเมลที่ครูเอ็มลงทะเบียนไว้เท่านั้น หากยังไม่มีบัญชีให้กดแท็บ "ขอสมัครสมาชิก"
+            </div>
+          </form>
+
+          <!-- Form 2: ขอสมัครสมาชิก -->
+          <form id="form-dungeon-register" style="display:none;">
+            <div class="input-icon-wrap">
+              <span class="input-icon-left">${iconHtml('mail', 15)}</span>
+              <input type="email" id="reg-email" class="dungeon-input portal-pill-input" placeholder="อีเมลของคุณ (สำหรับรับรหัสผ่าน)" required />
+            </div>
+
+            <div class="form-grid-2">
+              <div class="input-icon-wrap">
+                <span class="input-icon-left">${iconHtml('hash', 15)}</span>
+                <input type="text" id="reg-sid" class="dungeon-input portal-pill-input" placeholder="เลขประจำตัว นร." required />
+              </div>
+              <div class="input-icon-wrap custom-select-wrap" id="reg-class-wrap">
+                <span class="input-icon-left">${iconHtml('graduation-cap', 15)}</span>
+                <input type="hidden" id="reg-class" value="ม.5" />
+                <button type="button" class="dungeon-input portal-pill-input custom-select-trigger" id="reg-class-trigger" aria-haspopup="listbox" aria-expanded="false">
+                  <span id="reg-class-label">ม.5</span>
+                  <span class="custom-select-arrow">${iconHtml('chevron-down', 15)}</span>
+                </button>
+                <div class="custom-select-menu" id="reg-class-menu" role="listbox">
+                  <div class="custom-select-option" data-value="ม.1">ม.1</div>
+                  <div class="custom-select-option" data-value="ม.2">ม.2</div>
+                  <div class="custom-select-option" data-value="ม.3">ม.3</div>
+                  <div class="custom-select-option" data-value="ม.4">ม.4</div>
+                  <div class="custom-select-option selected" data-value="ม.5">ม.5</div>
+                  <div class="custom-select-option" data-value="ม.6">ม.6</div>
+                  <div class="custom-select-option" data-value="อื่นๆ">อื่นๆ / บุคคลทั่วไป</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-grid-name-room">
+              <div class="input-icon-wrap">
+                <span class="input-icon-left">${iconHtml('user', 15)}</span>
+                <input type="text" id="reg-fullname" class="dungeon-input portal-pill-input" placeholder="ชื่อ - นามสกุล" required />
+              </div>
+              <div class="input-icon-wrap">
+                <span class="input-icon-left">${iconHtml('door-closed', 15)}</span>
+                <input type="text" id="reg-room" class="dungeon-input portal-pill-input" placeholder="ห้อง" />
+              </div>
+            </div>
+
+            <div class="input-icon-wrap">
+              <span class="input-icon-left">${iconHtml('message-square', 15)}</span>
+              <input type="text" id="reg-note" class="dungeon-input portal-pill-input" value="ต้องการร่วมกิจกรรม" placeholder="ข้อความถึงครูเอ็ม" />
+            </div>
+
+            <button type="submit" class="btn-portal-gold" style="width:100%;">
+              ${iconHtml('send', 16)} ส่งคำขอเข้าร่วมกิจกรรมทางเมล
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <footer class="portal-footer">
+        พัฒนาโดย <span class="portal-footer-author">นายนันทวัฒน์ ขันธวุธ (ครูเอ็ม)</span> | กลุ่มสาระการเรียนรู้คณิตศาสตร์<br>
+        โรงเรียนวิทยาศาสตร์จุฬาภรณราชวิทยาลัย กาฬสินธุ์ &bull; Math Mushroom Dungeon v1.0.0
+      </footer>
+    </div>
+  `;
+
+  refreshIcons();
+
+  // ควบคุม Custom Dropdown เลือกระดับชั้นแบบโค้งมน
+  const classWrap = document.getElementById('reg-class-wrap');
+  const classTrigger = document.getElementById('reg-class-trigger');
+  const classMenu = document.getElementById('reg-class-menu');
+  const classInput = document.getElementById('reg-class');
+  const classLabel = document.getElementById('reg-class-label');
+
+  classTrigger.onclick = (e) => {
+    e.stopPropagation();
+    const isOpen = classWrap.classList.toggle('open');
+    classTrigger.setAttribute('aria-expanded', isOpen);
+  };
+
+  classMenu.querySelectorAll('.custom-select-option').forEach((opt) => {
+    opt.onclick = (e) => {
+      e.stopPropagation();
+      classInput.value = opt.dataset.value;
+      classLabel.textContent = opt.textContent.trim();
+      classMenu.querySelectorAll('.custom-select-option').forEach((o) => o.classList.remove('selected'));
+      opt.classList.add('selected');
+      classWrap.classList.remove('open');
+      classTrigger.setAttribute('aria-expanded', 'false');
+    };
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!document.body.contains(classWrap)) return;
+    if (!classWrap.contains(e.target)) {
+      classWrap.classList.remove('open');
+      classTrigger.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  const tabLogin = document.getElementById('tab-portal-login');
+  const tabReg = document.getElementById('tab-portal-register');
+  const formLogin = document.getElementById('form-dungeon-login');
+  const formReg = document.getElementById('form-dungeon-register');
+
+  tabLogin.onclick = () => {
+    tabLogin.classList.add('active');
+    tabReg.classList.remove('active');
+    formLogin.style.display = 'block';
+    formReg.style.display = 'none';
+  };
+
+  tabReg.onclick = () => {
+    tabReg.classList.add('active');
+    tabLogin.classList.remove('active');
+    formReg.style.display = 'block';
+    formLogin.style.display = 'none';
+  };
+
+  document.getElementById('toggle-login-pass').onclick = () => {
+    const inp = document.getElementById('login-password');
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+  };
+
+  formLogin.onsubmit = async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('login-email').value;
+    const pass = document.getElementById('login-password').value;
+
+    const loader = document.getElementById('global-loader');
+    loader.style.display = 'flex';
+    try {
+      const user = await loginWithEmail(email, pass);
+      loader.style.display = 'none';
+      await onAuthenticated(user);
+    } catch (err) {
+      loader.style.display = 'none';
+      Swal.fire({ icon: 'error', title: 'เข้าสู่ดันเจี้ยนไม่สำเร็จ', text: err.message, confirmButtonColor: '#ef4444' });
+    }
+  };
+
+  formReg.onsubmit = async (e) => {
+    e.preventDefault();
+    const payload = {
+      email: document.getElementById('reg-email').value,
+      studentSid: document.getElementById('reg-sid').value,
+      fullName: document.getElementById('reg-fullname').value,
+      className: document.getElementById('reg-class').value,
+      room: document.getElementById('reg-room').value,
+      note: document.getElementById('reg-note').value
+    };
+
+    const loader = document.getElementById('global-loader');
+    loader.style.display = 'flex';
+    try {
+      const res = await requestMembership(payload);
+      loader.style.display = 'none';
+      await Swal.fire({
+        icon: 'success',
+        title: 'ส่งคำขอเข้าร่วมสำเร็จ',
+        html: `
+          <div style="text-align:left; font-size:0.88rem; line-height:1.7;">
+            รหัสสมาชิกของคุณที่ถูกสร้างรอไว้คือ:<br>
+            <div style="text-align:center; margin:10px 0; padding:10px; background:rgba(45,212,191,0.12); border:1px dashed #2dd4bf; border-radius:10px;">
+              <strong class="font-num" style="font-size:1.25rem; color:#2dd4bf;">${res.request.provisional_member_id}</strong>
+            </div>
+            ${res.mailMsg}<br>
+            เมื่อคุณครูอนุมัติแล้ว จะส่งรหัสผ่านกลับไปที่อีเมล <b>${payload.email}</b> ครับ
+          </div>
+        `,
+        confirmButtonColor: '#2dd4bf'
+      });
+      formReg.reset();
+      classInput.value = 'ม.5';
+      classLabel.textContent = 'ม.5';
+      classMenu.querySelectorAll('.custom-select-option').forEach((o) => {
+        o.classList.toggle('selected', o.dataset.value === 'ม.5');
+      });
+      tabLogin.click();
+    } catch (err) {
+      loader.style.display = 'none';
+      Swal.fire({ icon: 'error', title: 'ส่งคำขอไม่สำเร็จ', text: err.message });
+    }
+  };
+}
+
+// ระบบบังคับตั้ง/ยืนยัน 2FA PIN 6 หลัก (กล่องสี่เหลี่ยม 6 ช่อง)
+export async function promptTwoFactorPinModal(profile) {
+  const isFirstTime = !profile.has_pin;
+
+  const buildBoxes = (id) => {
+    let html = `<div class="pin-boxes-wrapper" id="${id}">`;
+    for (let i = 0; i < 6; i++) {
+      html += `<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit-box" data-idx="${i}" />`;
+    }
+    return html + `</div>`;
+  };
+
+  const bindBoxEvents = (wrapperId) => {
+    const container = document.getElementById(wrapperId);
+    if (!container) return;
+    const inputs = container.querySelectorAll('.pin-digit-box');
+    inputs.forEach((input, idx) => {
+      input.addEventListener('input', (e) => {
+        const val = e.target.value.replace(/[^0-9]/g, '');
+        e.target.value = val ? val[val.length - 1] : '';
+        if (val && idx < inputs.length - 1) inputs[idx + 1].focus();
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !e.target.value && idx > 0) inputs[idx - 1].focus();
+        if (e.key === 'Enter') Swal.clickConfirm();
+      });
+      input.addEventListener('paste', (e) => {
+        e.preventDefault();
+        const paste = (e.clipboardData || window.clipboardData).getData('text').replace(/[^0-9]/g, '');
+        for (let i = 0; i < inputs.length; i++) inputs[i].value = paste[i] || '';
+        inputs[Math.min(paste.length, inputs.length - 1)].focus();
+      });
+    });
+  };
+
+  const readBoxes = (wrapperId) => {
+    let str = '';
+    document.querySelectorAll(`#${wrapperId} .pin-digit-box`).forEach((b) => (str += b.value.trim()));
+    return str;
+  };
+
+  const result = await Swal.fire({
+    title: isFirstTime ? 'ตั้งรหัสผ่านชั้นที่ 2 (2FA PIN)' : 'ยืนยันรหัสผ่านชั้นที่ 2',
+    html: isFirstTime
+      ? `
+        <div style="font-size:0.85rem; margin-bottom:12px;">
+          บัญชี <b>${profile.member_id}</b> ยังไม่ได้ตั้งรหัส PIN 6 หลัก กรุณากำหนดเพื่อป้องกันบัญชี
+        </div>
+        <div style="font-size:0.82rem; font-weight:600; color:#2dd4bf;">กำหนด PIN 6 หลัก</div>
+        ${buildBoxes('pin-set-1')}
+        <div style="font-size:0.82rem; font-weight:600; color:#fcd34d;">ยืนยัน PIN 6 หลักอีกครั้ง</div>
+        ${buildBoxes('pin-set-2')}
+      `
+      : `
+        <div style="font-size:0.85rem; margin-bottom:10px;">
+          กรุณากรอก PIN 6 หลักของสมาชิก <b style="color:#2dd4bf;">${profile.member_id}</b><br>
+          (${profile.full_name})
+        </div>
+        ${buildBoxes('pin-verify-1')}
+      `,
+    showCancelButton: true,
+    confirmButtonText: isFirstTime ? 'บันทึกรหัส PIN' : 'ปลดล็อกประตูดันเจี้ยน',
+    cancelButtonText: 'ออกจากระบบ',
+    confirmButtonColor: '#2dd4bf',
+    allowOutsideClick: false,
+    allowEscapeKey: false,
+    didOpen: () => {
+      if (isFirstTime) {
+        bindBoxEvents('pin-set-1');
+        bindBoxEvents('pin-set-2');
+        document.querySelector('#pin-set-1 .pin-digit-box')?.focus();
+      } else {
+        bindBoxEvents('pin-verify-1');
+        document.querySelector('#pin-verify-1 .pin-digit-box')?.focus();
+      }
+    },
+    preConfirm: () => {
+      if (isFirstTime) {
+        const p1 = readBoxes('pin-set-1');
+        const p2 = readBoxes('pin-set-2');
+        if (p1.length !== 6 || p2.length !== 6) {
+          Swal.showValidationMessage('กรุณากรอกตัวเลขให้ครบ 6 หลักทั้งสองแถว');
+          return false;
+        }
+        if (p1 !== p2) {
+          Swal.showValidationMessage('รหัส PIN ทั้ง 2 แถวไม่ตรงกัน');
+          return false;
+        }
+        return p1;
+      } else {
+        const p = readBoxes('pin-verify-1');
+        if (p.length !== 6) {
+          Swal.showValidationMessage('กรุณากรอก PIN ให้ครบ 6 หลัก');
+          return false;
+        }
+        return p;
+      }
+    }
+  });
+
+  if (!result.isConfirmed) return false;
+
+  const loader = document.getElementById('global-loader');
+  loader.style.display = 'flex';
+  try {
+    await submitPinAction(result.value, isFirstTime ? 'set' : 'verify');
+    loader.style.display = 'none';
+    return true;
+  } catch (err) {
+    loader.style.display = 'none';
+    await Swal.fire({ icon: 'error', title: 'PIN ไม่ถูกต้อง', text: err.message });
+    return await promptTwoFactorPinModal(profile);
+  }
+}

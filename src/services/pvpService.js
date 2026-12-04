@@ -1,0 +1,101 @@
+import { supabase } from '../lib/supabaseClient.js';
+
+export async function fetchWaitingRooms() {
+  const { data, error } = await supabase
+    .from('tcg_duel_rooms')
+    .select('id, room_code, host_id, game_state, created_at')
+    .eq('status', 'waiting')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchMyActiveRoom(userId) {
+  const { data, error } = await supabase
+    .from('tcg_duel_rooms')
+    .select('*')
+    .in('status', ['waiting', 'playing'])
+    .or(`host_id.eq.${userId},guest_id.eq.${userId}`)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchRoomById(roomId) {
+  const { data, error } = await supabase
+    .from('tcg_duel_rooms')
+    .select('*')
+    .eq('id', roomId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function createPvpRoom() {
+  const { data, error } = await supabase.rpc('rpc_tcg_pvp_create_room');
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function cancelPvpRoom(roomId) {
+  const { data, error } = await supabase.rpc('rpc_tcg_pvp_cancel_room', { p_room_id: roomId });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function joinPvpRoom(roomCode) {
+  const { data, error } = await supabase.rpc('rpc_tcg_pvp_join_room', { p_room_code: roomCode });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function sendPvpAction(roomId, action, payload = {}) {
+  const { data, error } = await supabase.rpc('rpc_tcg_pvp_action', {
+    p_room_id: roomId,
+    p_action: action,
+    p_payload: payload
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export function subscribePvpRoom(roomId, onUpdate, onDelete) {
+  const channel = supabase
+    .channel(`pvp_room_${roomId}_${Date.now()}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'tcg_duel_rooms', filter: `id=eq.${roomId}` },
+      (payload) => {
+        if (payload.eventType === 'DELETE') {
+          if (onDelete) onDelete();
+        } else if (payload.new) {
+          onUpdate(payload.new);
+        }
+      }
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+export function subscribeLobbyRooms(onChange) {
+  const channel = supabase
+    .channel(`pvp_lobby_${Date.now()}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'tcg_duel_rooms' },
+      () => onChange()
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}

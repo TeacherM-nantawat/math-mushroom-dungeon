@@ -1,0 +1,349 @@
+import Swal from 'sweetalert2';
+import { iconHtml, refreshIcons } from '../../lib/icons.js';
+
+// คุณครูสามารถเปลี่ยนลิงก์รูปภาพ "ซองการ์ด" ที่ต้องการตรงบรรทัดนี้ได้เลยครับ (ถ้าปล่อยว่างจะแสดงซองการ์ดเวทมนตร์ SVG อัตโนมัติ)
+export const PACK_COVER_IMAGE_URL = '';
+
+// แปลงลิงก์ Google Drive อัตโนมัติให้แสดงผลเป็นรูปภาพได้ทันที
+export function normalizeCardArtUrl(url) {
+  if (!url) return '';
+  const clean = String(url).trim();
+  const match = clean.match(/\/d\/([a-zA-Z0-9_-]+)/) || clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (clean.includes('drive.google.com') && match && match[1]) {
+    return `https://lh3.googleusercontent.com/d/${match[1]}`;
+  }
+  return clean;
+}
+
+export function openInteractivePackModal(cards, packsCount, onComplete) {
+  const existing = document.getElementById('tcg-pack-overlay');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'tcg-pack-overlay';
+  overlay.className = 'pack-overlay fade-in';
+  document.body.appendChild(overlay);
+
+  let stage = 'sealed'; // 'sealed' | 'ripping' | 'stack' | 'summary'
+  let currentIdx = 0;
+  let isCurrentRevealed = false;
+
+  const getRarityLabel = (r) => {
+    const map = { C: 'COMMON', UC: 'UNCOMMON', R: 'RARE', SR: 'SUPER RARE', UR: 'ULTRA RARE' };
+    return map[r] || r;
+  };
+
+  const renderPackArtHtml = () => {
+    const url = normalizeCardArtUrl(PACK_COVER_IMAGE_URL);
+    if (url) {
+      return `<img src="${url}" alt="Math TCG Pack" class="pack-custom-img" />`;
+    }
+    return `
+      <div class="pack-default-art">
+        <div class="pack-top-crimp"></div>
+        <div class="pack-seal-line" id="pack-tear-line">
+          <span>${iconHtml('scissors', 14)} ลากหรือคลิกเพื่อฉีกซองด้านบน</span>
+        </div>
+        <div class="pack-body-emblem">
+          <div class="pack-logo-circle">${iconHtml('sparkles', 38)}</div>
+          <div class="font-display pack-title-main">MATH TCG</div>
+          <div class="font-num pack-title-sub">CORE SET 1.0 &bull; ${packsCount} PACK${packsCount > 1 ? 'S' : ''}</div>
+          <div class="pack-card-count-badge font-num">${cards.length} CARDS INSIDE</div>
+        </div>
+        <div class="pack-bottom-crimp"></div>
+      </div>
+    `;
+  };
+
+  const renderCardFrontHtml = (card) => {
+    const artUrl = normalizeCardArtUrl(card.art_url);
+    const isDomain = card.card_type === 'Domain Character';
+    const isUnit = card.card_type === 'Unit';
+
+    return `
+      <div class="reveal-card-front tcg-color-${card.color} rarity-glow-${card.rarity}">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="tcg-rarity-badge tcg-rarity-${card.rarity}">${card.rarity} &bull; ${getRarityLabel(card.rarity)}</span>
+          ${!isDomain ? `<span class="tcg-mana-orb">${card.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
+        </div>
+
+        <div class="reveal-art-box">
+          ${artUrl
+            ? `<img src="${artUrl}" alt="${card.name}" class="reveal-art-img" />`
+            : `<div class="reveal-art-placeholder">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 42)}<span>${card.math_domain}</span></div>`}
+        </div>
+
+        <div>
+          <div style="font-weight:700; color:#fff; font-size:1rem; line-height:1.2;">${card.name}</div>
+          <div style="font-size:0.72rem; color:var(--text-secondary); margin-top:2px;">${card.card_type} &bull; ${card.color}</div>
+        </div>
+
+        ${(isDomain || isUnit) ? `
+          <div class="font-num" style="display:flex; justify-content:space-between; background:rgba(7,10,16,0.85); padding:6px 12px; border-radius:8px; font-size:0.85rem;">
+            <span style="color:#f59e0b;">ATK <b>${card.atk}</b></span>
+            <span style="color:#10b981;">HP <b>${card.hp}</b></span>
+          </div>
+        ` : `
+          <div style="font-size:0.74rem; color:#38bdf8; background:rgba(56,189,248,0.12); padding:5px 10px; border-radius:8px;">
+            ${card.spell_timing || card.card_type}
+          </div>
+        `}
+
+        <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.35; max-height:60px; overflow-y:auto;">
+          ${card.domain_victory_text ? `<b style="color:#fcd34d;">Domain Victory:</b> ${card.domain_victory_text}` : card.description}
+        </div>
+      </div>
+    `;
+  };
+
+  const renderStage = () => {
+    if (stage === 'sealed') {
+      overlay.innerHTML = `
+        <div class="pack-stage-center">
+          <div class="pack-header-hint">
+            <h2 class="font-display" style="color:#fcd34d;">BOOSTER PACK SUMMON</h2>
+            <p style="font-size:0.86rem; color:var(--text-secondary);">แตะหรือลากบริเวณขอบบนของซองการ์ดเพื่อฉีกเปิด</p>
+          </div>
+
+          <div class="pack-wrapper" id="pack-interactive-wrap">
+            <div class="pack-top-slice" id="pack-top-slice"></div>
+            ${renderPackArtHtml()}
+          </div>
+
+          <div style="display:flex; gap:10px; margin-top:18px; flex-wrap:wrap; justify-content:center;">
+            <button class="btn-gold" id="btn-rip-pack-now">${iconHtml('scissors', 17)} ฉีกซองการ์ดเลย!</button>
+            <button class="btn-ghost" id="btn-skip-to-summary">${iconHtml('fast-forward', 16)} เปิดทั้งหมดทันที</button>
+          </div>
+        </div>
+      `;
+      refreshIcons();
+
+      const triggerRip = () => {
+        if (stage !== 'sealed') return;
+        stage = 'ripping';
+        const wrap = document.getElementById('pack-interactive-wrap');
+        wrap.classList.add('is-ripping');
+
+        setTimeout(() => {
+          stage = 'stack';
+          currentIdx = 0;
+          isCurrentRevealed = false;
+          renderStage();
+        }, 950);
+      };
+
+      document.getElementById('btn-rip-pack-now').onclick = triggerRip;
+      document.getElementById('pack-interactive-wrap').onclick = triggerRip;
+      document.getElementById('btn-skip-to-summary').onclick = () => {
+        stage = 'summary';
+        renderStage();
+      };
+      return;
+    }
+
+    if (stage === 'stack') {
+      const card = cards[currentIdx];
+      const artUrl = normalizeCardArtUrl(card.art_url);
+
+      overlay.innerHTML = `
+        <div class="pack-stage-center">
+          <div style="display:flex; justify-content:space-between; align-items:center; width:100%; max-width:340px; margin-bottom:10px;">
+            <span class="badge-arcane badge-cyan font-num">ใบที่ ${currentIdx + 1} / ${cards.length}</span>
+            <button class="btn-ghost" id="btn-reveal-all-stack" style="padding:6px 12px; font-size:0.78rem;">
+              ${iconHtml('layers', 14)} เปิดทั้งหมด
+            </button>
+          </div>
+
+          <!-- กองการ์ด + ระบบแง้มดู + ปัดขึ้นเพื่อพลิก -->
+          <div class="stack-stage-box">
+            <!-- ชั้นซ่อนข้อมูลจริงด้านล่าง (ใช้สำหรับแง้มดูแสงสี/ขอบบนตอนลากขึ้นเบาๆ) -->
+            <div class="stack-peek-underlayer tcg-color-${card.color} rarity-glow-${card.rarity}">
+              <div class="peek-top-strip">
+                <span class="tcg-rarity-badge tcg-rarity-${card.rarity}">${card.rarity}</span>
+                <span style="font-size:0.72rem; color:var(--text-secondary);">ลากขึ้นอีกเพื่อเปิดการ์ด!</span>
+              </div>
+              <div class="peek-blur-body">
+                ${artUrl ? `<img src="${artUrl}" class="peek-blur-img" alt="" />` : ''}
+                <div class="peek-mystery-mask">${iconHtml('eye', 28)}<span>กำลังแง้มดูการ์ด...</span></div>
+              </div>
+            </div>
+
+            <!-- การ์ดใบปัจจุบัน (รองรับ 3D Flip + ลากแง้มขึ้น/ลง) -->
+            <div class="stack-active-card ${isCurrentRevealed ? 'is-flipped' : ''}" id="active-stack-card">
+              <div class="card-face card-face-back" id="pack-card-cover">
+                <div class="card-back-inner">
+                  <div class="card-back-ring">${iconHtml('compass', 40)}</div>
+                  <div class="font-display" style="font-size:1.1rem; color:#fcd34d; letter-spacing:2px;">MATH TCG</div>
+                  <div style="font-size:0.74rem; color:#94a3b8; margin-top:8px;">
+                    ${iconHtml('arrow-up', 14)} ลากขึ้นเบาๆ เพื่อแง้มดู<br>ปัดขึ้นแรงหรือแตะเพื่อพลิกเปิด
+                  </div>
+                </div>
+              </div>
+              <div class="card-face card-face-front">
+                ${renderCardFrontHtml(card)}
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:10px; margin-top:16px; justify-content:center; flex-wrap:wrap;">
+            ${!isCurrentRevealed ? `
+              <button class="btn-gold" id="btn-flip-current">${iconHtml('rotate-cw', 16)} เปิดการ์ดใบนี้</button>
+            ` : `
+              <button class="btn-arcane" id="btn-next-card">
+                ${currentIdx + 1 < cards.length ? `${iconHtml('arrow-right', 16)} ใบถัดไป (${currentIdx + 2}/${cards.length})` : `${iconHtml('layout-grid', 16)} ดูสรุปการ์ดทั้งหมด`}
+              </button>
+            `}
+          </div>
+        </div>
+      `;
+      refreshIcons();
+
+      const activeCardEl = document.getElementById('active-stack-card');
+      const cardCoverEl = document.getElementById('pack-card-cover');
+
+      const revealNow = () => {
+        if (isCurrentRevealed) return;
+        isCurrentRevealed = true;
+        activeCardEl.style.transform = '';
+        activeCardEl.classList.add('is-flipped', `reveal-burst-${card.rarity}`);
+        setTimeout(() => renderStage(), 460);
+      };
+
+      const nextCard = () => {
+        if (currentIdx + 1 < cards.length) {
+          currentIdx++;
+          isCurrentRevealed = false;
+          renderStage();
+        } else {
+          stage = 'summary';
+          renderStage();
+        }
+      };
+
+      document.getElementById('btn-reveal-all-stack').onclick = () => {
+        stage = 'summary';
+        renderStage();
+      };
+
+      if (document.getElementById('btn-flip-current')) {
+        document.getElementById('btn-flip-current').onclick = revealNow;
+      }
+      if (document.getElementById('btn-next-card')) {
+        document.getElementById('btn-next-card').onclick = nextCard;
+      }
+
+      // ระบบ Touch/Mouse Drag สำหรับแง้มดูการ์ด (Peek) และปัดขึ้นเพื่อเปิด (Swipe Up)
+      if (!isCurrentRevealed && cardCoverEl) {
+        let startY = 0;
+        let isDragging = false;
+        let movedDist = 0;
+
+        cardCoverEl.addEventListener('pointerdown', (e) => {
+          isDragging = true;
+          startY = e.clientY;
+          movedDist = 0;
+          activeCardEl.style.transition = 'none';
+          cardCoverEl.setPointerCapture(e.pointerId);
+        });
+
+        cardCoverEl.addEventListener('pointermove', (e) => {
+          if (!isDragging) return;
+          const dy = e.clientY - startY;
+          movedDist = Math.abs(dy);
+          // อนุญาตให้ลากขึ้นเพื่อแง้มดู (และลากกลับลงมาซ่อนได้)
+          const clampedUp = Math.max(-150, Math.min(10, dy));
+          const tilt = Math.min(20, Math.max(0, -clampedUp * 0.14));
+          activeCardEl.style.transform = `translateY(${clampedUp}px) rotateX(${tilt}deg)`;
+        });
+
+        const endDrag = (e) => {
+          if (!isDragging) return;
+          isDragging = false;
+          const dy = e.clientY - startY;
+          activeCardEl.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1)';
+
+          if (dy <= -95) {
+            // ปัดขึ้นเกินเกณฑ์ -> พลิกเปิดการ์ด!
+            revealNow();
+          } else if (movedDist < 8) {
+            // แตะ/คลิกเฉยๆ -> พลิกเปิดการ์ด!
+            revealNow();
+          } else {
+            // ปล่อยมือตอนแง้มดู -> เด้งกลับลงมาซ่อนเหมือนเดิม
+            activeCardEl.style.transform = 'translateY(0px) rotateX(0deg)';
+          }
+        };
+
+        cardCoverEl.addEventListener('pointerup', endDrag);
+        cardCoverEl.addEventListener('pointercancel', endDrag);
+      }
+      return;
+    }
+
+    if (stage === 'summary') {
+      const rarityRank = { UR: 5, SR: 4, R: 3, UC: 2, C: 1 };
+      const sorted = [...cards].sort((a, b) => (rarityRank[b.rarity] || 0) - (rarityRank[a.rarity] || 0));
+
+      overlay.innerHTML = `
+        <div class="pack-summary-container fade-in">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div>
+              <h2 style="color:#fcd34d; font-size:1.3rem;">สรุปการ์ดทั้งหมดที่ได้รับ (${cards.length} ใบ)</h2>
+              <p style="font-size:0.8rem; color:var(--text-secondary);">คลิกที่การ์ดแต่ละใบเพื่อดูรายละเอียดเต็มๆ</p>
+            </div>
+            <button class="btn-arcane" id="btn-close-pack-summary">${iconHtml('check', 16)} เก็บเข้าคลัง & กลับหน้าหลัก</button>
+          </div>
+
+          <div class="tcg-cards-grid pack-summary-grid">
+            ${sorted.map((c, idx) => {
+              const artUrl = normalizeCardArtUrl(c.art_url);
+              const isDomain = c.card_type === 'Domain Character';
+              const isUnit = c.card_type === 'Unit';
+              return `
+                <div class="tcg-card-frame tcg-color-${c.color} summary-card-pop" style="animation-delay:${Math.min(idx * 45, 500)}ms; cursor:pointer;" data-inspect-idx="${idx}">
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span class="tcg-rarity-badge tcg-rarity-${c.rarity}">${c.rarity}</span>
+                    ${!isDomain ? `<span class="tcg-mana-orb">${c.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
+                  </div>
+                  <div class="summary-mini-art">
+                    ${artUrl
+                      ? `<img src="${artUrl}" alt="${c.name}" />`
+                      : `<div class="summary-mini-placeholder">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 26)}</div>`}
+                  </div>
+                  <b style="color:#fff; font-size:0.84rem; line-height:1.2;">${c.name}</b>
+                  <div style="font-size:0.7rem; color:var(--text-secondary);">${c.card_type} &bull; ${c.color}</div>
+                  ${(isDomain || isUnit) ? `<div class="font-num" style="font-size:0.75rem; color:#fcd34d;">ATK ${cardStat(c.atk)} / HP ${cardStat(c.hp)}</div>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+      refreshIcons();
+
+      overlay.querySelectorAll('[data-inspect-idx]').forEach((el) => {
+        el.onclick = () => {
+          const c = sorted[Number(el.dataset.inspectIdx)];
+          Swal.fire({
+            html: `<div style="max-width:290px; margin:0 auto;">${renderCardFrontHtml(c)}</div>`,
+            showConfirmButton: true,
+            confirmButtonText: 'ปิด',
+            confirmButtonColor: '#2dd4bf',
+            didOpen: () => refreshIcons()
+          });
+        };
+      });
+
+      document.getElementById('btn-close-pack-summary').onclick = () => {
+        overlay.remove();
+        if (onComplete) onComplete();
+      };
+    }
+  };
+
+  renderStage();
+}
+
+function cardStat(v) {
+  return Number(v || 0);
+}

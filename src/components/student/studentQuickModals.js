@@ -1,0 +1,361 @@
+import Swal from 'sweetalert2';
+import { iconHtml, refreshIcons } from '../../lib/icons.js';
+import {
+  performDailyCheckin,
+  getShopBundle,
+  buyShopItem,
+  getActivityLogs,
+  buyStudentManual,
+  getSpecialSubmissions,
+  submitAssignmentToDriveAndDb,
+  healNegativeStats
+} from '../../services/rpgService.js';
+
+export function mountQuickActionFab({ profile, rpg, checkin, onReload }) {
+  const existing = document.getElementById('quick-fab-root');
+  if (existing) existing.remove();
+
+  const wrap = document.createElement('div');
+  wrap.id = 'quick-fab-root';
+  wrap.className = 'quick-fab-root';
+  wrap.innerHTML = `
+    <div id="quick-fab-drawer" class="quick-fab-drawer">
+      <button class="quick-fab-item" data-qact="checkin">${iconHtml('calendar-check', 18)} <span>เช็คอินรายวัน</span></button>
+      <button class="quick-fab-item" data-qact="shop">${iconHtml('store', 18)} <span>ร้านค้าสหกรณ์</span></button>
+      <button class="quick-fab-item" data-qact="special">${iconHtml('star', 18)} <span>ส่งงานพิเศษ</span></button>
+      <button class="quick-fab-item" data-qact="history">${iconHtml('history', 18)} <span>ประวัติกิจกรรม</span></button>
+      <button class="quick-fab-item" data-qact="guide">${iconHtml('book-open', 18)} <span>คู่มือนักเรียน</span></button>
+    </div>
+    <button id="quick-fab-toggle" class="quick-fab-main" title="เมนูด่วน">
+      ${iconHtml('sparkles', 22)}
+    </button>
+  `;
+  document.body.appendChild(wrap);
+  refreshIcons();
+
+  const drawer = document.getElementById('quick-fab-drawer');
+  document.getElementById('quick-fab-toggle').onclick = () => {
+    drawer.classList.toggle('open');
+  };
+
+  wrap.querySelectorAll('[data-qact]').forEach((btn) => {
+    btn.onclick = () => {
+      drawer.classList.remove('open');
+      const act = btn.dataset.qact;
+      if (act === 'checkin') openCheckinModal(checkin, onReload);
+      if (act === 'shop') openShopModal(profile, rpg, onReload);
+      if (act === 'special') openSpecialWorkModal(profile, onReload);
+      if (act === 'history') openHistoryModal(profile);
+      if (act === 'guide') openDungeonManualModal(rpg, onReload);
+    };
+  });
+}
+
+// 1. ระบบตรวจสอบสถานะติดลบอัตโนมัติ
+export async function checkAndHealNegativeStats(onReload) {
+  try {
+    const res = await healNegativeStats();
+    if (!res || !res.needed) return;
+
+    if (res.fully_healed) {
+      await Swal.fire({
+        icon: 'warning',
+        title: 'แจ้งเตือนสถานะติดลบ!',
+        html: `ระบบได้หัก <b>พอยต์ (${res.pts_used})</b> และ <b>เงินสด (฿${Number(res.money_paid).toLocaleString()})</b> เพื่อรักษาสถานะให้กลับมาปกติเรียบร้อยแล้ว`,
+        confirmButtonColor: '#2dd4bf'
+      });
+      onReload();
+    } else {
+      await Swal.fire({
+        icon: 'error',
+        title: 'เงินและพอยต์ไม่พอรักษา!',
+        html: `ระบบดึงพอยต์ (${res.pts_used}) และเงินสด (฿${Number(res.money_paid).toLocaleString()}) ไปแล้ว แต่สถานะยังติดลบอยู่ <b>${res.remaining_deficit} หน่วย</b><br>กรุณาส่งงานพิเศษผ่านเมนูด่วนเพื่อรับพอยต์มาฟื้นฟูครับ`,
+        confirmButtonColor: '#ef4444'
+      });
+    }
+  } catch (e) {
+    console.warn('Negative check:', e.message);
+  }
+}
+
+// 2. เช็คอินรายวัน 30 วัน (โฉมใหม่)
+export async function openCheckinModal(checkin, onReload) {
+  const curDay = checkin?.current_day || 0;
+  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+  const canCheck = checkin?.last_checkin_date !== todayStr;
+
+  const getIcon = (d) => {
+    if (d === 30) return 'crown';
+    if (d % 5 === 0) return 'sparkles';
+    if ([1, 8, 12, 18, 24].includes(d)) return 'coins';
+    if ([2, 9, 16, 23].includes(d)) return 'zap';
+    if ([3, 11, 19, 26].includes(d)) return 'smile';
+    if ([4, 13, 21, 28].includes(d)) return 'brain';
+    if ([6, 14, 22, 29].includes(d)) return 'briefcase';
+    return 'clover';
+  };
+
+  let gridHtml = '<div style="display:grid; grid-template-columns: repeat(5, 1fr); gap:8px; max-height:46vh; overflow-y:auto; padding:4px;">';
+  for (let d = 1; d <= 30; d++) {
+    const done = d <= curDay;
+    const active = canCheck && d === (curDay >= 30 ? 1 : curDay + 1);
+    gridHtml += `
+      <div style="padding:8px 4px; border-radius:10px; border:1px solid ${active ? '#f59e0b' : (done ? '#10b981' : 'var(--border-subtle)')}; background:${done ? 'rgba(16,185,129,0.12)' : (active ? 'rgba(245,158,11,0.16)' : 'rgba(7,10,16,0.65)')}; text-align:center;">
+        <div class="font-num" style="font-size:0.78rem; font-weight:700; color:${active ? '#fcd34d' : '#fff'};">${d}</div>
+        <div style="color:${done ? '#10b981' : (active ? '#fcd34d' : '#94a3b8')}; margin-top:3px;">${iconHtml(done ? 'check-circle-2' : getIcon(d), 16)}</div>
+      </div>
+    `;
+  }
+  gridHtml += '</div>';
+
+  const r = await Swal.fire({
+    title: 'เช็คอินรายวัน 30 วัน',
+    html: `
+      <p style="font-size:0.8rem; margin-bottom:10px;">วันที่ 5, 10, 15, 20, 25 แจกเงินสด + พอยต์สเตตัส! วันที่ 30 แจกแจ็กพอต ฿15,000 + โชค +5 + พอยต์ +3</p>
+      ${gridHtml}
+    `,
+    showCancelButton: true,
+    showConfirmButton: canCheck,
+    confirmButtonText: `รับรางวัลวันที่ ${curDay >= 30 ? 1 : curDay + 1}`,
+    cancelButtonText: 'ปิด',
+    confirmButtonColor: '#8b5cf6',
+    didOpen: () => refreshIcons()
+  });
+
+  if (!r.isConfirmed) return;
+  document.getElementById('global-loader').style.display = 'flex';
+  try {
+    const res = await performDailyCheckin();
+    document.getElementById('global-loader').style.display = 'none';
+    await Swal.fire('เช็คอินสำเร็จ', res.message, 'success');
+    onReload();
+  } catch (err) {
+    document.getElementById('global-loader').style.display = 'none';
+    Swal.fire('ไม่สามารถเช็คอินได้', err.message, 'error');
+  }
+}
+
+// 3. ร้านค้าสหกรณ์
+export async function openShopModal(profile, rpg, onReload) {
+  document.getElementById('global-loader').style.display = 'flex';
+  try {
+    const items = await getShopBundle(profile.id);
+    document.getElementById('global-loader').style.display = 'none';
+
+    const itemsHtml = items.map((it) => {
+      const canBuy = it.remains > 0 && Number(rpg.cash) >= Number(it.price);
+      return `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; background:rgba(7,10,16,0.7); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; margin-bottom:10px; text-align:left;">
+          <div style="flex:1;">
+            <b style="color:#fff;">${it.name}</b> <span class="badge-arcane badge-cyan font-num">เหลือ ${it.remains}/${it.max_qty}</span>
+            <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:4px;">
+              ${it.stat_energy ? `พลังงาน+${it.stat_energy} ` : ''}${it.stat_knowledge ? `ความรู้+${it.stat_knowledge} ` : ''}${it.stat_happiness ? `ความสุข+${it.stat_happiness} ` : ''}${it.stat_credit ? `เครดิต+${it.stat_credit} ` : ''}
+              ${it.special_effect ? `<span style="color:#fcd34d;">[${it.special_effect}]</span>` : ''}
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <div class="font-num" style="color:var(--arcane-gold-light); font-weight:700; margin-bottom:4px;">฿${Number(it.price).toLocaleString()}</div>
+            <button class="btn-arcane" style="padding:6px 12px; font-size:0.78rem;" ${!canBuy ? 'disabled' : ''} data-buy-item="${it.code}" data-name="${it.name}" data-price="${it.price}" data-rem="${it.remains}">ซื้อ</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    await Swal.fire({
+      title: 'ร้านค้าสหกรณ์ดันเจี้ยน',
+      html: `
+        <div style="margin-bottom:12px; font-size:0.88rem;">เงินสดของคุณ: <b class="font-num" style="color:var(--spore-cyan);">฿${Number(rpg.cash).toLocaleString()}</b></div>
+        <div style="max-height:52vh; overflow-y:auto;">${itemsHtml || '<p style="color:var(--text-muted);">ยังไม่มีสินค้าในร้านค้า (ครูสามารถนำเข้าผ่าน CSV ได้)</p>'}</div>
+      `,
+      showConfirmButton: false,
+      showCloseButton: true,
+      customClass: { popup: 'swal-wide' },
+      didOpen: () => {
+        document.querySelectorAll('[data-buy-item]').forEach((btn) => {
+          btn.onclick = async () => {
+            const { buyItem, name, price, rem } = { buyItem: btn.dataset.buyItem, name: btn.dataset.name, price: Number(btn.dataset.price), rem: Number(btn.dataset.rem) };
+            const qRes = await Swal.fire({
+              title: `ซื้อ ${name}`,
+              input: 'number',
+              inputValue: 1,
+              inputAttributes: { min: 1, max: rem },
+              text: `ราคาชิ้นละ ฿${price.toLocaleString()} (ซื้อได้อีก ${rem} ชิ้น)`,
+              showCancelButton: true,
+              confirmButtonText: 'ยืนยันสั่งซื้อ'
+            });
+            if (!qRes.isConfirmed) return;
+            document.getElementById('global-loader').style.display = 'flex';
+            try {
+              const out = await buyShopItem(buyItem, Number(qRes.value));
+              document.getElementById('global-loader').style.display = 'none';
+              await Swal.fire(out.luck_win === false ? 'พลาดโอกาส' : 'สำเร็จ', out.message, out.luck_win === false ? 'info' : 'success');
+              onReload();
+            } catch (err) {
+              document.getElementById('global-loader').style.display = 'none';
+              Swal.fire('ไม่สำเร็จ', err.message, 'error');
+            }
+          };
+        });
+      }
+    });
+  } catch (err) {
+    document.getElementById('global-loader').style.display = 'none';
+    Swal.fire('ผิดพลาด', err.message, 'error');
+  }
+}
+
+// 4. งานพิเศษ
+export async function openSpecialWorkModal(profile, onReload) {
+  const act = await Swal.fire({
+    title: 'จัดการงานพิเศษ (รับพอยต์สเตตัส)',
+    showDenyButton: true,
+    showCancelButton: true,
+    confirmButtonText: 'ส่งงานพิเศษใหม่',
+    denyButtonText: 'ดูสถานะงานที่ส่งแล้ว',
+    cancelButtonText: 'ปิด',
+    confirmButtonColor: '#2dd4bf',
+    denyButtonColor: '#8b5cf6'
+  });
+
+  if (act.isConfirmed) {
+    const fRes = await Swal.fire({
+      title: 'อัปโหลดงานพิเศษ (Google Drive)',
+      html: `<input type="file" id="swal-spec-file" class="dungeon-input" accept="image/*,application/pdf" /><div style="font-size:0.75rem; color:#fca5a5; margin-top:8px;">รองรับรูปภาพหรือ PDF ไม่เกิน 3MB</div>`,
+      showCancelButton: true,
+      confirmButtonText: 'ส่งงาน',
+      preConfirm: () => {
+        const f = document.getElementById('swal-spec-file').files[0];
+        if (!f) { Swal.showValidationMessage('กรุณาเลือกไฟล์'); return false; }
+        if (f.size > 3 * 1024 * 1024) { Swal.showValidationMessage('ขนาดไฟล์เกิน 3MB'); return false; }
+        return f;
+      }
+    });
+    if (!fRes.isConfirmed) return;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      document.getElementById('global-loader').style.display = 'flex';
+      try {
+        await submitAssignmentToDriveAndDb({
+          userId: profile.id,
+          memberId: profile.member_id,
+          assignmentId: null,
+          taskCode: 'SPECIAL',
+          fileName: fRes.value.name,
+          mimeType: fRes.value.type,
+          base64Data: e.target.result,
+          isSpecial: true
+        });
+        document.getElementById('global-loader').style.display = 'none';
+        Swal.fire('ส่งสำเร็จ', 'ส่งงานพิเศษเรียบร้อย รอคุณครูตรวจครับ', 'success');
+        onReload();
+      } catch (err) {
+        document.getElementById('global-loader').style.display = 'none';
+        Swal.fire('ผิดพลาด', err.message, 'error');
+      }
+    };
+    reader.readAsDataURL(fRes.value);
+  } else if (act.isDenied) {
+    const list = await getSpecialSubmissions(profile.id);
+    const html = list.length === 0
+      ? '<p style="color:var(--text-muted);">ยังไม่มีประวัติส่งงานพิเศษ</p>'
+      : list.map((s) => `
+          <div style="text-align:left; padding:10px; border-bottom:1px solid var(--border-subtle); font-size:0.84rem;">
+            <div style="display:flex; justify-content:space-between;">
+              <b>${new Date(s.submitted_at).toLocaleDateString('th-TH')}</b>
+              <span class="badge-arcane ${s.status === 'ผ่านแล้ว' ? 'badge-cyan' : 'badge-gold'}">${s.status} ${s.points_awarded ? `(+${s.points_awarded} พอยต์)` : ''}</span>
+            </div>
+            <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:4px;">${s.comment || '-'}</div>
+          </div>
+        `).join('');
+    Swal.fire({ title: 'สถานะงานพิเศษของฉัน', html: `<div style="max-height:48vh; overflow-y:auto;">${html}</div>` });
+  }
+}
+
+// 5. ประวัติกิจกรรม
+export async function openHistoryModal(profile) {
+  document.getElementById('global-loader').style.display = 'flex';
+  try {
+    const logs = await getActivityLogs(profile.id);
+    document.getElementById('global-loader').style.display = 'none';
+    const rows = logs.length === 0
+      ? `<tr><td colspan="4" style="text-align:center; padding:18px; color:var(--text-muted);">ยังไม่มีประวัติกิจกรรม</td></tr>`
+      : logs.map((l) => `
+          <tr>
+            <td class="font-num" style="font-size:0.72rem; color:var(--text-secondary);">${new Date(l.created_at).toLocaleString('th-TH')}</td>
+            <td><span class="badge-arcane badge-violet">${l.category}</span></td>
+            <td style="font-size:0.8rem;">${l.detail}</td>
+            <td class="font-num" style="text-align:right; font-weight:700; color:${Number(l.amount) >= 0 ? '#10b981' : '#ef4444'};">${Number(l.amount) > 0 ? '+' : ''}${Number(l.amount).toLocaleString()}</td>
+          </tr>
+        `).join('');
+    Swal.fire({
+      title: 'บันทึกประวัติกิจกรรมล่าสุด',
+      html: `<div style="max-height:55vh; overflow:auto;"><table class="dungeon-table"><thead><tr><th>เวลา</th><th>หมวด</th><th>รายละเอียด</th><th style="text-align:right;">ผลลัพธ์</th></tr></thead><tbody>${rows}</tbody></table></div>`,
+      customClass: { popup: 'swal-wide' },
+      showConfirmButton: false,
+      showCloseButton: true
+    });
+  } catch (err) {
+    document.getElementById('global-loader').style.display = 'none';
+    Swal.fire('ผิดพลาด', err.message, 'error');
+  }
+}
+
+// 6. คู่มือนักเรียนฉบับใหม่ (อัปเดตตามระบบ v1.0.0 ทั้งหมด)
+export async function openDungeonManualModal(rpg, onReload) {
+  if (!rpg.has_manual) {
+    const buy = await Swal.fire({
+      title: 'คู่มือนักผจญภัย (Dungeon Guide)',
+      html: `
+        <p style="font-size:0.88rem; line-height:1.6;">
+          ปลดล็อกคู่มือลับประจำดันเจี้ยนเห็ดคณิตศาสตร์ฉบับสมบูรณ์ (v1.0.0) รวมกติกาธนาคารแบบใหม่, ตลาดหุ้น 8 ตัว, ระบบพลังงานขั้นบันได, การตัดรอบศุกร์ 17:00 น. และพื้นฐาน Math TCG<br>
+          <b style="color:#fcd34d;">ซื้อครั้งเดียว อ่านได้ตลอดไป (ราคา ฿500)</b>
+        </p>
+      `,
+      showCancelButton: true,
+      confirmButtonText: 'จ่าย ฿500 เพื่อปลดล็อก',
+      confirmButtonColor: '#10b981'
+    });
+    if (!buy.isConfirmed) return;
+    document.getElementById('global-loader').style.display = 'flex';
+    try {
+      await buyStudentManual();
+      document.getElementById('global-loader').style.display = 'none';
+      onReload();
+    } catch (err) {
+      document.getElementById('global-loader').style.display = 'none';
+      return Swal.fire('ซื้อไม่สำเร็จ', err.message, 'error');
+    }
+  }
+
+  Swal.fire({
+    title: 'คัมภีร์นักผจญภัย Math Mushroom Dungeon v1.0.0',
+    html: `
+      <div style="text-align:left; font-size:0.84rem; line-height:1.65; max-height:60vh; overflow-y:auto; padding-right:8px;">
+        <h4 style="color:#2dd4bf; margin-bottom:4px;">1. การเข้าสู่ระบบและความปลอดภัย</h4>
+        <p style="margin-bottom:10px;">เข้าเล่นผ่านอีเมลและรหัสผ่านที่ครูลงทะเบียนให้ พร้อมรหัสผ่านชั้นที่ 2 (2FA PIN 6 หลัก) ที่เข้ารหัสปลอดภัยบนเซิร์ฟเวอร์</p>
+
+        <h4 style="color:#2dd4bf; margin-bottom:4px;">2. ระบบตัดรอบอัตโนมัติทุกวันศุกร์ 17:00 น.</h4>
+        <p style="margin-bottom:10px;">ทุกวันศุกร์เวลา 17:00 น. ระบบจะโอนเงินเดือน หักค่าใช้จ่าย/ฝากประจำ/หนี้สิน/บำนาญ จ่ายรายได้ธุรกิจส่วนตัว คำนวณดอกเบี้ยธนาคาร (ออมทรัพย์ 1.5%, ฝากประจำ 4%, ดอกเบี้ยเงินกู้ 7%) ฟื้นพลังงานพื้นฐาน +10 และรีเซ็ตไพ่โชคชะตาให้อัตโนมัติ</p>
+
+        <h4 style="color:#2dd4bf; margin-bottom:4px;">3. สายอาชีพและการใช้พลังงานขั้นบันได</h4>
+        <p style="margin-bottom:10px;">ยิ่งเลื่อนขั้นอาชีพสูงขึ้น จะใช้พลังงานต่อครั้งมากขึ้น (ขั้น 1 = 5, ขั้น 2 = 8, ขั้น 3 = 12, ขั้น 4+ = 16 พลังงาน) แต่ค่าโชคช่วยเพิ่ม % โอกาสสำเร็จในวงล้อ</p>
+
+        <h4 style="color:#2dd4bf; margin-bottom:4px;">4. ธนาคารกลาง (ฝากประจำรูปแบบเดียว)</h4>
+        <p style="margin-bottom:10px;">ฝาก-ถอน ใช้ 1 พลังงาน, โอนเงินใช้ 2 พลังงาน + ค่าธรรมเนียม 2% (เข้ากองทุนห้องเรียน), ขอกู้ใช้ 3 พลังงาน (ต้องมีเพื่อนค้ำประกัน) บัญชี <b>ฝากประจำ</b> มีรูปแบบเดียวทั้งหมด รับดอกเบี้ยสูง 4% และปลดล็อกถอนได้ตั้งแต่สัปดาห์ที่ 12 เป็นต้นไป</p>
+
+        <h4 style="color:#2dd4bf; margin-bottom:4px;">5. ตลาดหุ้น 8 ตัว (สุ่มอัตโนมัติ พุธ & อาทิตย์)</h4>
+        <p style="margin-bottom:10px;">มีหุ้นไทย, หุ้นโลก, กองทุน ETF และคริปโต รวม 8 ตัว ราคาจะปรับผันผวนอัตโนมัติทุกวันพุธและวันอาทิตย์ เทรดซื้อ/ขายใช้ 2 พลังงาน และหักภาษีกำไร 5% เข้ากองทุนห้องเรียน</p>
+
+        <h4 style="color:#2dd4bf; margin-bottom:4px;">6. ธุรกิจส่วนตัว & งานพิเศษ</h4>
+        <p style="margin-bottom:10px;">ซื้อแฟรนไชส์ใช้ 3 พลังงาน (เซ้งคืนได้ 80% ใช้ 1 พลังงาน) หากสเตตัสติดลบ ระบบจะดึงพอยต์และเงินสดมาฟื้นฟูอัตโนมัติ และหากไม่พอต้องส่งงานพิเศษเพื่อรับพอยต์ (1 พอยต์ แลกเงินสดได้ ฿1,000)</p>
+
+        <h4 style="color:#fcd34d; margin-bottom:4px;">7. กิจกรรมหลัก: Math TCG (Core Set 1.0)</h4>
+        <p>สร้างเด็ค 40 ใบ + Domain Character 1 ใบ ดวลกับเพื่อนหรือไต่หอคอยดันเจี้ยนเพื่อฟาร์มการ์ดและรางวัล (พร้อมเปิดใช้งานในรอบที่ 3–4)</p>
+      </div>
+    `,
+    customClass: { popup: 'swal-wide' },
+    confirmButtonText: 'เข้าใจแล้ว!',
+    confirmButtonColor: '#2dd4bf'
+  });
+}

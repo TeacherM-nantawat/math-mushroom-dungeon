@@ -1,0 +1,268 @@
+import Swal from 'sweetalert2';
+import { iconHtml, refreshIcons } from '../../lib/icons.js';
+import { getBankBundle, doBankTx, doTransferMoney, doRequestLoan, doGuarantorAction, doPayDebt } from '../../services/financeService.js';
+
+export async function renderStudentFinanceTab(containerEl, { profile, rpg, onReload }) {
+  const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+  containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังเชื่อมต่อธนาคารกลางดันเจี้ยน...</p></div>`;
+
+  try {
+    const b = await getBankBundle(profile.id);
+    const saving = Number(rpg.bank_saving || 0);
+    const fixed = Number(rpg.bank_fixed || 0);
+    const totalBank = saving + fixed;
+    const wPct = Math.min(100, (b.welfareFund / (b.welfareGoal || 1)) * 100).toFixed(1);
+
+    containerEl.innerHTML = `
+      <div class="fade-in">
+        <!-- กองทุนสวัสดิการห้องเรียน -->
+        <div class="dungeon-panel" style="margin-bottom:16px; border-color:rgba(56,189,248,0.35);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-size:0.9rem; font-weight:600; color:#38bdf8; display:flex; align-items:center; gap:6px;">
+              ${iconHtml('heart-handshake', 17)} กองทุนสวัสดิการห้องเรียน (มาจากภาษี & ค่าธรรมเนียม)
+            </span>
+            <b class="font-num" style="color:${Number(wPct) >= 100 ? '#10b981' : '#38bdf8'};">${wPct}%</b>
+          </div>
+          <div style="width:100%; height:10px; background:rgba(7,10,16,0.75); border-radius:10px; overflow:hidden; margin-bottom:6px;">
+            <div style="width:${wPct}%; height:100%; background:linear-gradient(90deg, #38bdf8, #2dd4bf);"></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-secondary);" class="font-num">
+            <span>สะสม: <b style="color:#fff;">฿${fmt(b.welfareFund)}</b></span>
+            <span>เป้าหมาย: <b>฿${fmt(b.welfareGoal)}</b></span>
+          </div>
+        </div>
+
+        <!-- บัตรกระเป๋าเงินธนาคาร -->
+        <div class="dungeon-panel dungeon-panel-gold" style="margin-bottom:16px; background:linear-gradient(135deg, rgba(30,58,138,0.45), rgba(15,22,35,0.95));">
+          <div style="font-size:0.75rem; color:var(--text-secondary); letter-spacing:1.2px; text-transform:uppercase; display:flex; align-items:center; gap:6px;">
+            ${iconHtml('landmark', 15)} ยอดเงินฝากธนาคารรวม (สัปดาห์ที่ ${b.week})
+          </div>
+          <div class="font-num" style="font-size:2rem; font-weight:700; color:#fff; margin:6px 0;">฿${fmt(totalBank)}</div>
+
+          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:0.85rem; border-top:1px solid rgba(255,255,255,0.15); padding-top:10px; margin-bottom:14px;" class="font-num">
+            <span>ออมทรัพย์ (1.5%/wk): <b style="color:var(--spore-cyan);">฿${fmt(saving)}</b></span>
+            <span>ฝากประจำรูปแบบเดียว (4%/wk): <b style="color:var(--arcane-gold-light);">฿${fmt(fixed)}</b></span>
+          </div>
+
+          <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:10px;">
+            <button class="btn-arcane" id="btn-bank-deposit" style="padding:10px; font-size:0.84rem;">${iconHtml('arrow-down-left', 15)} ฝาก (1⚡)</button>
+            <button class="btn-gold" id="btn-bank-withdraw" style="padding:10px; font-size:0.84rem;">${iconHtml('arrow-up-right', 15)} ถอน (1⚡)</button>
+            <button class="btn-violet" id="btn-bank-transfer" style="padding:10px; font-size:0.84rem;">${iconHtml('send', 15)} โอน (2⚡)</button>
+          </div>
+        </div>
+
+        <!-- กฎธนาคาร -->
+        <div class="dungeon-panel" style="margin-bottom:16px;">
+          <h4 style="font-size:0.95rem; color:var(--spore-cyan); margin-bottom:8px; display:flex; align-items:center; gap:6px;">
+            ${iconHtml('scroll-text', 16)} กติกาธนาคารกลาง (ฉบับปรับปรุง v1.0.0)
+          </h4>
+          <ul style="padding-left:20px; font-size:0.82rem; color:var(--text-secondary); line-height:1.7;">
+            <li><b>บัญชีออมทรัพย์:</b> ฝาก-ถอนได้ตลอดเวลา รับดอกเบี้ย 1.5% ทุกสัปดาห์</li>
+            <li><b>บัญชีฝากประจำ (รูปแบบเดียว):</b> รับดอกเบี้ยสูง 4% ทุกสัปดาห์ และตั้งหักฝากอัตโนมัติทุกวันศุกร์ 17:00 น. (ปลดล็อกถอนได้ตั้งแต่สัปดาห์ที่ 12 เป็นต้นไป)</li>
+            <li><b>โอนเงิน:</b> ค่าธรรมเนียม 2% เข้ากองทุนห้องเรียน | <b>กู้เงิน:</b> ดอกเบี้ย 7%/สัปดาห์ ต้องมีเพื่อนค้ำประกัน</li>
+          </ul>
+        </div>
+
+        <!-- สินเชื่อ & ค้ำประกัน -->
+        <div class="dungeon-panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <h4 style="font-size:0.95rem; color:#fff; display:flex; align-items:center; gap:6px;">
+              ${iconHtml('hand-coins', 17)} สินเชื่อและการค้ำประกัน
+            </h4>
+            <div style="display:flex; gap:8px;">
+              <button class="btn-danger-outline" id="btn-pay-debt">${iconHtml('check-square', 14)} ปิดหนี้ (1⚡)</button>
+              <button class="btn-arcane" id="btn-req-loan" style="padding:8px 14px; font-size:0.8rem;">${iconHtml('file-plus', 14)} ขอกู้เงิน (3⚡)</button>
+            </div>
+          </div>
+
+          <div style="font-size:0.82rem; color:var(--arcane-gold-light); margin-bottom:8px; font-weight:600;">คำขอให้คุณค้ำประกัน (${b.requestsToMe.length})</div>
+          <div style="display:grid; gap:8px; margin-bottom:16px;">
+            ${b.requestsToMe.length === 0 ? '<div style="font-size:0.8rem; color:var(--text-muted); padding:10px; border:1px dashed var(--border-subtle); border-radius:10px; text-align:center;">ไม่มีคำขอค้ำประกัน</div>' :
+              b.requestsToMe.map((r) => `
+                <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.65); border:1px solid rgba(245,158,11,0.35); border-radius:10px; padding:10px 12px;">
+                  <div>
+                    <b style="color:#fff;">${r.borrowerName}</b> <span class="font-num" style="font-size:0.75rem; color:var(--text-secondary);">(${r.ref_code})</span>
+                    <div class="font-num" style="color:#fca5a5; font-weight:700;">ขอกู้ ฿${fmt(r.amount)}</div>
+                  </div>
+                  <div style="display:flex; gap:6px;">
+                    <button class="btn-arcane" style="padding:6px 12px; font-size:0.78rem;" data-gua-id="${r.id}" data-gua-act="true">อนุมัติ</button>
+                    <button class="btn-danger-outline" style="padding:6px 10px; font-size:0.78rem;" data-gua-id="${r.id}" data-gua-act="false">ปฏิเสธ</button>
+                  </div>
+                </div>
+              `).join('')}
+          </div>
+
+          <div style="font-size:0.82rem; color:var(--spore-cyan); margin-bottom:8px; font-weight:600;">สถานะการกู้ยืมของคุณ</div>
+          <div style="display:grid; gap:8px;">
+            ${b.myLoans.length === 0 ? '<div style="font-size:0.8rem; color:var(--text-muted); padding:10px; border:1px dashed var(--border-subtle); border-radius:10px; text-align:center;">ไม่มีประวัติการกู้เงิน</div>' :
+              b.myLoans.map((l) => `
+                <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px;">
+                  <div>
+                    <b class="font-num" style="color:#fff;">฿${fmt(l.amount)}</b> <span style="font-size:0.75rem; color:var(--text-secondary);">(${l.ref_code})</span>
+                    <div style="font-size:0.75rem; color:var(--text-secondary);">ผู้ค้ำ: ${l.guarantorName}</div>
+                  </div>
+                  <span class="badge-arcane ${l.status.includes('ไม่อนุมัติ') ? 'badge-danger' : (l.status === 'ธนาคารอนุมัติ' ? 'badge-cyan' : 'badge-gold')}">${l.status}</span>
+                </div>
+              `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+
+    refreshIcons();
+
+    // ปุ่มฝากเงิน
+    document.getElementById('btn-bank-deposit').onclick = async () => {
+      const r = await Swal.fire({
+        title: 'ฝากเงินธนาคาร (ใช้ 1 พลังงาน)',
+        html: `
+          <div style="font-size:0.84rem; margin-bottom:10px;">เงินสดพร้อมฝาก: <b style="color:#2dd4bf;">฿${fmt(rpg.cash)}</b></div>
+          <select id="dp-type" class="dungeon-input" style="margin-bottom:10px;">
+            <option value="saving">บัญชีออมทรัพย์ (ถอนได้ตลอด ดอกเบี้ย 1.5%)</option>
+            <option value="fixed">บัญชีฝากประจำแบบเดียว (ดอกเบี้ย 4% + ตั้งหักอัตโนมัติ)</option>
+          </select>
+          <input type="number" id="dp-amt" class="dungeon-input font-num" placeholder="ระบุจำนวนเงิน (฿)" min="1" />
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'ยืนยันฝากเงิน',
+        confirmButtonColor: '#2dd4bf',
+        preConfirm: () => {
+          const t = document.getElementById('dp-type').value;
+          const a = Number(document.getElementById('dp-amt').value);
+          if (!a || a <= 0) { Swal.showValidationMessage('กรุณาระบุจำนวนเงิน'); return false; }
+          if (a > Number(rpg.cash)) { Swal.showValidationMessage('เงินสดไม่เพียงพอ'); return false; }
+          return { t, a };
+        }
+      });
+      if (!r.isConfirmed) return;
+      await runBankCall(() => doBankTx('deposit', r.value.t, r.value.a), onReload);
+    };
+
+    // ปุ่มถอนเงิน
+    document.getElementById('btn-bank-withdraw').onclick = async () => {
+      const r = await Swal.fire({
+        title: 'ถอนเงินธนาคาร (ใช้ 1 พลังงาน)',
+        html: `
+          <select id="wd-type" class="dungeon-input" style="margin-bottom:10px;">
+            <option value="saving">ออมทรัพย์ (มี ฿${fmt(saving)})</option>
+            <option value="fixed">ฝากประจำ (มี ฿${fmt(fixed)} — ปลดล็อกสัปดาห์ที่ 12)</option>
+          </select>
+          <input type="number" id="wd-amt" class="dungeon-input font-num" placeholder="ระบุจำนวนเงินถอน (฿)" min="1" />
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'ยืนยันถอนเงิน',
+        confirmButtonColor: '#f59e0b',
+        preConfirm: () => {
+          const t = document.getElementById('wd-type').value;
+          const a = Number(document.getElementById('wd-amt').value);
+          if (!a || a <= 0) { Swal.showValidationMessage('กรุณาระบุจำนวนเงิน'); return false; }
+          return { t, a };
+        }
+      });
+      if (!r.isConfirmed) return;
+      await runBankCall(() => doBankTx('withdraw', r.value.t, r.value.a), onReload);
+    };
+
+    // ปุ่มโอนเงิน
+    document.getElementById('btn-bank-transfer').onclick = async () => {
+      const peerOpts = b.peers.map((p) => `<option value="${p.id}">${p.member_id} - ${p.full_name} (${p.class_name})</option>`).join('');
+      const r = await Swal.fire({
+        title: 'โอนเงิน (ใช้ 2 พลังงาน + ค่าธรรมเนียม 2%)',
+        html: `
+          <select id="tf-src" class="dungeon-input" style="margin-bottom:10px;">
+            <option value="cash">เงินสด (มี ฿${fmt(rpg.cash)})</option>
+            <option value="saving">ออมทรัพย์ (มี ฿${fmt(saving)})</option>
+          </select>
+          <select id="tf-rec" class="dungeon-input" style="margin-bottom:10px;">
+            <option value="">ส่งเข้ากองทุนห้องเรียน (ครูผู้สอน)</option>
+            ${peerOpts}
+          </select>
+          <input type="number" id="tf-amt" class="dungeon-input font-num" placeholder="จำนวนเงินที่ต้องการโอน (฿)" min="1" />
+          <div id="tf-fee-preview" style="font-size:0.8rem; color:#fcd34d; margin-top:8px;"></div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'ยืนยันการโอน',
+        confirmButtonColor: '#8b5cf6',
+        didOpen: () => {
+          document.getElementById('tf-amt').addEventListener('input', (e) => {
+            const v = Number(e.target.value) || 0;
+            const fee = Math.ceil(v * 0.02);
+            document.getElementById('tf-fee-preview').innerHTML = v > 0 ? `ค่าธรรมเนียม 2%: ฿${fmt(fee)} | หักรวม: <b>฿${fmt(v + fee)}</b>` : '';
+          });
+        },
+        preConfirm: () => {
+          const src = document.getElementById('tf-src').value;
+          const rec = document.getElementById('tf-rec').value;
+          const amt = Number(document.getElementById('tf-amt').value);
+          if (!amt || amt <= 0) { Swal.showValidationMessage('กรุณาระบุจำนวนเงิน'); return false; }
+          return { src, rec: rec || null, amt };
+        }
+      });
+      if (!r.isConfirmed) return;
+      await runBankCall(() => doTransferMoney(r.value.rec, r.value.amt, r.value.src), onReload);
+    };
+
+    // ปุ่มขอกู้เงิน
+    document.getElementById('btn-req-loan').onclick = async () => {
+      const peerOpts = b.peers.map((p) => `<option value="${p.id}">${p.member_id} - ${p.full_name} (${p.class_name})</option>`).join('');
+      const r = await Swal.fire({
+        title: 'ยื่นเรื่องขอกู้เงิน (ใช้ 3 พลังงาน)',
+        html: `
+          <input type="number" id="ln-amt" class="dungeon-input font-num" placeholder="จำนวนเงินที่ขอกู้ (฿)" style="margin-bottom:10px;" min="1" />
+          <label style="display:block; text-align:left; font-size:0.8rem; margin-bottom:4px;">เลือกเพื่อนผู้ค้ำประกัน:</label>
+          <select id="ln-gua" class="dungeon-input">${peerOpts}</select>
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'ส่งคำขอกู้',
+        preConfirm: () => {
+          const amt = Number(document.getElementById('ln-amt').value);
+          const gua = document.getElementById('ln-gua').value;
+          if (!amt || amt <= 0 || !gua) { Swal.showValidationMessage('กรอกข้อมูลให้ครบ'); return false; }
+          return { amt, gua };
+        }
+      });
+      if (!r.isConfirmed) return;
+      await runBankCall(() => doRequestLoan(r.value.gua, r.value.amt), onReload);
+    };
+
+    // ปุ่มปิดหนี้
+    document.getElementById('btn-pay-debt').onclick = async () => {
+      if (Number(rpg.debt) <= 0) return Swal.fire('ไม่มีหนี้สิน', 'คุณไม่มีหนี้สินค้างชำระในขณะนี้', 'info');
+      const r = await Swal.fire({
+        title: 'ชำระหนี้ธนาคาร (ใช้ 1 พลังงาน)',
+        html: `<div style="margin-bottom:10px;">หนี้คงค้าง: <b style="color:#ef4444;">฿${fmt(rpg.debt)}</b> | เงินสด: <b style="color:#2dd4bf;">฿${fmt(rpg.cash)}</b></div>
+               <input type="number" id="pd-amt" class="dungeon-input font-num" value="${Math.min(Number(rpg.debt), Number(rpg.cash))}" min="1" />`,
+        showCancelButton: true,
+        confirmButtonText: 'ชำระหนี้เลย',
+        confirmButtonColor: '#ef4444',
+        preConfirm: () => {
+          const amt = Number(document.getElementById('pd-amt').value);
+          if (!amt || amt <= 0) { Swal.showValidationMessage('ระบุจำนวนไม่ถูกต้อง'); return false; }
+          return amt;
+        }
+      });
+      if (!r.isConfirmed) return;
+      await runBankCall(() => doPayDebt(r.value), onReload);
+    };
+
+    // ปุ่มตอบรับ/ปฏิเสธค้ำประกัน
+    containerEl.querySelectorAll('[data-gua-id]').forEach((btn) => {
+      btn.onclick = () => runBankCall(() => doGuarantorAction(btn.dataset.guaId, btn.dataset.guaAct === 'true'), onReload);
+    });
+  } catch (err) {
+    containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:#ef4444;">Error: ${err.message}</p></div>`;
+  }
+}
+
+async function runBankCall(fn, onReload) {
+  document.getElementById('global-loader').style.display = 'flex';
+  try {
+    const res = await fn();
+    document.getElementById('global-loader').style.display = 'none';
+    await Swal.fire('สำเร็จ', res.message, 'success');
+    onReload();
+  } catch (err) {
+    document.getElementById('global-loader').style.display = 'none';
+    Swal.fire('ทำรายการไม่สำเร็จ', err.message, 'error');
+  }
+}
