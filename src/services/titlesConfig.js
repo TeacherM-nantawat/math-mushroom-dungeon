@@ -3,7 +3,7 @@ export const ACTIVE_ACHIEVEMENTS_LIST = [
   // ปกติ (17 ฉายา)
   { id: 'A01', icon: 'user-check', name: 'วัยรุ่นสร้างตัว', desc: 'มีความมั่งคั่งสุทธิถึง 100,000 ฿', rewardCash: 10000 },
   { id: 'A02', icon: 'gem', name: 'อายุน้อยร้อยล้าน', desc: 'มีความมั่งคั่งสุทธิถึง 1,000,000 ฿', rewardCash: 50000 },
-  { id: 'A03', icon: 'building-2', name: 'เจ้าสัวอสังหาฯ', desc: 'ได้ครอบครอง "อพาร์ทเม้นท์ให้เช่า" (BZ10)', rewardCash: 25000 },
+  { id: 'A03', icon: 'building-2', name: 'เจ้าสัวอสังหาฯ', desc: 'ได้ครอบครอง "อพาร์ทเม้นท์และห้องพักให้เช่า" (BZ10)', rewardCash: 25000 },
   { id: 'A04', icon: 'brain', name: 'พหูสูต', desc: 'มีค่าความรู้ 50 หน่วยขึ้นไป', rewardCash: 15000 },
   { id: 'A05', icon: 'clover', name: 'ลูกรักพระเจ้า', desc: 'มีค่าโชค 50 หน่วยขึ้นไป', rewardCash: 15000 },
   { id: 'A06', icon: 'briefcase', name: 'ผู้ทรงอิทธิพล', desc: 'มีค่าความน่าเชื่อถือ 50 หน่วยขึ้นไป', rewardCash: 15000 },

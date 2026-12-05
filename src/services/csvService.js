@@ -43,9 +43,10 @@ export const CSV_TEMPLATES = {
     label: '5. ธุรกิจส่วนตัว (Businesses)',
     filename: 'sample_businesses.csv',
     headers: ['code', 'name', 'pic_url', 'price', 'weekly_income', 'description', 'max_branches'],
+    exportHeaders: ['code', 'name', 'pic_url', 'price', 'weekly_income', 'description', 'max_branches', 'map_zone', 'pos_x', 'pos_y'],
     sampleRows: [
-      ['BZ01', 'ซุ้มชาเห็ดเรืองแสง', '', '8000', '1200', 'เครื่องดื่มฟื้นฟูพลังประจำดันเจี้ยน', '5'],
-      ['BZ10', 'อพาร์ทเม้นท์ให้เช่า', '', '85000', '12000', 'อสังหาริมทรัพย์ระดับสูง', '3']
+      ['BZ01', 'ซุ้มชาเห็ดเรืองแสง', '', '8000', '1200', 'เครื่องดื่มฟื้นฟูพลังประจำดันเจี้ยน', '5', 'ตลาดเริ่มต้น', '16', '22'],
+      ['BZ10', 'อพาร์ทเม้นท์ให้เช่า', '', '85000', '12000', 'อสังหาริมทรัพย์ระดับสูง', '3', 'ย่านอสังหาฯ ทองคำ', '78', '78']
     ]
   },
   shop_items: {
@@ -101,7 +102,7 @@ export function downloadSampleCsv(templateKey) {
   if (!tpl) throw new Error('ไม่พบแม่แบบ CSV ที่เลือก');
 
   const csvString = Papa.unparse({
-    fields: tpl.headers,
+    fields: tpl.exportHeaders || tpl.headers,
     data: tpl.sampleRows
   });
 
@@ -231,11 +232,15 @@ export async function importCsvRowsToSupabase(templateKey, rows, onProgress) {
         };
       }
       if (templateKey === 'businesses') {
-        return {
+        const row = {
           code: r.code.trim(), name: r.name.trim(), pic_url: r.pic_url || '',
           price: Number(r.price) || 0, weekly_income: Number(r.weekly_income) || 0,
           description: r.description || '', max_branches: Number(r.max_branches) || 3
         };
+        if (r.map_zone !== undefined && String(r.map_zone).trim() !== '') row.map_zone = String(r.map_zone).trim();
+        if (r.pos_x !== undefined && String(r.pos_x).trim() !== '') row.pos_x = Number(r.pos_x);
+        if (r.pos_y !== undefined && String(r.pos_y).trim() !== '') row.pos_y = Number(r.pos_y);
+        return row;
       }
       if (templateKey === 'shop_items') {
         return {

@@ -629,8 +629,15 @@ BEGIN
 END;
 $$;
 
--- 12. RPC: ซื้อ-ขายธุรกิจส่วนตัว (ซื้อ 3 พลังงาน, เซ้งคืน 80% 1 พลังงาน)
-CREATE OR REPLACE FUNCTION public.rpc_trade_business(p_code TEXT, p_action TEXT)
+-- 12. RPC: ซื้อ-ขายธุรกิจส่วนตัว (รองรับระบุจำนวนสาขา p_qty: ซื้อ 3 พลังงาน/สาขา, เซ้งคืน 80% 1 พลังงาน/สาขา)
+DROP FUNCTION IF EXISTS public.rpc_trade_business(TEXT, TEXT);
+DROP FUNCTION IF EXISTS public.rpc_trade_business(TEXT, TEXT, INTEGER);
+
+CREATE OR REPLACE FUNCTION public.rpc_trade_business(
+  p_code TEXT,
+  p_action TEXT,
+  p_qty INTEGER DEFAULT 1
+)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -641,9 +648,13 @@ DECLARE
   v_stu public.student_rpg_stats%ROWTYPE;
   v_biz public.businesses%ROWTYPE;
   v_owned INTEGER := 0;
+  v_qty INTEGER := GREATEST(1, COALESCE(p_qty, 1));
+  v_total_price NUMERIC;
   v_sell_price NUMERIC;
+  v_energy_cost INTEGER;
 BEGIN
   IF v_uid IS NULL THEN RETURN jsonb_build_object('status','error','message','ยังไม่ได้เข้าสู่ระบบ'); END IF;
+  IF p_qty IS NULL OR p_qty < 1 THEN RETURN jsonb_build_object('status','error','message','จำนวนสาขาต้องมากกว่า 0'); END IF;
 
   SELECT * INTO v_biz FROM public.businesses WHERE code = p_code;
   IF NOT FOUND THEN RETURN jsonb_build_object('status','error','message','ไม่พบข้อมูลธุรกิจ'); END IF;
@@ -652,32 +663,45 @@ BEGIN
   SELECT COALESCE(branches, 0) INTO v_owned FROM public.student_businesses WHERE user_id = v_uid AND business_code = p_code;
 
   IF p_action = 'buy' THEN
-    IF v_stu.energy < 3 THEN RETURN jsonb_build_object('status','error','message','พลังงานไม่พอ (ต้องใช้ 3 พลังงาน)'); END IF;
-    IF v_owned >= v_biz.max_branches THEN RETURN jsonb_build_object('status','error','message','สาขาเต็มโควต้าแล้ว'); END IF;
-    IF v_stu.cash < v_biz.price THEN RETURN jsonb_build_object('status','error','message','เงินสดไม่เพียงพอ'); END IF;
+    v_energy_cost := 3 * v_qty;
+    v_total_price := v_biz.price * v_qty;
+    IF v_stu.energy < v_energy_cost THEN
+      RETURN jsonb_build_object('status','error','message', format('พลังงานไม่พอ (ต้องใช้ %s พลังงาน)', v_energy_cost));
+    END IF;
+    IF (v_owned + v_qty) > v_biz.max_branches THEN
+      RETURN jsonb_build_object('status','error','message', format('เกินโควต้า (ลงทุนได้อีก %s สาขา)', GREATEST(0, v_biz.max_branches - v_owned)));
+    END IF;
+    IF v_stu.cash < v_total_price THEN
+      RETURN jsonb_build_object('status','error','message','เงินสดไม่เพียงพอ');
+    END IF;
 
     INSERT INTO public.student_businesses (user_id, business_code, branches)
-    VALUES (v_uid, p_code, 1)
-    ON CONFLICT (user_id, business_code) DO UPDATE SET branches = student_businesses.branches + 1;
+    VALUES (v_uid, p_code, v_qty)
+    ON CONFLICT (user_id, business_code) DO UPDATE SET branches = student_businesses.branches + v_qty;
 
-    UPDATE public.student_rpg_stats SET cash = cash - v_biz.price, energy = energy - 3, updated_at = NOW() WHERE user_id = v_uid;
-    INSERT INTO public.activity_logs (user_id, category, amount, detail) VALUES (v_uid, 'การเงิน', -v_biz.price, 'ลงทุนธุรกิจ: ' || v_biz.name);
-    INSERT INTO public.activity_logs (user_id, category, amount, detail) VALUES (v_uid, 'พลังงาน', -3, 'ลงทุนธุรกิจ ' || v_biz.name);
+    UPDATE public.student_rpg_stats SET cash = cash - v_total_price, energy = energy - v_energy_cost, updated_at = NOW() WHERE user_id = v_uid;
+    INSERT INTO public.activity_logs (user_id, category, amount, detail) VALUES (v_uid, 'การเงิน', -v_total_price, format('ลงทุนธุรกิจ: %s x%s สาขา', v_biz.name, v_qty));
+    INSERT INTO public.activity_logs (user_id, category, amount, detail) VALUES (v_uid, 'พลังงาน', -v_energy_cost, format('ลงทุนธุรกิจ %s x%s สาขา', v_biz.name, v_qty));
 
-    RETURN jsonb_build_object('status','success','message','เป็นเจ้าของ ' || v_biz.name || ' สำเร็จ!');
+    RETURN jsonb_build_object('status','success','message', format('เป็นเจ้าของ %s จำนวน %s สาขา สำเร็จ!', v_biz.name, v_qty));
 
   ELSIF p_action = 'sell' THEN
-    IF v_stu.energy < 1 THEN RETURN jsonb_build_object('status','error','message','พลังงานไม่พอ (ต้องใช้ 1 พลังงาน)'); END IF;
-    IF v_owned <= 0 THEN RETURN jsonb_build_object('status','error','message','คุณไม่มีสาขาของธุรกิจนี้'); END IF;
+    v_energy_cost := 1 * v_qty;
+    IF v_stu.energy < v_energy_cost THEN
+      RETURN jsonb_build_object('status','error','message', format('พลังงานไม่พอ (ต้องใช้ %s พลังงาน)', v_energy_cost));
+    END IF;
+    IF v_owned < v_qty THEN
+      RETURN jsonb_build_object('status','error','message', format('คุณมีสาขาของธุรกิจนี้เพียง %s สาขา', v_owned));
+    END IF;
 
-    v_sell_price := FLOOR(v_biz.price * 0.80);
-    UPDATE public.student_businesses SET branches = branches - 1 WHERE user_id = v_uid AND business_code = p_code;
-    UPDATE public.student_rpg_stats SET cash = cash + v_sell_price, energy = energy - 1, updated_at = NOW() WHERE user_id = v_uid;
+    v_sell_price := FLOOR(v_biz.price * 0.80) * v_qty;
+    UPDATE public.student_businesses SET branches = branches - v_qty WHERE user_id = v_uid AND business_code = p_code;
+    UPDATE public.student_rpg_stats SET cash = cash + v_sell_price, energy = energy - v_energy_cost, updated_at = NOW() WHERE user_id = v_uid;
 
-    INSERT INTO public.activity_logs (user_id, category, amount, detail) VALUES (v_uid, 'การเงิน', v_sell_price, 'เซ้งธุรกิจ 1 สาขา: ' || v_biz.name);
-    INSERT INTO public.activity_logs (user_id, category, amount, detail) VALUES (v_uid, 'พลังงาน', -1, 'เซ้งธุรกิจ ' || v_biz.name);
+    INSERT INTO public.activity_logs (user_id, category, amount, detail) VALUES (v_uid, 'การเงิน', v_sell_price, format('เซ้งธุรกิจ %s สาขา: %s', v_qty, v_biz.name));
+    INSERT INTO public.activity_logs (user_id, category, amount, detail) VALUES (v_uid, 'พลังงาน', -v_energy_cost, format('เซ้งธุรกิจ %s x%s สาขา', v_biz.name, v_qty));
 
-    RETURN jsonb_build_object('status','success','message', format('เซ้ง 1 สาขาสำเร็จ ได้รับเงินคืน ฿%s', v_sell_price));
+    RETURN jsonb_build_object('status','success','message', format('เซ้ง %s สาขาสำเร็จ ได้รับเงินคืน ฿%s', v_qty, v_sell_price));
   END IF;
 
   RETURN jsonb_build_object('status','error','message','คำสั่งไม่ถูกต้อง');
@@ -1455,7 +1479,7 @@ GRANT EXECUTE ON FUNCTION public.rpc_guarantor_loan_action(UUID, BOOLEAN) TO aut
 GRANT EXECUTE ON FUNCTION public.rpc_pay_debt(NUMERIC) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_trade_stock(TEXT, TEXT, NUMERIC, NUMERIC) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_randomize_stocks(BOOLEAN) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.rpc_trade_business(TEXT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_trade_business(TEXT, TEXT, INTEGER) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_buy_shop_item(TEXT, INTEGER) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_draw_fate_card() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_buy_lotto_cart(JSONB) TO authenticated;

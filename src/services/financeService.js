@@ -120,10 +120,11 @@ export async function doTradeStock({ symbol, action, shares = 0, money = 0 }) {
   return data;
 }
 
-export async function doTradeBusiness(code, action) {
+export async function doTradeBusiness(code, action, qty = 1) {
   const { data, error } = await supabase.rpc('rpc_trade_business', {
     p_code: code,
-    p_action: action
+    p_action: action,
+    p_qty: Number(qty) || 1
   });
   if (error) throw new Error(error.message);
   if (data.status !== 'success') throw new Error(data.message);

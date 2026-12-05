@@ -126,9 +126,109 @@ export function upgradeSelectElement(selectEl) {
   optObserver.observe(selectEl, { childList: true, subtree: true, attributes: true });
 }
 
+export function upgradeNumberElement(inputEl) {
+  if (!inputEl || inputEl.tagName !== 'INPUT' || inputEl.type !== 'number') return;
+  if (inputEl.dataset.numEnhanced === '1' || inputEl.classList.contains('no-stepper')) return;
+  if (inputEl.classList.contains('swal2-input') && inputEl.style.display === 'none') return;
+
+  inputEl.dataset.numEnhanced = '1';
+
+  const wrap = document.createElement('div');
+  wrap.className = 'dungeon-num-wrap';
+  if (inputEl.classList.contains('swal2-input')) wrap.classList.add('dungeon-num-swal');
+
+  if (inputEl.style.width) {
+    const px = parseInt(inputEl.style.width, 10);
+    if (inputEl.style.width.endsWith('px') && px < 130) {
+      wrap.style.width = '136px';
+    } else {
+      wrap.style.width = inputEl.style.width;
+    }
+    inputEl.style.width = '';
+  }
+  ['margin', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'flex'].forEach((prop) => {
+    if (inputEl.style[prop]) {
+      wrap.style[prop] = inputEl.style[prop];
+      inputEl.style[prop] = '';
+    }
+  });
+
+  inputEl.classList.add('dungeon-num-input');
+  inputEl.parentNode.insertBefore(wrap, inputEl);
+
+  const minusBtn = document.createElement('button');
+  minusBtn.type = 'button';
+  minusBtn.className = 'dungeon-num-btn dungeon-num-btn-minus';
+  minusBtn.tabIndex = -1;
+  minusBtn.setAttribute('aria-label', 'ลดจำนวน');
+  minusBtn.innerHTML = iconHtml('minus', 15);
+
+  const plusBtn = document.createElement('button');
+  plusBtn.type = 'button';
+  plusBtn.className = 'dungeon-num-btn dungeon-num-btn-plus';
+  plusBtn.tabIndex = -1;
+  plusBtn.setAttribute('aria-label', 'เพิ่มจำนวน');
+  plusBtn.innerHTML = iconHtml('plus', 15);
+
+  wrap.appendChild(minusBtn);
+  wrap.appendChild(inputEl);
+  wrap.appendChild(plusBtn);
+  refreshIcons();
+
+  const getStep = () => {
+    const raw = inputEl.getAttribute('step');
+    if (!raw || raw === 'any') return 1;
+    const parsed = parseFloat(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  };
+
+  const syncButtons = () => {
+    const cur = parseFloat(inputEl.value);
+    const hasMin = inputEl.min !== '';
+    const hasMax = inputEl.max !== '';
+    const minVal = hasMin ? parseFloat(inputEl.min) : -Infinity;
+    const maxVal = hasMax ? parseFloat(inputEl.max) : Infinity;
+
+    minusBtn.disabled = inputEl.disabled || inputEl.readOnly || (hasMin && Number.isFinite(cur) && cur <= minVal);
+    plusBtn.disabled = inputEl.disabled || inputEl.readOnly || (hasMax && Number.isFinite(cur) && cur >= maxVal);
+  };
+
+  const applyDelta = (dir) => {
+    if (inputEl.disabled || inputEl.readOnly) return;
+    const step = getStep();
+    const decimals = (String(step).split('.')[1] || '').length;
+    const hasMin = inputEl.min !== '';
+    const hasMax = inputEl.max !== '';
+    const minVal = hasMin ? parseFloat(inputEl.min) : -Infinity;
+    const maxVal = hasMax ? parseFloat(inputEl.max) : Infinity;
+    const cur = parseFloat(inputEl.value);
+    const base = Number.isFinite(cur) ? cur : (hasMin ? minVal : 0);
+
+    let next = Number((base + dir * step).toFixed(decimals));
+    if (hasMin && next < minVal) next = minVal;
+    if (hasMax && next > maxVal) next = maxVal;
+
+    inputEl.value = String(next);
+    syncButtons();
+    inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+    inputEl.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  minusBtn.onclick = (e) => { e.preventDefault(); applyDelta(-1); };
+  plusBtn.onclick = (e) => { e.preventDefault(); applyDelta(1); };
+
+  inputEl.addEventListener('input', syncButtons);
+  inputEl.addEventListener('change', syncButtons);
+
+  const attrObs = new MutationObserver(() => syncButtons());
+  attrObs.observe(inputEl, { attributes: true, attributeFilter: ['min', 'max', 'disabled', 'readonly'] });
+  syncButtons();
+}
+
 export function enhanceAllSelectsIn(rootEl = document) {
   if (!rootEl || !rootEl.querySelectorAll) return;
   rootEl.querySelectorAll('select.dungeon-input').forEach((sel) => upgradeSelectElement(sel));
+  rootEl.querySelectorAll('input[type="number"].dungeon-input, input[type="number"].swal2-input').forEach((inp) => upgradeNumberElement(inp));
 }
 
 export function initGlobalCustomSelects() {
@@ -146,16 +246,29 @@ export function initGlobalCustomSelects() {
   if (!selectObserver) {
     selectObserver = new MutationObserver((mutations) => {
       for (const m of mutations) {
+        if (m.type === 'attributes' && m.target && m.target.nodeType === 1) {
+          if (m.target.matches('input[type="number"].dungeon-input, input[type="number"].swal2-input')) {
+            upgradeNumberElement(m.target);
+          }
+          continue;
+        }
         for (const node of m.addedNodes) {
           if (node.nodeType !== 1) continue;
           if (node.matches && node.matches('select.dungeon-input')) {
             upgradeSelectElement(node);
+          } else if (node.matches && node.matches('input[type="number"].dungeon-input, input[type="number"].swal2-input')) {
+            upgradeNumberElement(node);
           } else if (node.querySelectorAll) {
             enhanceAllSelectsIn(node);
           }
         }
       }
     });
-    selectObserver.observe(document.body, { childList: true, subtree: true });
+    selectObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['type', 'style']
+    });
   }
 }
