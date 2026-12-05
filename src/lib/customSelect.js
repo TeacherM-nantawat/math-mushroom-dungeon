@@ -9,6 +9,7 @@ function closeAllCustomSelects(exceptWrap = null) {
       w.classList.remove('open', 'open-up');
       w.querySelector('.custom-select-trigger')?.setAttribute('aria-expanded', 'false');
       w.closest('.dungeon-panel')?.classList.remove('has-open-select');
+      w.closest('.swal2-html-container')?.classList.remove('has-open-select');
     }
   });
 }
@@ -112,10 +113,12 @@ export function upgradeSelectElement(selectEl) {
       wrap.classList.add('open');
       trigger.setAttribute('aria-expanded', 'true');
       wrap.closest('.dungeon-panel')?.classList.add('has-open-select');
+      wrap.closest('.swal2-html-container')?.classList.add('has-open-select');
     } else {
       wrap.classList.remove('open', 'open-up');
       trigger.setAttribute('aria-expanded', 'false');
       wrap.closest('.dungeon-panel')?.classList.remove('has-open-select');
+      wrap.closest('.swal2-html-container')?.classList.remove('has-open-select');
     }
   };
 

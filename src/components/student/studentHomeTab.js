@@ -7,7 +7,11 @@ let newsTimer = null;
 
 export function renderStudentHomeTab(containerEl, { profile, rpg, news, onReload }) {
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
-  const avatarSrc = profile.profile_pic_url || 'https://placehold.co/150x150/141d2e/2dd4bf?text=MUSH';
+  const rawAvatar = String(profile.profile_pic_url || '').trim();
+  const avMatch = rawAvatar.match(/\/d\/([a-zA-Z0-9_-]+)/) || rawAvatar.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  const avatarSrc = (avMatch && (rawAvatar.includes('drive.google.com') || rawAvatar.includes('lh3.google')))
+    ? `https://drive.google.com/thumbnail?id=${avMatch[1]}&sz=w600`
+    : (rawAvatar || 'https://placehold.co/150x150/141d2e/2dd4bf?text=MUSH');
   const availPts = Number(rpg.available_points || 0);
 
   containerEl.innerHTML = `
@@ -17,7 +21,8 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, onReload
         <div style="position:absolute; top:0; left:0; right:0; height:84px; background:linear-gradient(135deg, rgba(45,212,191,0.16), rgba(139,92,246,0.18)); border-bottom:1px solid var(--border-arcane);"></div>
 
         <div style="position:relative; z-index:2; width:104px; height:104px; margin:10px auto 12px;">
-          <img id="stu-profile-img" src="${avatarSrc}" alt="Avatar"
+          <img id="stu-profile-img" src="${avatarSrc}" alt="Avatar" referrerpolicy="no-referrer"
+               onerror="this.onerror=null; this.src='https://placehold.co/150x150/141d2e/2dd4bf?text=MUSH';"
                style="width:100%; height:100%; border-radius:50%; object-fit:cover; border:3px solid var(--spore-cyan); box-shadow:var(--glow-cyan); cursor:zoom-in;" />
           <button id="btn-change-avatar" title="เปลี่ยนรูปโปรไฟล์"
                   style="position:absolute; bottom:0; right:0; width:34px; height:34px; border-radius:50%; border:2px solid #0f1623; background:var(--arcane-gold); color:#1f1100; cursor:pointer; display:flex; align-items:center; justify-content:center;">

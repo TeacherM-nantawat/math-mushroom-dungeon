@@ -93,7 +93,7 @@ BEGIN
 
   IF (p_e + p_k + p_h + p_c + p_l) > 0 THEN
     INSERT INTO public.activity_logs (user_id, category, amount, detail)
-    VALUES (v_uid, 'สเตตัส', (p_e + p_k + p_h + p_c + p_l), format('อัปเกรดสเตตัส (⚡+%s 🧠+%s 😊+%s 💼+%s 🍀+%s)', p_e, p_k, p_h, p_c, p_l));
+    VALUES (v_uid, 'สเตตัส', (p_e + p_k + p_h + p_c + p_l), format('อัปเกรดสเตตัส (พลังงาน+%s ความรู้+%s ความสุข+%s เครดิต+%s โชค+%s)', p_e, p_k, p_h, p_c, p_l));
   END IF;
 
   IF p_money_pts > 0 THEN
@@ -226,14 +226,16 @@ BEGIN
   END IF;
 
   IF p_type = 'upgrade' THEN
-    v_final_chance := LEAST(100, v_job.upgrade_chance + (v_stu.luck / 2.0));
-    v_roll := random() * 100;
+    v_final_chance := ROUND(LEAST(95.00, v_job.upgrade_chance + LEAST(25.00, GREATEST(0, v_stu.luck) * 0.2))::NUMERIC, 2);
+    v_roll := ROUND((random() * 100)::NUMERIC, 2);
     v_success := (v_roll <= v_final_chance);
   ELSE
+    v_final_chance := 100.00;
+    v_roll := 0.00;
     v_success := TRUE;
   END IF;
 
-  IF v_success AND (v_job.bonus_type LIKE '%บำนาญ%' OR v_job.bonus_type LIKE '%กองทุน%') THEN
+  IF v_success AND (v_job.bonus_type LIKE '%บำนาญ%' OR v_job.bonus_type LIKE '%กองทุน%') AND v_job.bonus_type NOT LIKE '%ไม่มี%' THEN
     v_pension_deduct := ROUND((v_job.salary * LEAST(30, GREATEST(3, p_pension_pct))) / 100.0, 2);
   END IF;
 
@@ -261,6 +263,10 @@ BEGIN
     'status', 'success',
     'success', v_success,
     'energy_used', v_energy_cost,
+    'final_chance', v_final_chance,
+    'roll', v_roll,
+    'pension_deduct', v_pension_deduct,
+    'job', to_jsonb(v_job),
     'message', CASE WHEN v_success THEN 'ยินดีด้วย! คุณได้รับตำแหน่ง ' || v_job.name ELSE 'เสียใจด้วย! การเลื่อนขั้นไม่สำเร็จ' END
   );
 END;

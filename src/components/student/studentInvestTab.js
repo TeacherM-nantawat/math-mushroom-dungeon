@@ -79,7 +79,7 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
               <span style="color:#10b981;">รับ +฿${fmt(b.weekly_income)}/wk</span> &bull; <span style="color:#fcd34d;">คืนทุน ~${roi} wk</span>
             </div>
             <button class="btn-gold" style="padding:6px 14px; font-size:0.78rem;" ${!canBuy ? 'disabled' : ''} data-buy-biz="${b.code}" data-name="${b.name}" data-price="${b.price}">
-              ลงทุน ฿${fmt(b.price)} (3⚡)
+              ลงทุน ฿${fmt(b.price)} (3${iconHtml('zap', 13)})
             </button>
           </div>
         </div>
@@ -98,7 +98,7 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
               <div class="font-num" style="font-size:0.78rem; color:#10b981;">รายได้รวม +฿${fmt(cnt * Number(b.weekly_income))} / สัปดาห์</div>
             </div>
             <button class="btn-danger-outline" data-sell-biz="${b.code}" data-name="${b.name}" data-sell="${sellVal}">
-              เซ้ง 1 สาขา (+฿${fmt(sellVal)} | 1⚡)
+              เซ้ง 1 สาขา (+฿${fmt(sellVal)} | 1${iconHtml('zap', 13)})
             </button>
           </div>
         `;

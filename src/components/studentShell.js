@@ -24,9 +24,18 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
       <header class="dungeon-panel top-bar">
         <div style="display:flex; align-items:center; gap:12px;">
           <div style="width:48px; height:48px; border-radius:50%; overflow:hidden; border:2px solid var(--spore-cyan); background:#0f1623; display:flex; align-items:center; justify-content:center; color:var(--spore-cyan);">
-            ${profile.profile_pic_url
-              ? `<img src="${profile.profile_pic_url}" style="width:100%;height:100%;object-fit:cover;" />`
-              : iconHtml('shield', 24)}
+            ${(() => {
+              const raw = String(profile.profile_pic_url || '').trim();
+              const m = raw.match(/\/d\/([a-zA-Z0-9_-]+)/) || raw.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+              const safeSrc = (m && (raw.includes('drive.google.com') || raw.includes('lh3.google')))
+                ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w400`
+                : raw;
+              return safeSrc
+                ? `<img src="${safeSrc}" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;"
+                        onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                   <span style="display:none; align-items:center; justify-content:center;">${iconHtml('shield', 24)}</span>`
+                : iconHtml('shield', 24);
+            })()}
           </div>
           <div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">

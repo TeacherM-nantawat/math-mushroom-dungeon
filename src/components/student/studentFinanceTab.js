@@ -45,9 +45,9 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
           </div>
 
           <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:10px;">
-            <button class="btn-arcane" id="btn-bank-deposit" style="padding:10px; font-size:0.84rem;">${iconHtml('arrow-down-left', 15)} ฝาก (1⚡)</button>
-            <button class="btn-gold" id="btn-bank-withdraw" style="padding:10px; font-size:0.84rem;">${iconHtml('arrow-up-right', 15)} ถอน (1⚡)</button>
-            <button class="btn-violet" id="btn-bank-transfer" style="padding:10px; font-size:0.84rem;">${iconHtml('send', 15)} โอน (2⚡)</button>
+            <button class="btn-arcane" id="btn-bank-deposit" style="padding:10px; font-size:0.84rem;">${iconHtml('arrow-down-left', 15)} ฝาก (1${iconHtml('zap', 13)})</button>
+            <button class="btn-gold" id="btn-bank-withdraw" style="padding:10px; font-size:0.84rem;">${iconHtml('arrow-up-right', 15)} ถอน (1${iconHtml('zap', 13)})</button>
+            <button class="btn-violet" id="btn-bank-transfer" style="padding:10px; font-size:0.84rem;">${iconHtml('send', 15)} โอน (2${iconHtml('zap', 13)})</button>
           </div>
         </div>
 
@@ -70,8 +70,8 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
               ${iconHtml('hand-coins', 17)} สินเชื่อและการค้ำประกัน
             </h4>
             <div style="display:flex; gap:8px;">
-              <button class="btn-danger-outline" id="btn-pay-debt">${iconHtml('check-square', 14)} ปิดหนี้ (1⚡)</button>
-              <button class="btn-arcane" id="btn-req-loan" style="padding:8px 14px; font-size:0.8rem;">${iconHtml('file-plus', 14)} ขอกู้เงิน (3⚡)</button>
+              <button class="btn-danger-outline" id="btn-pay-debt">${iconHtml('check-square', 14)} ปิดหนี้ (1${iconHtml('zap', 13)})</button>
+              <button class="btn-arcane" id="btn-req-loan" style="padding:8px 14px; font-size:0.8rem;">${iconHtml('file-plus', 14)} ขอกู้เงิน (3${iconHtml('zap', 13)})</button>
             </div>
           </div>
 

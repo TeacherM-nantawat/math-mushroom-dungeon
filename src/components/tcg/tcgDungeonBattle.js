@@ -46,7 +46,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, onReload }) {
                   รางวัล: +฿${Number(d.reward_cash).toLocaleString()} | +${d.reward_exp} EXP | +${d.reward_packs * 2} การ์ด
                 </div>
                 <button class="${canFight ? 'btn-arcane' : 'btn-ghost'}" style="width:100%; padding:8px; font-size:0.82rem;" ${!canFight ? 'disabled' : ''} data-fight-floor="${d.floor}">
-                  ${unlocked ? (hasDeck ? 'เข้าท้าทายบอส (2⚡)' : 'ต้องจัดเด็ค 40 ใบก่อน') : 'ยังไม่ปลดล็อก'}
+                  ${unlocked ? (hasDeck ? `เข้าท้าทายบอส (2${iconHtml('zap', 13)})` : 'ต้องจัดเด็ค 40 ใบก่อน') : 'ยังไม่ปลดล็อก'}
                 </button>
               </div>
             `;
