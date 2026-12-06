@@ -5,7 +5,7 @@ import { uploadStudentProfilePic, upgradeStats, syncAndEquipTitle } from '../../
 
 let newsTimer = null;
 
-export function renderStudentHomeTab(containerEl, { profile, rpg, news, onReload }) {
+export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEvents = [], stocks = [], onReload }) {
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
   const rawAvatar = String(profile.profile_pic_url || '').trim();
   const avMatch = rawAvatar.match(/\/d\/([a-zA-Z0-9_-]+)/) || rawAvatar.match(/[?&]id=([a-zA-Z0-9_-]+)/);
@@ -54,12 +54,16 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, onReload
         </button>
       </div>
 
-      <!-- แถบข่าวสาร (News Ticker) -->
-      <div class="dungeon-panel" style="padding:14px 18px; margin-bottom:18px; border-color:var(--border-gold); background:linear-gradient(135deg, rgba(245,158,11,0.12), rgba(18,26,41,0.9)); display:flex; align-items:center; gap:12px;">
+      <!-- แถบข่าวสาร (News Ticker: ประกาศครู + เหตุการณ์โลก + ความเคลื่อนไหวตลาดหุ้น) -->
+      <div id="home-news-banner" class="dungeon-panel" title="คลิกเพื่อดูข่าวสาร เหตุการณ์โลก และราคาหุ้นทั้งหมด"
+           style="padding:14px 18px; margin-bottom:18px; border-color:var(--border-gold); background:linear-gradient(135deg, rgba(245,158,11,0.12), rgba(18,26,41,0.9)); display:flex; align-items:center; gap:12px; cursor:pointer;">
         <span style="color:var(--arcane-gold-light); flex-shrink:0;">${iconHtml('megaphone', 20)}</span>
-        <div id="home-news-slot" style="flex:1; font-size:0.88rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+        <div id="home-news-slot" style="flex:1; min-width:0; font-size:0.88rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
           ไม่มีประกาศสถานการณ์ปัจจุบัน
         </div>
+        <span style="color:var(--text-secondary); flex-shrink:0; display:inline-flex; align-items:center; gap:3px; font-size:0.74rem;">
+          ดูทั้งหมด ${iconHtml('chevron-right', 15)}
+        </span>
       </div>
 
       <!-- ภาพรวมความมั่งคั่ง -->
@@ -111,24 +115,136 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, onReload
 
   refreshIcons();
 
-  // News Ticker Rotation
+  // News Ticker Rotation (รวมประกาศครู + เหตุการณ์โลกล่าสุด + ความเคลื่อนไหวหุ้น 8 ตัว)
   if (newsTimer) clearInterval(newsTimer);
   const newsSlot = document.getElementById('home-news-slot');
-  if (news && news.length > 0) {
-    let idx = 0;
-    const renderNewsItem = (n) => {
-      const valText = n.amount_display ? `: <b style="color:var(--arcane-gold-light);" class="font-num">${n.amount_display}</b> ${n.unit || ''}` : '';
-      const detText = n.detail ? ` <span style="color:var(--text-secondary);">| ${n.detail}</span>` : '';
-      newsSlot.innerHTML = `<b>${n.title}</b>${valText}${detText}`;
+  const formatEventSummary = (ev) => {
+    const parts = [];
+    const sign = (v) => (Number(v) > 0 ? `+${v}` : `${v}`);
+    if (Number(ev.money)) parts.push(`${Number(ev.money) > 0 ? '+' : '-'}฿${fmt(Math.abs(ev.money))}`);
+    if (Number(ev.energy)) parts.push(`พลังงาน${sign(ev.energy)}`);
+    if (Number(ev.knowledge)) parts.push(`ความรู้${sign(ev.knowledge)}`);
+    if (Number(ev.happiness)) parts.push(`ความสุข${sign(ev.happiness)}`);
+    if (Number(ev.credit)) parts.push(`เครดิต${sign(ev.credit)}`);
+    if (Number(ev.luck)) parts.push(`โชค${sign(ev.luck)}`);
+    return parts.join(', ');
+  };
+
+  const getStockPct = (s) => {
+    const cur = Number(s.current_price || 0);
+    const prev = Number(s.prev_price || cur);
+    if (prev > 0 && cur !== prev) return Number((((cur - prev) / prev) * 100).toFixed(2));
+    return Number(s.change_pct || 0);
+  };
+
+  const tickerSlides = [];
+
+  // 1. ประกาศจากครู
+  (news || []).forEach((n) => {
+    const valText = n.amount_display ? `: <b style="color:var(--arcane-gold-light);" class="font-num">${n.amount_display}</b> ${n.unit || ''}` : '';
+    const detText = n.detail ? ` <span style="color:var(--text-secondary);">| ${n.detail}</span>` : '';
+    tickerSlides.push(`<span class="badge-arcane badge-gold" style="padding:2px 8px; font-size:0.68rem; margin-right:6px;">ประกาศ</span><b>${n.title}</b>${valText}${detText}`);
+  });
+
+  // 2. เหตุการณ์โลกล่าสุด (สูงสุด 2 เหตุการณ์ล่าสุด)
+  (latestEvents || []).slice(0, 2).forEach((ev) => {
+    const eff = formatEventSummary(ev);
+    tickerSlides.push(`<span class="badge-arcane badge-violet" style="padding:2px 8px; font-size:0.68rem; margin-right:6px;">เหตุการณ์โลก</span><b>${ev.title}</b>${eff ? `: <b style="color:var(--arcane-gold-light);" class="font-num">${eff}</b>` : ''} <span style="color:var(--text-secondary);">| ${ev.description}</span>`);
+  });
+
+  // 3. ความเคลื่อนไหวราคาหุ้น 8 ตัว (แบ่ง 2 หน้า หน้าละ 4 ตัว)
+  if (stocks && stocks.length > 0) {
+    const formatStkChunk = (arr, label) => {
+      const txt = arr.map((s) => {
+        const pct = getStockPct(s);
+        const clr = pct > 0 ? '#10b981' : (pct < 0 ? '#ef4444' : '#94a3b8');
+        const pctStr = `${pct > 0 ? '+' : ''}${pct}%`;
+        return `<b>${s.symbol}</b> ฿${Number(s.current_price).toLocaleString()} (<b style="color:${clr};">${pctStr}</b>)`;
+      }).join(' &bull; ');
+      return `<span class="badge-arcane badge-cyan" style="padding:2px 8px; font-size:0.68rem; margin-right:6px;">${label}</span><span class="font-num">${txt}</span>`;
     };
-    renderNewsItem(news[0]);
-    if (news.length > 1) {
+    const firstHalf = stocks.slice(0, 4);
+    const secondHalf = stocks.slice(4);
+    if (firstHalf.length) tickerSlides.push(formatStkChunk(firstHalf, 'ตลาดหุ้น 1/2'));
+    if (secondHalf.length) tickerSlides.push(formatStkChunk(secondHalf, 'ตลาดหุ้น 2/2'));
+  }
+
+  if (tickerSlides.length > 0) {
+    let idx = 0;
+    newsSlot.innerHTML = tickerSlides[0];
+    if (tickerSlides.length > 1) {
       newsTimer = setInterval(() => {
-        idx = (idx + 1) % news.length;
-        renderNewsItem(news[idx]);
-      }, 4000);
+        if (!document.body.contains(newsSlot)) {
+          clearInterval(newsTimer);
+          return;
+        }
+        idx = (idx + 1) % tickerSlides.length;
+        newsSlot.innerHTML = tickerSlides[idx];
+      }, 4200);
     }
   }
+
+  // คลิกแถบข่าวเพื่อเปิดดูประกาศทั้งหมด + เหตุการณ์โลก + ราคาหุ้น 8 ตัว
+  document.getElementById('home-news-banner').onclick = () => {
+    const newsHtml = (news || []).length === 0
+      ? '<p style="color:var(--text-muted); font-size:0.82rem;">ไม่มีประกาศจากครูผู้สอน</p>'
+      : news.map((n) => `
+          <div style="background:rgba(7,10,16,0.65); border-left:3px solid var(--arcane-gold); padding:8px 12px; border-radius:8px; margin-bottom:6px; font-size:0.84rem;">
+            <b>${n.title}</b> ${n.amount_display ? `<b style="color:var(--arcane-gold-light);" class="font-num">${n.amount_display} ${n.unit || ''}</b>` : ''}
+            ${n.detail ? `<div style="font-size:0.76rem; color:var(--text-secondary); margin-top:2px;">${n.detail}</div>` : ''}
+          </div>
+        `).join('');
+
+    const evHtml = (latestEvents || []).length === 0
+      ? '<p style="color:var(--text-muted); font-size:0.82rem;">ยังไม่มีเหตุการณ์โลกเกิดขึ้น</p>'
+      : latestEvents.map((ev) => `
+          <div style="background:rgba(7,10,16,0.65); border-left:3px solid #8b5cf6; padding:8px 12px; border-radius:8px; margin-bottom:6px; font-size:0.84rem;">
+            <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <b style="color:#fff;">${ev.title}</b>
+              <span class="font-num" style="font-size:0.74rem; color:#fcd34d;">${formatEventSummary(ev)}</span>
+            </div>
+            <div style="font-size:0.76rem; color:var(--text-secondary); margin-top:2px;">${ev.description}</div>
+          </div>
+        `).join('');
+
+    const stkHtml = (stocks || []).length === 0
+      ? '<p style="color:var(--text-muted); font-size:0.82rem;">ไม่มีข้อมูลหุ้น</p>'
+      : `
+        <table class="dungeon-table">
+          <thead><tr><th>หลักทรัพย์</th><th>ราคาปัจจุบัน</th><th>เปลี่ยนแปลง</th></tr></thead>
+          <tbody>
+            ${stocks.map((s) => {
+              const pct = getStockPct(s);
+              const clr = pct > 0 ? '#10b981' : (pct < 0 ? '#ef4444' : '#94a3b8');
+              return `
+                <tr>
+                  <td><b>${s.symbol}</b><br><span style="font-size:0.72rem; color:var(--text-secondary);">${s.name}</span></td>
+                  <td class="font-num">฿${Number(s.current_price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                  <td class="font-num" style="color:${clr}; font-weight:700;">${pct > 0 ? '+' : ''}${pct}%</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+
+    Swal.fire({
+      title: 'ศูนย์ข่าวสาร & สถานการณ์ตลาดล่าสุด',
+      html: `
+        <div style="max-height:62vh; overflow-y:auto; text-align:left; padding-right:4px;">
+          <h4 style="color:var(--arcane-gold-light); margin-bottom:6px;">ประกาศจากครูผู้สอน</h4>
+          ${newsHtml}
+          <h4 style="color:#c4b5fd; margin:14px 0 6px;">เหตุการณ์โลกล่าสุด</h4>
+          ${evHtml}
+          <h4 style="color:var(--spore-cyan); margin:14px 0 6px;">กระดานความเคลื่อนไหวตลาดหุ้น 8 ตัว</h4>
+          ${stkHtml}
+        </div>
+      `,
+      customClass: { popup: 'swal-wide' },
+      confirmButtonText: 'ปิด',
+      confirmButtonColor: '#2dd4bf'
+    });
+  };
 
   // Lightbox Zoom
   document.getElementById('stu-profile-img').onclick = () => {

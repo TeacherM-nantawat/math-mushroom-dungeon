@@ -108,7 +108,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
     document.querySelectorAll('[data-stutab]').forEach((b) => b.classList.toggle('active', b.dataset.stutab === tabName));
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    if (tabName === 'home') renderStudentHomeTab(viewport, { profile, rpg: bundle.rpg, news: bundle.news, onReload: reloadAll });
+    if (tabName === 'home') renderStudentHomeTab(viewport, { profile, rpg: bundle.rpg, news: bundle.news, latestEvents: bundle.latestEvents, stocks: bundle.stocks, onReload: reloadAll });
     else if (tabName === 'academic') renderStudentAcademicTab(viewport, { profile, scores: bundle.scores });
     else if (tabName === 'career') renderStudentCareerTab(viewport, { rpg: bundle.rpg, onReload: reloadAll });
     else if (tabName === 'finance') renderStudentFinanceTab(viewport, { profile, rpg: bundle.rpg, onReload: reloadAll });

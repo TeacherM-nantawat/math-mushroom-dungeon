@@ -10,12 +10,14 @@ export async function checkAutoSchedules() {
 }
 
 export async function getStudentDashboardBundle(userId) {
-  const [rpgRes, scoreRes, settingsRes, newsRes, checkinRes] = await Promise.all([
+  const [rpgRes, scoreRes, settingsRes, newsRes, checkinRes, eventsRes, stocksRes] = await Promise.all([
     supabase.from('student_rpg_stats').select('*').eq('user_id', userId).single(),
     supabase.from('academic_scores').select('*').eq('user_id', userId).single(),
     supabase.from('system_settings').select('*').eq('id', 1).single(),
     supabase.from('news_ticker').select('*').eq('is_active', true).order('created_at', { ascending: false }),
-    supabase.from('daily_checkins').select('*').eq('user_id', userId).maybeSingle()
+    supabase.from('daily_checkins').select('*').eq('user_id', userId).maybeSingle(),
+    supabase.from('global_events').select('*').eq('is_used', true).order('used_at', { ascending: false }).limit(5),
+    supabase.from('stocks').select('*').order('market_type', { ascending: true }).order('symbol', { ascending: true })
   ]);
 
   return {
@@ -23,6 +25,8 @@ export async function getStudentDashboardBundle(userId) {
     scores: scoreRes.data || {},
     settings: settingsRes.data || { current_week: 1, welfare_fund: 0, welfare_goal: 500000 },
     news: newsRes.data || [],
+    latestEvents: eventsRes.data || [],
+    stocks: stocksRes.data || [],
     checkin: checkinRes.data || { current_day: 0, last_checkin_date: null }
   };
 }

@@ -4,6 +4,29 @@ import { getFateCardsList, drawWeeklyFateCard, getLottoBundle, buyLottoCart } fr
 
 let lottoCart = [];
 
+function getFateDriveId(url) {
+  if (!url) return '';
+  const clean = String(url).trim().replace(/^["']|["']$/g, '');
+  if (clean.includes('/folders/')) return '';
+  const match = clean.match(/\/d\/([a-zA-Z0-9_-]+)/) || clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return match && match[1] ? match[1] : '';
+}
+
+function normalizeFatePicUrl(url) {
+  if (!url) return '';
+  const clean = String(url).trim().replace(/^["']|["']$/g, '');
+  const driveId = getFateDriveId(clean);
+  if ((clean.includes('drive.google.com') || clean.includes('lh3.google') || clean.includes('drive.usercontent.google.com')) && driveId) {
+    return `https://lh3.googleusercontent.com/d/${driveId}=w600`;
+  }
+  return clean;
+}
+
+function getFateFallbackUrl(url) {
+  const driveId = getFateDriveId(url);
+  return driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w600` : '';
+}
+
 export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload }) {
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
   const fateUsed = rpg.fate_status === 'สุ่มแล้ว';
@@ -29,7 +52,7 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
           <button class="btn-gold" id="btn-load-fate-cards" style="padding:14px 28px; font-size:1rem;">
             ${iconHtml('wand-sparkles', 18)} สับไพ่และเลือกเปิด 1 ใบ!
           </button>
-          <div id="fate-cards-board" style="display:none; grid-template-columns: repeat(auto-fit, minmax(100px, 120px)); justify-content:center; gap:14px; margin-top:20px;"></div>
+          <div id="fate-cards-board" class="fate-cards-board" style="display:none;"></div>
         `}
       </div>
 
@@ -67,13 +90,23 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
 
         btnStartFate.style.display = 'none';
         const board = document.getElementById('fate-cards-board');
+        const defaultBackRaw = cards.find((c) => c.pic_back)?.pic_back || '';
         board.style.display = 'grid';
-        board.innerHTML = cards.slice(0, 8).map((_, idx) => `
-          <button class="fate-card-btn" data-fate-pick="${idx}" style="aspect-ratio:3/5; border-radius:14px; border:2px solid var(--border-gold); background:linear-gradient(135deg, #1e1b4b, #312e81); color:#fcd34d; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; box-shadow:var(--glow-violet);">
-            ${iconHtml('sparkles', 26)}
-            <span class="font-display" style="font-size:0.7rem;">DESTINY</span>
-          </button>
-        `).join('');
+        board.innerHTML = cards.map((c, idx) => {
+          const rawBack = c.pic_back || defaultBackRaw;
+          const backUrl = normalizeFatePicUrl(rawBack);
+          const backFb = getFateFallbackUrl(rawBack);
+          return `
+            <button class="fate-card-btn" data-fate-pick="${idx}">
+              ${backUrl
+                ? `<img src="${backUrl}" data-fallback="${backFb}" alt="หลังการ์ดโชคชะตา" referrerpolicy="no-referrer" loading="lazy"
+                        style="width:100%; height:100%; object-fit:cover; display:block;"
+                        onerror="if(!this.dataset.fb && this.dataset.fallback){this.dataset.fb='1';this.src=this.dataset.fallback;}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                   <span style="display:none; flex-direction:column; align-items:center; justify-content:center; gap:6px; width:100%; height:100%;">${iconHtml('sparkles', 26)}<span class="font-display" style="font-size:0.7rem;">DESTINY</span></span>`
+                : `<span style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; width:100%; height:100%;">${iconHtml('sparkles', 26)}<span class="font-display" style="font-size:0.7rem;">DESTINY</span></span>`}
+            </button>
+          `;
+        }).join('');
         refreshIcons();
 
         board.querySelectorAll('[data-fate-pick]').forEach((cardBtn) => {
@@ -82,16 +115,26 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
             try {
               const card = await drawWeeklyFateCard();
               document.getElementById('global-loader').style.display = 'none';
+
+              const frontUrl = normalizeFatePicUrl(card.pic_front);
+              const frontFb = getFateFallbackUrl(card.pic_front);
+              const statColor = (v) => (Number(v) > 0 ? '#10b981' : (Number(v) < 0 ? '#ef4444' : '#94a3b8'));
+
               await Swal.fire({
                 title: `โชคชะตาของคุณ: ${card.name}`,
                 html: `
+                  ${frontUrl
+                    ? `<img src="${frontUrl}" data-fallback="${frontFb}" alt="${String(card.name || '').replace(/"/g, '&quot;')}" referrerpolicy="no-referrer"
+                            class="fate-reveal-img"
+                            onerror="if(!this.dataset.fb && this.dataset.fallback){this.dataset.fb='1';this.src=this.dataset.fallback;}else{this.style.display='none';}" />`
+                    : ''}
                   <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; text-align:left;" class="font-num">
-                    <div class="stat-tile"><span>เงินสด</span><b>${card.money >= 0 ? '+' : ''}฿${fmt(card.money)}</b></div>
-                    <div class="stat-tile"><span>พลังงาน</span><b>${card.energy >= 0 ? '+' : ''}${card.energy}</b></div>
-                    <div class="stat-tile"><span>ความรู้</span><b>${card.knowledge >= 0 ? '+' : ''}${card.knowledge}</b></div>
-                    <div class="stat-tile"><span>ความสุข</span><b>${card.happiness >= 0 ? '+' : ''}${card.happiness}</b></div>
-                    <div class="stat-tile"><span>เครดิต</span><b>${card.credit >= 0 ? '+' : ''}${card.credit}</b></div>
-                    <div class="stat-tile"><span>โชค</span><b>${card.luck >= 0 ? '+' : ''}${card.luck}</b></div>
+                    <div class="stat-tile"><span>เงินสด</span><b style="color:${statColor(card.money)};">${card.money >= 0 ? '+' : ''}฿${fmt(card.money)}</b></div>
+                    <div class="stat-tile"><span>พลังงาน</span><b style="color:${statColor(card.energy)};">${card.energy >= 0 ? '+' : ''}${card.energy}</b></div>
+                    <div class="stat-tile"><span>ความรู้</span><b style="color:${statColor(card.knowledge)};">${card.knowledge >= 0 ? '+' : ''}${card.knowledge}</b></div>
+                    <div class="stat-tile"><span>ความสุข</span><b style="color:${statColor(card.happiness)};">${card.happiness >= 0 ? '+' : ''}${card.happiness}</b></div>
+                    <div class="stat-tile"><span>เครดิต</span><b style="color:${statColor(card.credit)};">${card.credit >= 0 ? '+' : ''}${card.credit}</b></div>
+                    <div class="stat-tile"><span>โชค</span><b style="color:${statColor(card.luck)};">${card.luck >= 0 ? '+' : ''}${card.luck}</b></div>
                   </div>
                 `,
                 confirmButtonText: 'ยอมรับโชคชะตา',

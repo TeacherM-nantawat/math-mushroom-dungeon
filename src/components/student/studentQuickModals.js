@@ -135,6 +135,29 @@ export async function openCheckinModal(checkin, onReload) {
   }
 }
 
+function getShopDriveId(url) {
+  if (!url) return '';
+  const clean = String(url).trim().replace(/^["']|["']$/g, '');
+  if (clean.includes('/folders/')) return '';
+  const match = clean.match(/\/d\/([a-zA-Z0-9_-]+)/) || clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return match && match[1] ? match[1] : '';
+}
+
+function normalizeShopPicUrl(url) {
+  if (!url) return '';
+  const clean = String(url).trim().replace(/^["']|["']$/g, '');
+  const driveId = getShopDriveId(clean);
+  if ((clean.includes('drive.google.com') || clean.includes('lh3.google') || clean.includes('drive.usercontent.google.com')) && driveId) {
+    return `https://lh3.googleusercontent.com/d/${driveId}=w400`;
+  }
+  return clean;
+}
+
+function getShopFallbackUrl(url) {
+  const driveId = getShopDriveId(url);
+  return driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w400` : '';
+}
+
 // 3. ร้านค้าสหกรณ์
 export async function openShopModal(profile, rpg, onReload) {
   document.getElementById('global-loader').style.display = 'flex';
@@ -142,20 +165,41 @@ export async function openShopModal(profile, rpg, onReload) {
     const items = await getShopBundle(profile.id);
     document.getElementById('global-loader').style.display = 'none';
 
+    const formatStatTag = (label, val) => {
+      const n = Number(val || 0);
+      if (!n) return '';
+      return `${label}${n > 0 ? '+' : ''}${n} `;
+    };
+
     const itemsHtml = items.map((it) => {
       const canBuy = it.remains > 0 && Number(rpg.cash) >= Number(it.price);
+      const imgUrl = normalizeShopPicUrl(it.pic_url);
+      const fbUrl = getShopFallbackUrl(it.pic_url);
+      const safeName = String(it.name || '').replace(/"/g, '&quot;');
+      const fallbackIcon = String(it.special_effect || '').includes('โชค') ? 'sparkles' : 'shopping-bag';
+
       return `
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; background:rgba(7,10,16,0.7); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; margin-bottom:10px; text-align:left;">
-          <div style="flex:1;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; background:rgba(7,10,16,0.7); border:1px solid var(--border-subtle); border-radius:12px; padding:10px 12px; margin-bottom:10px; text-align:left;">
+          <div style="width:56px; height:56px; border-radius:12px; overflow:hidden; flex-shrink:0; border:1.5px solid var(--border-arcane); background:#0f1623; display:flex; align-items:center; justify-content:center; color:var(--spore-cyan);">
+            ${imgUrl
+              ? `<img src="${imgUrl}" data-fallback="${fbUrl}" alt="${safeName}" referrerpolicy="no-referrer" loading="lazy"
+                      style="width:100%; height:100%; object-fit:cover; display:block;"
+                      onerror="if(!this.dataset.fb && this.dataset.fallback){this.dataset.fb='1';this.src=this.dataset.fallback;}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                 <span style="display:none; width:100%; height:100%; align-items:center; justify-content:center;">${iconHtml(fallbackIcon, 24)}</span>`
+              : iconHtml(fallbackIcon, 24)}
+          </div>
+          <div style="flex:1; min-width:0;">
             <b style="color:#fff;">${it.name}</b> <span class="badge-arcane badge-cyan font-num">เหลือ ${it.remains}/${it.max_qty}</span>
             <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:4px;">
-              ${it.stat_energy ? `พลังงาน+${it.stat_energy} ` : ''}${it.stat_knowledge ? `ความรู้+${it.stat_knowledge} ` : ''}${it.stat_happiness ? `ความสุข+${it.stat_happiness} ` : ''}${it.stat_credit ? `เครดิต+${it.stat_credit} ` : ''}
+              ${formatStatTag('พลังงาน', it.stat_energy)}${formatStatTag('ความรู้', it.stat_knowledge)}${formatStatTag('ความสุข', it.stat_happiness)}${formatStatTag('เครดิต', it.stat_credit)}
               ${it.special_effect ? `<span style="color:#fcd34d;">[${it.special_effect}]</span>` : ''}
             </div>
           </div>
-          <div style="text-align:right;">
+          <div style="text-align:right; flex-shrink:0;">
             <div class="font-num" style="color:var(--arcane-gold-light); font-weight:700; margin-bottom:4px;">฿${Number(it.price).toLocaleString()}</div>
-            <button class="btn-arcane" style="padding:6px 12px; font-size:0.78rem;" ${!canBuy ? 'disabled' : ''} data-buy-item="${it.code}" data-name="${it.name}" data-price="${it.price}" data-rem="${it.remains}">ซื้อ</button>
+            <button class="btn-arcane" style="padding:6px 12px; font-size:0.78rem;" ${!canBuy ? 'disabled' : ''}
+              data-buy-item="${it.code}" data-name="${safeName}" data-price="${it.price}" data-rem="${it.remains}"
+              data-pic="${imgUrl}" data-fb="${fbUrl}">ซื้อ</button>
           </div>
         </div>
       `;
@@ -165,24 +209,82 @@ export async function openShopModal(profile, rpg, onReload) {
       title: 'ร้านค้าสหกรณ์ดันเจี้ยน',
       html: `
         <div style="margin-bottom:12px; font-size:0.88rem;">เงินสดของคุณ: <b class="font-num" style="color:var(--spore-cyan);">฿${Number(rpg.cash).toLocaleString()}</b></div>
-        <div style="max-height:52vh; overflow-y:auto;">${itemsHtml || '<p style="color:var(--text-muted);">ยังไม่มีสินค้าในร้านค้า (ครูสามารถนำเข้าผ่าน CSV ได้)</p>'}</div>
+        <div style="max-height:52vh; overflow-y:auto; padding-right:4px;">${itemsHtml || '<p style="color:var(--text-muted);">ยังไม่มีสินค้าในร้านค้า (ครูสามารถนำเข้าผ่าน CSV ได้)</p>'}</div>
       `,
       showConfirmButton: false,
       showCloseButton: true,
       customClass: { popup: 'swal-wide' },
       didOpen: () => {
+        refreshIcons();
         document.querySelectorAll('[data-buy-item]').forEach((btn) => {
           btn.onclick = async () => {
-            const { buyItem, name, price, rem } = { buyItem: btn.dataset.buyItem, name: btn.dataset.name, price: Number(btn.dataset.price), rem: Number(btn.dataset.rem) };
+            const { buyItem, name, price, rem, pic, fb } = {
+              buyItem: btn.dataset.buyItem,
+              name: btn.dataset.name,
+              price: Number(btn.dataset.price),
+              rem: Number(btn.dataset.rem),
+              pic: btn.dataset.pic || '',
+              fb: btn.dataset.fb || ''
+            };
+
             const qRes = await Swal.fire({
               title: `ซื้อ ${name}`,
-              input: 'number',
-              inputValue: 1,
-              inputAttributes: { min: 1, max: rem },
-              text: `ราคาชิ้นละ ฿${price.toLocaleString()} (ซื้อได้อีก ${rem} ชิ้น)`,
+              html: `
+                <div style="text-align:center;">
+                  ${pic
+                    ? `<img src="${pic}" data-fallback="${fb}" referrerpolicy="no-referrer" alt="${name}"
+                            style="width:88px; height:88px; object-fit:cover; border-radius:14px; border:2px solid var(--border-gold); margin:0 auto 10px; display:block;"
+                            onerror="if(!this.dataset.fb && this.dataset.fallback){this.dataset.fb='1';this.src=this.dataset.fallback;}else{this.style.display='none';}" />`
+                    : ''}
+                  <div style="font-size:0.84rem; margin-bottom:10px;">
+                    ราคาชิ้นละ <b class="font-num" style="color:var(--arcane-gold-light);">฿${price.toLocaleString()}</b> &bull; ซื้อได้อีก <b class="font-num" style="color:var(--spore-cyan);">${rem}</b> ชิ้น
+                  </div>
+                  <div style="max-width:220px; margin:0 auto;">
+                    <input type="number" id="shop-buy-qty" class="dungeon-input font-num" value="1" min="1" max="${rem}" />
+                  </div>
+                  <div id="shop-buy-preview" class="font-num" style="font-size:0.84rem; margin-top:10px; min-height:22px;"></div>
+                </div>
+              `,
               showCancelButton: true,
-              confirmButtonText: 'ยืนยันสั่งซื้อ'
+              confirmButtonText: 'ยืนยันสั่งซื้อ',
+              cancelButtonText: 'ยกเลิก',
+              confirmButtonColor: '#2dd4bf',
+              didOpen: () => {
+                const qtyInp = document.getElementById('shop-buy-qty');
+                const prevEl = document.getElementById('shop-buy-preview');
+                const confirmBtn = Swal.getConfirmButton();
+                const updatePrev = () => {
+                  const q = Math.floor(Number(qtyInp.value) || 0);
+                  const total = q * price;
+                  const okQty = q >= 1 && q <= rem;
+                  const okCash = Number(rpg.cash) >= total;
+                  if (!okQty) {
+                    prevEl.innerHTML = `<span style="color:#ef4444;">ระบุจำนวนระหว่าง 1 ถึง ${rem} ชิ้น</span>`;
+                  } else if (!okCash) {
+                    prevEl.innerHTML = `รวม <b style="color:#ef4444;">฿${total.toLocaleString()}</b> (เงินสดไม่เพียงพอ)`;
+                  } else {
+                    prevEl.innerHTML = `รวมจ่าย: <b style="color:#10b981;">฿${total.toLocaleString()}</b>`;
+                  }
+                  confirmBtn.disabled = !(okQty && okCash);
+                };
+                qtyInp.addEventListener('input', updatePrev);
+                qtyInp.addEventListener('change', updatePrev);
+                updatePrev();
+              },
+              preConfirm: () => {
+                const q = Math.floor(Number(document.getElementById('shop-buy-qty').value) || 0);
+                if (q < 1 || q > rem) {
+                  Swal.showValidationMessage(`กรุณาระบุจำนวนตั้งแต่ 1 ถึง ${rem} ชิ้น`);
+                  return false;
+                }
+                if (q * price > Number(rpg.cash)) {
+                  Swal.showValidationMessage('เงินสดไม่เพียงพอ');
+                  return false;
+                }
+                return q;
+              }
             });
+
             if (!qRes.isConfirmed) return;
             document.getElementById('global-loader').style.display = 'flex';
             try {

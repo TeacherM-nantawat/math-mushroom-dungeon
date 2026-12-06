@@ -597,20 +597,58 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
     };
   });
 
+  const getEvDriveId = (url) => {
+    if (!url) return '';
+    const clean = String(url).trim().replace(/^["']|["']$/g, '');
+    if (clean.includes('/folders/')) return '';
+    const match = clean.match(/\/d\/([a-zA-Z0-9_-]+)/) || clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    return match && match[1] ? match[1] : '';
+  };
+
+  const normalizeEvPicUrl = (url) => {
+    if (!url) return '';
+    const clean = String(url).trim().replace(/^["']|["']$/g, '');
+    const driveId = getEvDriveId(clean);
+    if ((clean.includes('drive.google.com') || clean.includes('lh3.google') || clean.includes('drive.usercontent.google.com')) && driveId) {
+      return `https://lh3.googleusercontent.com/d/${driveId}=w600`;
+    }
+    return clean;
+  };
+
+  const getEvFallbackUrl = (url) => {
+    const driveId = getEvDriveId(url);
+    return driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w600` : '';
+  };
+
   document.getElementById('btn-adm-global-ev').onclick = async () => {
     if (bundle.availableEvents.length === 0) return Swal.fire('ใช้ครบแล้ว', 'ไม่มีเหตุการณ์โลกที่ยังไม่เคยใช้อีกแล้ว', 'info');
     const shuffled = [...bundle.availableEvents].sort(() => Math.random() - 0.5);
-    const cardsHtml = shuffled.slice(0, 6).map((ev) => `
-      <button data-pick-ev="${ev.id}" style="padding:18px 10px; border-radius:12px; border:2px solid var(--border-gold); background:linear-gradient(135deg, #1e1b4b, #312e81); color:#fcd34d; cursor:pointer;">
-        GLOBAL EVENT
-      </button>
-    `).join('');
+    const defaultBackRaw = bundle.availableEvents.find((e) => e.pic_back)?.pic_back || '';
+
+    const cardsHtml = shuffled.map((ev) => {
+      const rawBack = ev.pic_back || defaultBackRaw;
+      const backUrl = normalizeEvPicUrl(rawBack);
+      const backFb = getEvFallbackUrl(rawBack);
+      return `
+        <button class="global-event-card-btn" data-pick-ev="${ev.id}">
+          ${backUrl
+            ? `<img src="${backUrl}" data-fallback="${backFb}" alt="Global Event Card" referrerpolicy="no-referrer" loading="lazy"
+                    style="width:100%; height:100%; object-fit:cover; display:block;"
+                    onerror="if(!this.dataset.fb && this.dataset.fallback){this.dataset.fb='1';this.src=this.dataset.fallback;}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+               <span style="display:none; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:10px; text-align:center;">${iconHtml('globe', 28)}<span class="font-display" style="font-size:0.75rem;">GLOBAL EVENT</span></span>`
+            : `<span style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:10px; text-align:center;">${iconHtml('globe', 28)}<span class="font-display" style="font-size:0.75rem;">GLOBAL EVENT</span></span>`}
+        </button>
+      `;
+    }).join('');
+
     await Swal.fire({
-      title: 'สุ่มเหตุการณ์โลก (ส่งผลทุกคนทันที!)',
-      html: `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px;">${cardsHtml}</div>`,
+      title: `สุ่มเหตุการณ์โลก (เหลือ ${shuffled.length} ใบ — ส่งผลทุกคนทันที!)`,
+      html: `<div class="global-event-board">${cardsHtml}</div>`,
+      customClass: { popup: 'swal-events-wide' },
       showConfirmButton: false,
       showCloseButton: true,
       didOpen: () => {
+        refreshIcons();
         document.querySelectorAll('[data-pick-ev]').forEach((btn) => {
           btn.onclick = async () => {
             Swal.close();
@@ -618,10 +656,32 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
             try {
               const ev = await adminApplyGlobalEvent(btn.dataset.pickEv);
               document.getElementById('global-loader').style.display = 'none';
+
+              const frontUrl = normalizeEvPicUrl(ev.pic_front);
+              const frontFb = getEvFallbackUrl(ev.pic_front);
+              const fmtSigned = (v, prefix = '') => `${Number(v) > 0 ? '+' : ''}${prefix}${Number(v || 0).toLocaleString('en-US')}`;
+              const clr = (v) => (Number(v) > 0 ? '#10b981' : (Number(v) < 0 ? '#ef4444' : '#94a3b8'));
+
               await Swal.fire({
-                icon: 'success',
                 title: `EVENT: ${ev.title}`,
-                html: `${ev.description}<br><br><b>ผลกระทบ:</b> เงิน ${ev.money} | <span style="color:#f59e0b;">${iconHtml('zap', 13)}</span>${ev.energy} | <span style="color:#38bdf8;">${iconHtml('brain', 13)}</span>${ev.knowledge} | <span style="color:#10b981;">${iconHtml('smile', 13)}</span>${ev.happiness} | <span style="color:#a78bfa;">${iconHtml('briefcase', 13)}</span>${ev.credit} | <span style="color:#2dd4bf;">${iconHtml('clover', 13)}</span>${ev.luck}`,
+                html: `
+                  ${frontUrl
+                    ? `<img src="${frontUrl}" data-fallback="${frontFb}" alt="${String(ev.title || '').replace(/"/g, '&quot;')}" referrerpolicy="no-referrer"
+                            class="global-event-reveal-img"
+                            onerror="if(!this.dataset.fb && this.dataset.fallback){this.dataset.fb='1';this.src=this.dataset.fallback;}else{this.style.display='none';}" />`
+                    : ''}
+                  <div style="font-size:0.9rem; color:#e2e8f0; margin-bottom:12px; line-height:1.5;">${ev.description}</div>
+                  <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap:8px; text-align:left;" class="font-num">
+                    <div class="stat-tile"><span>เงินสด</span><b style="color:${clr(ev.money)};">${fmtSigned(ev.money, '฿')}</b></div>
+                    <div class="stat-tile"><span style="display:inline-flex;align-items:center;gap:4px;"><span style="color:#f59e0b;">${iconHtml('zap', 13)}</span> พลังงาน</span><b style="color:${clr(ev.energy)};">${fmtSigned(ev.energy)}</b></div>
+                    <div class="stat-tile"><span style="display:inline-flex;align-items:center;gap:4px;"><span style="color:#38bdf8;">${iconHtml('brain', 13)}</span> ความรู้</span><b style="color:${clr(ev.knowledge)};">${fmtSigned(ev.knowledge)}</b></div>
+                    <div class="stat-tile"><span style="display:inline-flex;align-items:center;gap:4px;"><span style="color:#10b981;">${iconHtml('smile', 13)}</span> ความสุข</span><b style="color:${clr(ev.happiness)};">${fmtSigned(ev.happiness)}</b></div>
+                    <div class="stat-tile"><span style="display:inline-flex;align-items:center;gap:4px;"><span style="color:#a78bfa;">${iconHtml('briefcase', 13)}</span> เครดิต</span><b style="color:${clr(ev.credit)};">${fmtSigned(ev.credit)}</b></div>
+                    <div class="stat-tile"><span style="display:inline-flex;align-items:center;gap:4px;"><span style="color:#2dd4bf;">${iconHtml('clover', 13)}</span> โชค</span><b style="color:${clr(ev.luck)};">${fmtSigned(ev.luck)}</b></div>
+                  </div>
+                `,
+                confirmButtonText: 'รับทราบเหตุการณ์โลก',
+                confirmButtonColor: '#8b5cf6',
                 didOpen: () => refreshIcons()
               });
               reloadAdmin();

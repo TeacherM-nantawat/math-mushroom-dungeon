@@ -129,7 +129,7 @@ export function upgradeSelectElement(selectEl) {
 export function upgradeNumberElement(inputEl) {
   if (!inputEl || inputEl.tagName !== 'INPUT' || inputEl.type !== 'number') return;
   if (inputEl.dataset.numEnhanced === '1' || inputEl.classList.contains('no-stepper')) return;
-  if (inputEl.classList.contains('swal2-input') && inputEl.style.display === 'none') return;
+  if (inputEl.classList.contains('swal2-input')) return;
 
   inputEl.dataset.numEnhanced = '1';
 
