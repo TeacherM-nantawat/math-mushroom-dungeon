@@ -98,7 +98,7 @@ async function renderRegistrationsTab(containerEl) {
   try {
     const [reqs, membersRes] = await Promise.all([
       fetchPendingRegistrations(),
-      supabase.from('profiles').select('id, member_id, email, student_sid, full_name, class_name, room, role, has_pin').order('created_at', { ascending: false })
+      supabase.from('profiles').select('id, member_id, email, student_sid, full_name, class_name, room, role, has_pin, use_academic').order('created_at', { ascending: false })
     ]);
     const members = membersRes.data || [];
 
@@ -123,7 +123,10 @@ async function renderRegistrationsTab(containerEl) {
         <td class="font-num" style="color:var(--arcane-gold-light);">${m.member_id}</td>
         <td><b>${m.full_name}</b></td><td>${m.class_name} ${m.room || ''}</td>
         <td class="font-num">${m.email}</td>
-        <td>${m.role}</td>
+        <td>
+          ${m.role}
+          ${m.role === 'student' ? `<br><button class="badge-arcane ${m.use_academic !== false ? 'badge-cyan' : 'badge-gold'}" style="cursor:pointer; margin-top:3px;" data-toggle-acad="${m.id}" data-cur="${m.use_academic !== false}">${m.use_academic !== false ? 'ใช้ผลการเรียน' : 'ไม่ใช้ผลเรียน (ทดลอง)'}</button>` : ''}
+        </td>
         <td>${m.has_pin ? `<button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-reset-pin="${m.id}" data-name="${m.full_name}">รีเซ็ต PIN</button>` : 'ยังไม่ตั้ง'}</td>
       </tr>
     `).join('');
@@ -144,17 +147,37 @@ async function renderRegistrationsTab(containerEl) {
       const appBtn = containerEl.querySelector(`[data-approve="${r.id}"]`);
       if (appBtn) {
         appBtn.onclick = async () => {
-          const { value: pass, isConfirmed } = await Swal.fire({
+          const defaultAcad = r.class_name !== 'อื่นๆ';
+          const defaultPass = 'Math' + Math.floor(100000 + Math.random() * 900000);
+          const { value: formVal, isConfirmed } = await Swal.fire({
             title: `อนุมัติ: ${r.full_name}`,
-            input: 'text',
-            inputValue: 'Math' + Math.floor(100000 + Math.random() * 900000),
+            html: `
+              <div style="text-align:left; font-size:0.84rem; display:grid; gap:10px;">
+                <div style="color:var(--text-secondary);">ชั้น: <b>${r.class_name}</b> ${r.room || ''} &bull; รหัส: <b style="color:#2dd4bf;">${r.provisional_member_id}</b></div>
+                <div>
+                  <label style="display:block; margin-bottom:4px;">กำหนดรหัสผ่านเข้าสู่ระบบ:</label>
+                  <input type="text" id="app-pass-inp" class="dungeon-input font-num" value="${defaultPass}" />
+                </div>
+                <label style="display:flex; align-items:center; gap:8px; background:rgba(7,10,16,0.65); padding:10px 12px; border-radius:10px; border:1px solid var(--border-arcane); cursor:pointer;">
+                  <input type="checkbox" id="app-use-acad" ${defaultAcad ? 'checked' : ''} style="width:18px; height:18px; accent-color:#2dd4bf;" />
+                  <span><b>ใช้ระบบผลการเรียน</b> (แสดงแท็บผลการเรียน/ส่งงาน/ตัดเกรด)</span>
+                </label>
+                <div style="font-size:0.74rem; color:#fcd34d;">*หากเป็นผู้เล่นภายนอก/ทดลองเล่น ให้ติ๊กออกเพื่อซ่อนแท็บผลการเรียน</div>
+              </div>
+            `,
             showCancelButton: true,
-            confirmButtonText: 'สร้างบัญชี & ส่งรหัสผ่าน'
+            confirmButtonText: 'สร้างบัญชี & ส่งรหัสผ่าน',
+            confirmButtonColor: '#2dd4bf',
+            preConfirm: () => {
+              const pass = document.getElementById('app-pass-inp').value.trim();
+              if (!pass || pass.length < 6) { Swal.showValidationMessage('รหัสผ่านต้องมีอย่างน้อย 6 ตัว'); return false; }
+              return { pass, useAcademic: document.getElementById('app-use-acad').checked };
+            }
           });
-          if (!isConfirmed || !pass) return;
+          if (!isConfirmed || !formVal) return;
           document.getElementById('global-loader').style.display = 'flex';
           try {
-            await approveRegistrationRequest(r, pass);
+            await approveRegistrationRequest(r, formVal.pass, formVal.useAcademic);
             document.getElementById('global-loader').style.display = 'none';
             await Swal.fire('สำเร็จ', `อนุมัติ ${r.provisional_member_id} และส่งเมลแล้ว`, 'success');
             renderRegistrationsTab(containerEl);
@@ -172,6 +195,19 @@ async function renderRegistrationsTab(containerEl) {
       btn.onclick = async () => {
         const { data } = await supabase.rpc('admin_reset_user_pin', { p_target_uid: btn.dataset.resetPin });
         Swal.fire(data?.status === 'success' ? 'สำเร็จ' : 'ผิดพลาด', data?.message, data?.status === 'success' ? 'success' : 'error');
+        renderRegistrationsTab(containerEl);
+      };
+    });
+
+    containerEl.querySelectorAll('[data-toggle-acad]').forEach((btn) => {
+      btn.onclick = async () => {
+        const nextVal = btn.dataset.cur !== 'true';
+        const { data, error } = await supabase.rpc('rpc_admin_set_use_academic', {
+          p_user_id: btn.dataset.toggleAcad,
+          p_use_academic: nextVal
+        });
+        if (error) return Swal.fire('ผิดพลาด', error.message, 'error');
+        Swal.fire({ icon: 'success', title: 'อัปเดตแล้ว', text: data?.message, timer: 1400, showConfirmButton: false });
         renderRegistrationsTab(containerEl);
       };
     });

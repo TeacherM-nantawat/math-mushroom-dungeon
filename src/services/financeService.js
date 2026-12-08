@@ -54,10 +54,11 @@ export async function doTransferMoney(receiverId, amount, source) {
   return data;
 }
 
-export async function doRequestLoan(guarantorId, amount) {
+export async function doRequestLoan(guarantorId, amount, termWeeks = 4) {
   const { data, error } = await supabase.rpc('rpc_request_loan', {
     p_guarantor_id: guarantorId,
-    p_amount: Number(amount)
+    p_amount: Number(amount),
+    p_term_weeks: Number(termWeeks) || 4
   });
   if (error) throw new Error(error.message);
   if (data.status !== 'success') throw new Error(data.message);
@@ -146,6 +147,7 @@ export async function drawWeeklyFateCard() {
 }
 
 export async function getLottoBundle(userId) {
+  try { await supabase.rpc('rpc_auto_close_lotto'); } catch (e) {}
   const [periodsRes, ticketsRes] = await Promise.all([
     supabase.from('lotto_periods').select('*').order('created_at', { ascending: false }),
     supabase.from('lotto_tickets').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(25)

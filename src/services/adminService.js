@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabaseClient.js';
 
 export async function getAdminFullBundle() {
+  try { await supabase.rpc('rpc_auto_close_lotto'); } catch (e) {}
   const [
     profilesRes,
     statsRes,
@@ -168,9 +169,24 @@ export async function adminApplyGlobalEvent(eventId) {
   return data.event;
 }
 
-export async function adminCreateLottoPeriod(periodCode) {
-  const { error } = await supabase.from('lotto_periods').insert({ period_code: periodCode.trim(), status: 'เปิดขาย' });
+export async function adminCreateLottoPeriod(periodCode, closeAt = null) {
+  const payload = {
+    period_code: periodCode.trim(),
+    status: 'เปิดขาย',
+    close_at: closeAt ? new Date(closeAt).toISOString() : null
+  };
+  const { error } = await supabase.from('lotto_periods').insert(payload);
   if (error) throw error;
+}
+
+export async function adminSetUseAcademic(userId, useAcademic) {
+  const { data, error } = await supabase.rpc('rpc_admin_set_use_academic', {
+    p_user_id: userId,
+    p_use_academic: Boolean(useAcademic)
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
 }
 
 export async function adminCloseLottoSales() {
@@ -201,11 +217,13 @@ export async function adminCreateAssignment(className, code, title) {
 export async function adminGetMissingTracking(className, room) {
   const [assignRes, studentsRes, passedRes] = await Promise.all([
     supabase.from('assignments').select('*').eq('class_name', className).order('created_at', { ascending: true }),
-    supabase.from('profiles').select('id, student_sid, full_name, room').eq('role', 'student').eq('class_name', className),
+    supabase.from('profiles').select('id, student_sid, full_name, room, use_academic').eq('role', 'student').eq('class_name', className),
     supabase.from('assignment_submissions').select('assignment_id, user_id').eq('is_special', false).eq('status', 'ผ่านแล้ว')
   ]);
 
-  const students = (studentsRes.data || []).filter((s) => !room || room === 'all' || String(s.room).trim() === String(room).trim());
+  const students = (studentsRes.data || []).filter(
+    (s) => s.use_academic !== false && (!room || room === 'all' || String(s.room).trim() === String(room).trim())
+  );
   const passedSet = new Set((passedRes.data || []).map((p) => `${p.assignment_id}_${p.user_id}`));
 
   return (assignRes.data || []).map((a) => ({

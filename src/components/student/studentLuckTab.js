@@ -158,14 +158,16 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
 async function loadLottoUI(paneEl, profile, rpg, onReload) {
   try {
     const data = await getLottoBundle(profile.id);
-    const openPeriods = data.periods.filter((p) => p.status === 'เปิดขาย');
+    const openPeriods = data.periods.filter(
+      (p) => p.status === 'เปิดขาย' && (!p.close_at || new Date(p.close_at) > new Date())
+    );
 
     const buySection = openPeriods.length === 0
       ? `<div style="padding:18px; border:1px dashed rgba(239,68,68,0.4); border-radius:12px; color:#fca5a5; text-align:center;">ขณะนี้ปิดรับการซื้อสลากกินแบ่ง</div>`
       : `
         <div style="max-width:360px; margin:0 auto;">
           <select id="lt-period" class="dungeon-input font-num" style="margin-bottom:10px;">
-            ${openPeriods.map((p) => `<option value="${p.period_code}">งวดที่: ${p.period_code}</option>`).join('')}
+            ${openPeriods.map((p) => `<option value="${p.period_code}">งวดที่: ${p.period_code}${p.close_at ? ` (ปิด ${new Date(p.close_at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })})` : ''}</option>`).join('')}
           </select>
           <input type="text" id="lt-num" class="dungeon-input font-num" maxlength="6" placeholder="000000" style="text-align:center; font-size:1.7rem; letter-spacing:8px; margin-bottom:10px;" />
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">

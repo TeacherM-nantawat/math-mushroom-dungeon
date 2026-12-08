@@ -1,5 +1,6 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
+import { isAppInstalled, promptAddToHomeScreen } from '../../lib/pwaInstall.js';
 import {
   performDailyCheckin,
   getShopBundle,
@@ -25,6 +26,7 @@ export function mountQuickActionFab({ profile, rpg, checkin, onReload }) {
       <button class="quick-fab-item" data-qact="special">${iconHtml('star', 18)} <span>ส่งงานพิเศษ</span></button>
       <button class="quick-fab-item" data-qact="history">${iconHtml('history', 18)} <span>ประวัติกิจกรรม</span></button>
       <button class="quick-fab-item" data-qact="guide">${iconHtml('book-open', 18)} <span>คู่มือนักเรียน</span></button>
+      ${!isAppInstalled() ? `<button class="quick-fab-item" data-qact="install">${iconHtml('smartphone', 18)} <span>เพิ่มลงหน้าจอหลัก</span></button>` : ''}
     </div>
     <button id="quick-fab-toggle" class="quick-fab-main" title="เมนูด่วน">
       ${iconHtml('sparkles', 22)}
@@ -47,6 +49,7 @@ export function mountQuickActionFab({ profile, rpg, checkin, onReload }) {
       if (act === 'special') openSpecialWorkModal(profile, onReload);
       if (act === 'history') openHistoryModal(profile);
       if (act === 'guide') openDungeonManualModal(rpg, onReload);
+      if (act === 'install') promptAddToHomeScreen();
     };
   });
 }

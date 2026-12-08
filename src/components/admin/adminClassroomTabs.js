@@ -67,7 +67,7 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
     const list = cls === 'all' ? bundle.students : bundle.students.filter((s) => s.class_name === cls);
     const n = list.length || 1;
 
-    const risk = list.filter((s) => s.academic.grade === '0' || s.academic.grade === 'ร').length;
+    const risk = list.filter((s) => s.use_academic !== false && (s.academic.grade === '0' || s.academic.grade === 'ร')).length;
     const avgE = list.reduce((a, s) => a + Number(s.rpg.energy || 0), 0) / n;
     const avgNW = list.reduce((a, s) => a + Number(s.rpg.net_worth || 0), 0) / n;
 
@@ -136,7 +136,8 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
   // ออกรายงาน PDF / Excel
   const openReport = (type) => {
     const cls = document.getElementById('adm-dash-class').value;
-    let list = cls === 'all' ? bundle.students : bundle.students.filter((s) => s.class_name === cls);
+    let list = (cls === 'all' ? bundle.students : bundle.students.filter((s) => s.class_name === cls))
+      .filter((s) => s.use_academic !== false);
     if (type === 'risk') list = list.filter((s) => s.academic.grade === '0' || s.academic.grade === 'ร' || Number(s.rpg.energy) < 0);
 
     const rows = list.map((s, i) => `
@@ -476,13 +477,16 @@ export function renderAdminBankTab(containerEl, bundle, reloadAdmin) {
       </h3>
       <div style="overflow-x:auto;">
         <table class="dungeon-table">
-          <thead><tr><th>Ref</th><th>ผู้กู้</th><th>ผู้ค้ำประกัน</th><th>ยอดเงิน</th><th>พิจารณา</th></tr></thead>
+          <thead><tr><th>Ref</th><th>ผู้กู้</th><th>ผู้ค้ำประกัน</th><th>ยอดกู้ / ผ่อน</th><th>พิจารณา</th></tr></thead>
           <tbody>
             ${bundle.pendingLoans.length === 0 ? '<tr><td colspan="5" style="text-align:center; padding:18px; color:var(--text-muted);">ไม่มีรายการรออนุมัติ</td></tr>' :
               bundle.pendingLoans.map((l) => `
                 <tr>
                   <td class="font-num">${l.ref_code}</td><td>${l.borrowerName}</td><td>${l.guarantorName}</td>
-                  <td class="font-num" style="color:#fca5a5; font-weight:700;">฿${fmt(l.amount)}</td>
+                  <td class="font-num">
+                    <b style="color:#fca5a5;">฿${fmt(l.amount)}</b>
+                    <div style="font-size:0.74rem; color:#cbd5e1;">${l.term_weeks || 4} สัปดาห์ · ฿${fmt(l.weekly_payment || 0)}/wk</div>
+                  </td>
                   <td>
                     <button class="btn-arcane" style="padding:5px 10px; font-size:0.75rem;" data-ln-ok="${l.id}">อนุมัติ</button>
                     <button class="btn-danger-outline" style="padding:5px 10px; font-size:0.75rem;" data-ln-no="${l.id}">ปฏิเสธ</button>
@@ -708,13 +712,31 @@ export function renderAdminLottoTab(containerEl, bundle, reloadAdmin) {
         ${iconHtml('ticket', 20)} กองสลากกินแบ่งห้องเรียน
       </h3>
 
-      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-bottom:18px;">
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-bottom:18px;">
         <div style="background:rgba(7,10,16,0.65); padding:14px; border-radius:12px; border:1px solid var(--border-arcane);">
-          <b style="color:var(--spore-cyan);">1. เปิดขายงวดใหม่</b>
-          <div style="display:flex; gap:8px; margin-top:8px;">
-            <input type="text" id="lt-new-period" class="dungeon-input font-num" placeholder="เช่น งวดที่ 1 (16/05)" />
-            <button class="btn-arcane" id="btn-lt-open">เปิดขาย</button>
+          <b style="color:var(--spore-cyan);">1. เปิดขายงวดใหม่ (ตั้งเวลาปิดอัตโนมัติได้)</b>
+          <div style="display:grid; gap:8px; margin-top:8px;">
+            <input type="text" id="lt-new-period" class="dungeon-input font-num" placeholder="ชื่องวด เช่น งวดที่ 1 (16/12)" />
+            <div>
+              <label style="font-size:0.74rem; color:var(--text-secondary); display:block; margin-bottom:4px;">วัน-เวลาที่จะให้ปิดรับซื้ออัตโนมัติ (จิ้มที่ช่องเพื่อเปิดปฏิทิน):</label>
+              <input type="datetime-local" id="lt-close-at" class="dungeon-input font-num dungeon-datetime-input" />
+              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+                <button type="button" class="btn-ghost" style="padding:3px 9px; font-size:0.72rem;" data-lt-preset="today16">วันนี้ 16:00</button>
+                <button type="button" class="btn-ghost" style="padding:3px 9px; font-size:0.72rem;" data-lt-preset="tomorrow16">พรุ่งนี้ 16:00</button>
+                <button type="button" class="btn-ghost" style="padding:3px 9px; font-size:0.72rem;" data-lt-preset="fri15">ศุกร์นี้ 15:00</button>
+                <button type="button" class="btn-ghost" style="padding:3px 9px; font-size:0.72rem; color:#fca5a5;" data-lt-preset="clear">ล้างเวลา</button>
+              </div>
+              <div id="lt-close-preview" style="font-size:0.74rem; color:#fcd34d; margin-top:4px;"></div>
+            </div>
+            <button class="btn-arcane" id="btn-lt-open" style="width:100%;">เปิดขายงวดนี้</button>
           </div>
+          ${bundle.lottoPeriods.filter((p) => p.status === 'เปิดขาย').length > 0 ? `
+            <div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--border-subtle); font-size:0.74rem; color:#cbd5e1;">
+              ${bundle.lottoPeriods.filter((p) => p.status === 'เปิดขาย').map((p) =>
+                `<div>• <b>${p.period_code}</b> ${p.close_at ? `<span style="color:#fcd34d;">(ปิดอัตโนมัติ: ${new Date(p.close_at).toLocaleString('th-TH')})</span>` : '(ปิดด้วยตนเอง)'}</div>`
+              ).join('')}
+            </div>
+          ` : ''}
         </div>
 
         <div style="background:rgba(7,10,16,0.65); padding:14px; border-radius:12px; border:1px solid rgba(239,68,68,0.35);">
@@ -743,10 +765,59 @@ export function renderAdminLottoTab(containerEl, bundle, reloadAdmin) {
   `;
   refreshIcons();
 
+  const ltCloseInp = document.getElementById('lt-close-at');
+  const ltClosePrev = document.getElementById('lt-close-preview');
+  const updateLtPreview = () => {
+    if (!ltCloseInp.value) {
+      ltClosePrev.textContent = 'ไม่ได้ตั้งเวลาปิดอัตโนมัติ (ต้องมากดปิดเอง)';
+      return;
+    }
+    const d = new Date(ltCloseInp.value);
+    ltClosePrev.textContent = 'จะปิดรับอัตโนมัติ: ' + d.toLocaleString('th-TH', {
+      weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+    }) + ' น.';
+  };
+  updateLtPreview();
+
+  const openNativePicker = () => {
+    try { if (typeof ltCloseInp.showPicker === 'function') ltCloseInp.showPicker(); } catch (e) {}
+  };
+  ltCloseInp.addEventListener('click', openNativePicker);
+  ltCloseInp.addEventListener('change', updateLtPreview);
+
+  const toLocalInpVal = (d) => {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  containerEl.querySelectorAll('[data-lt-preset]').forEach((b) => {
+    b.onclick = () => {
+      const mode = b.dataset.ltPreset;
+      const now = new Date();
+      if (mode === 'clear') {
+        ltCloseInp.value = '';
+      } else if (mode === 'today16') {
+        now.setHours(16, 0, 0, 0);
+        ltCloseInp.value = toLocalInpVal(now);
+      } else if (mode === 'tomorrow16') {
+        now.setDate(now.getDate() + 1);
+        now.setHours(16, 0, 0, 0);
+        ltCloseInp.value = toLocalInpVal(now);
+      } else if (mode === 'fri15') {
+        const diff = (5 - now.getDay() + 7) % 7 || 7;
+        now.setDate(now.getDate() + diff);
+        now.setHours(15, 0, 0, 0);
+        ltCloseInp.value = toLocalInpVal(now);
+      }
+      updateLtPreview();
+    };
+  });
+
   document.getElementById('btn-lt-open').onclick = () => {
     const p = document.getElementById('lt-new-period').value.trim();
+    const closeAt = ltCloseInp.value;
     if (!p) return Swal.fire('แจ้งเตือน', 'ระบุชื่องวดก่อน', 'warning');
-    runAdminCall(() => adminCreateLottoPeriod(p), reloadAdmin);
+    runAdminCall(() => adminCreateLottoPeriod(p, closeAt || null), reloadAdmin);
   };
   document.getElementById('btn-lt-close').onclick = () => runAdminCall(() => adminCloseLottoSales(), reloadAdmin);
   document.getElementById('btn-lt-announce').onclick = () => {

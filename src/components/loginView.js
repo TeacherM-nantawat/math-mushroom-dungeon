@@ -1,6 +1,7 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../lib/icons.js';
 import { loginWithEmail, requestMembership, submitPinAction } from '../services/authService.js';
+import { isAppInstalled, promptAddToHomeScreen } from '../lib/pwaInstall.js';
 
 export function renderLoginView(rootEl, onAuthenticated) {
   rootEl.innerHTML = `
@@ -100,6 +101,13 @@ export function renderLoginView(rootEl, onAuthenticated) {
       </div>
 
       <footer class="portal-footer">
+        ${!isAppInstalled() ? `
+          <div style="margin-bottom:10px;">
+            <button type="button" class="btn-ghost" id="btn-portal-install-pwa" style="padding:7px 15px; font-size:0.78rem; border-color:rgba(45,212,191,0.4); color:#2dd4bf; background:rgba(15,23,42,0.78);">
+              ${iconHtml('smartphone', 15)} เพิ่มแอปลงหน้าจอหลัก (เข้าเรียนง่ายในคลิกเดียว)
+            </button>
+          </div>
+        ` : ''}
         พัฒนาโดย <span class="portal-footer-author">นายนันทวัฒน์ ขันธวุธ (ครูเอ็ม)</span> | กลุ่มสาระการเรียนรู้คณิตศาสตร์<br>
         โรงเรียนวิทยาศาสตร์จุฬาภรณราชวิทยาลัย กาฬสินธุ์ &bull; Math Mushroom Dungeon v1.0.0
       </footer>
@@ -107,6 +115,11 @@ export function renderLoginView(rootEl, onAuthenticated) {
   `;
 
   refreshIcons();
+
+  const installBtn = document.getElementById('btn-portal-install-pwa');
+  if (installBtn) {
+    installBtn.onclick = () => promptAddToHomeScreen();
+  }
 
   // ควบคุม Custom Dropdown เลือกระดับชั้นแบบโค้งมน
   const classWrap = document.getElementById('reg-class-wrap');

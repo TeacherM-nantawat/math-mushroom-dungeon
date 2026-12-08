@@ -2,6 +2,7 @@ import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { ACTIVE_ACHIEVEMENTS_LIST, DEFERRED_ACHIEVEMENTS_REPORT } from '../../services/titlesConfig.js';
 import { uploadStudentProfilePic, upgradeStats, syncAndEquipTitle } from '../../services/rpgService.js';
+import { updateOwnProfile, changeOwnPin, changeOwnPassword } from '../../services/authService.js';
 
 let newsTimer = null;
 
@@ -38,6 +39,9 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
             ${iconHtml('medal', 14)} <span id="home-title-text">${rpg.equipped_title || 'ยังไม่มีฉายา'}</span>
           </button>
           <span class="badge-arcane badge-cyan">${iconHtml('briefcase', 13)} ${rpg.career_name || 'นักเดินทางฝึกหัด'}</span>
+          <button id="btn-edit-own-profile" class="badge-arcane badge-violet" style="cursor:pointer; padding:6px 12px;">
+            ${iconHtml('user-cog', 14)} แก้ไขข้อมูล / รหัสผ่าน / PIN
+          </button>
         </div>
 
         <!-- กริด 5 สเตตัส -->
@@ -103,11 +107,26 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
           <div style="font-size:0.8rem; color:#fca5a5; font-weight:600; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
             ${iconHtml('calendar-clock', 15)} รายการหักเงินอัตโนมัติ (ทุกวันศุกร์ 17:00 น.)
           </div>
-          <div style="display:flex; justify-content:space-around; flex-wrap:wrap; gap:8px; font-size:0.84rem;" class="font-num">
-            <span>ฝากประจำ: <b style="color:#fca5a5;">฿${fmt(Math.abs(rpg.deduct_fixed || 0))}</b></span>
-            <span>หักหนี้: <b style="color:#fca5a5;">฿${fmt(Math.abs(rpg.deduct_debt || 0))}</b></span>
-            <span>บำนาญ: <b style="color:#fca5a5;">฿${fmt(Math.abs(rpg.deduct_pension || 0))}</b></span>
-          </div>
+          ${(() => {
+            const debtVal = Number(rpg.debt || 0);
+            const dedDebt = Math.abs(Number(rpg.deduct_debt || 0));
+            const nextInt = debtVal > 0 ? Math.round(debtVal * 0.07 * 100) / 100 : 0;
+            const actualPay = debtVal > 0 ? Math.min(debtVal + nextInt, dedDebt) : 0;
+            const intPart = Math.min(actualPay, nextInt);
+            const prinPart = Math.max(0, Math.round((actualPay - intPart) * 100) / 100);
+            return `
+              <div style="display:flex; justify-content:space-around; flex-wrap:wrap; gap:8px; font-size:0.84rem;" class="font-num">
+                <span>ฝากประจำ: <b style="color:#fca5a5;">฿${fmt(Math.abs(rpg.deduct_fixed || 0))}</b></span>
+                <span>
+                  หักหนี้: <b style="color:#fca5a5;">฿${fmt(dedDebt)}</b>
+                  ${debtVal > 0 && dedDebt > 0
+                    ? `<span style="font-size:0.74rem; color:#cbd5e1;"> (ต้น ฿${fmt(prinPart)} + ดอก ฿${fmt(intPart)})</span>`
+                    : ''}
+                </span>
+                <span>บำนาญ: <b style="color:#fca5a5;">฿${fmt(Math.abs(rpg.deduct_pension || 0))}</b></span>
+              </div>
+            `;
+          })()}
         </div>
       </div>
     </div>
@@ -276,6 +295,9 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
     reader.readAsDataURL(file);
   };
 
+  // เปิดหน้าแก้ไขข้อมูลส่วนตัว / รหัสผ่าน / PIN
+  document.getElementById('btn-edit-own-profile').onclick = () => openEditProfileModal(profile, onReload);
+
   // เปิดคลังฉายา (ซิงก์และคัดกรองฉายา v1.0.0)
   document.getElementById('btn-open-titles').onclick = () => openTitlesModal(onReload);
 
@@ -364,6 +386,138 @@ async function openTitlesModal(onReload) {
     document.getElementById('global-loader').style.display = 'none';
     Swal.fire('ผิดพลาด', err.message, 'error');
   }
+}
+
+async function openEditProfileModal(profile, onReload) {
+  const classes = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6', 'อื่นๆ'];
+  const r = await Swal.fire({
+    title: 'ตั้งค่าโปรไฟล์ & ความปลอดภัย',
+    html: `
+      <div style="text-align:left; font-size:0.82rem;">
+        <div class="portal-tabs" style="margin-bottom:14px;">
+          <button type="button" class="portal-tab active" id="ep-tab-info">ข้อมูลส่วนตัว</button>
+          <button type="button" class="portal-tab" id="ep-tab-sec">รหัสผ่าน & PIN</button>
+        </div>
+
+        <div id="ep-pane-info" style="display:grid; gap:10px;">
+          <div>
+            <label style="color:var(--text-secondary);">ชื่อ - นามสกุล</label>
+            <input type="text" id="ep-name" class="dungeon-input" value="${profile.full_name || ''}" />
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <label style="color:var(--text-secondary);">ระดับชั้น</label>
+              <select id="ep-class" class="dungeon-input">
+                ${classes.map((c) => `<option value="${c}" ${profile.class_name === c ? 'selected' : ''}>${c}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label style="color:var(--text-secondary);">ห้อง</label>
+              <input type="text" id="ep-room" class="dungeon-input" value="${profile.room || ''}" />
+            </div>
+          </div>
+          <div>
+            <label style="color:var(--text-secondary);">เลขประจำตัวนักเรียน</label>
+            <input type="text" id="ep-sid" class="dungeon-input font-num" value="${profile.student_sid || ''}" />
+          </div>
+          <button type="button" class="btn-arcane" id="btn-save-ep-info" style="margin-top:6px;">บันทึกข้อมูลส่วนตัว</button>
+        </div>
+
+        <div id="ep-pane-sec" style="display:none; gap:12px;">
+          <div style="background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; display:grid; gap:8px;">
+            <b style="color:var(--spore-cyan);">เปลี่ยนรหัสผ่านเข้าสู่ระบบ</b>
+            <input type="password" inputmode="numeric" maxlength="6" id="ep-pw-pin" class="dungeon-input font-num" placeholder="กรอก 2FA PIN เดิม 6 หลัก (เพื่อยืนยัน)" />
+            <input type="password" id="ep-pw-new1" class="dungeon-input" placeholder="รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)" />
+            <input type="password" id="ep-pw-new2" class="dungeon-input" placeholder="ยืนยันรหัสผ่านใหม่อีกครั้ง" />
+            <button type="button" class="btn-gold" id="btn-save-ep-pw">อัปเดตรหัสผ่านใหม่</button>
+          </div>
+
+          <div style="background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; display:grid; gap:8px;">
+            <b style="color:#a78bfa;">เปลี่ยนรหัส 2FA PIN (6 หลัก)</b>
+            <input type="password" inputmode="numeric" maxlength="6" id="ep-pin-old" class="dungeon-input font-num" placeholder="PIN เดิม 6 หลัก" />
+            <input type="password" inputmode="numeric" maxlength="6" id="ep-pin-new1" class="dungeon-input font-num" placeholder="PIN ใหม่ 6 หลัก" />
+            <input type="password" inputmode="numeric" maxlength="6" id="ep-pin-new2" class="dungeon-input font-num" placeholder="ยืนยัน PIN ใหม่ 6 หลัก" />
+            <button type="button" class="btn-violet" id="btn-save-ep-pin">อัปเดตรหัส PIN ใหม่</button>
+          </div>
+        </div>
+      </div>
+    `,
+    showConfirmButton: false,
+    showCloseButton: true,
+    didOpen: () => {
+      const tInfo = document.getElementById('ep-tab-info');
+      const tSec = document.getElementById('ep-tab-sec');
+      const pInfo = document.getElementById('ep-pane-info');
+      const pSec = document.getElementById('ep-pane-sec');
+
+      tInfo.onclick = () => {
+        tInfo.classList.add('active'); tSec.classList.remove('active');
+        pInfo.style.display = 'grid'; pSec.style.display = 'none';
+      };
+      tSec.onclick = () => {
+        tSec.classList.add('active'); tInfo.classList.remove('active');
+        pSec.style.display = 'grid'; pInfo.style.display = 'none';
+      };
+
+      document.getElementById('btn-save-ep-info').onclick = async () => {
+        const fullName = document.getElementById('ep-name').value.trim();
+        const className = document.getElementById('ep-class').value;
+        const room = document.getElementById('ep-room').value.trim();
+        const studentSid = document.getElementById('ep-sid').value.trim();
+        if (!fullName) return Swal.showValidationMessage('กรุณากรอกชื่อ-นามสกุล');
+        document.getElementById('global-loader').style.display = 'flex';
+        try {
+          const out = await updateOwnProfile({ fullName, className, room, studentSid });
+          profile.full_name = fullName;
+          profile.class_name = className;
+          profile.room = room;
+          profile.student_sid = studentSid;
+          document.getElementById('global-loader').style.display = 'none';
+          await Swal.fire('สำเร็จ', out.message, 'success');
+          onReload();
+        } catch (err) {
+          document.getElementById('global-loader').style.display = 'none';
+          Swal.fire('ผิดพลาด', err.message, 'error');
+        }
+      };
+
+      document.getElementById('btn-save-ep-pw').onclick = async () => {
+        const pin = document.getElementById('ep-pw-pin').value.trim();
+        const p1 = document.getElementById('ep-pw-new1').value;
+        const p2 = document.getElementById('ep-pw-new2').value;
+        if (!/^\d{6}$/.test(pin)) return Swal.showValidationMessage('กรุณากรอก PIN เดิม 6 หลัก');
+        if (p1.length < 6) return Swal.showValidationMessage('รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร');
+        if (p1 !== p2) return Swal.showValidationMessage('รหัสผ่านใหม่ทั้ง 2 ช่องไม่ตรงกัน');
+        document.getElementById('global-loader').style.display = 'flex';
+        try {
+          const out = await changeOwnPassword(pin, p1);
+          document.getElementById('global-loader').style.display = 'none';
+          await Swal.fire('สำเร็จ', out.message, 'success');
+        } catch (err) {
+          document.getElementById('global-loader').style.display = 'none';
+          Swal.fire('ผิดพลาด', err.message, 'error');
+        }
+      };
+
+      document.getElementById('btn-save-ep-pin').onclick = async () => {
+        const oldPin = document.getElementById('ep-pin-old').value.trim();
+        const n1 = document.getElementById('ep-pin-new1').value.trim();
+        const n2 = document.getElementById('ep-pin-new2').value.trim();
+        if (!/^\d{6}$/.test(oldPin) || !/^\d{6}$/.test(n1)) return Swal.showValidationMessage('รหัส PIN ต้องเป็นตัวเลข 6 หลัก');
+        if (n1 !== n2) return Swal.showValidationMessage('PIN ใหม่ทั้ง 2 ช่องไม่ตรงกัน');
+        document.getElementById('global-loader').style.display = 'flex';
+        try {
+          const out = await changeOwnPin(oldPin, n1);
+          document.getElementById('global-loader').style.display = 'none';
+          await Swal.fire('สำเร็จ', out.message, 'success');
+        } catch (err) {
+          document.getElementById('global-loader').style.display = 'none';
+          Swal.fire('ผิดพลาด', err.message, 'error');
+        }
+      };
+    }
+  });
+  return r;
 }
 
 async function openUpgradeStatsModal(maxPts, onReload) {

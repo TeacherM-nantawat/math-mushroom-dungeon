@@ -11,7 +11,11 @@ export async function loginWithEmail(email, password) {
 }
 
 export async function logoutUser() {
-  await supabase.auth.signOut();
+  try {
+    await supabase.auth.signOut({ scope: 'local' });
+  } catch (e) {
+    console.warn('Sign out cleanup:', e.message);
+  }
 }
 
 export async function getCurrentProfile(userId) {
@@ -19,9 +23,39 @@ export async function getCurrentProfile(userId) {
     .from('profiles')
     .select('*')
     .eq('id', userId)
-    .single();
+    .maybeSingle();
   if (error) throw error;
+  if (!data) throw new Error('ไม่พบข้อมูลโปรไฟล์ในระบบ กรุณาติดต่อครูผู้สอน');
   return data;
+}
+
+export async function updateOwnProfile({ fullName, className, room, studentSid }) {
+  const { data, error } = await supabase.rpc('rpc_update_own_profile', {
+    p_full_name: fullName,
+    p_class_name: className,
+    p_room: room,
+    p_student_sid: studentSid
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function changeOwnPin(oldPin, newPin) {
+  const { data, error } = await supabase.rpc('rpc_change_own_pin', {
+    p_old_pin: oldPin,
+    p_new_pin: newPin
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function changeOwnPassword(currentPin, newPassword) {
+  await submitPinAction(currentPin, 'verify');
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) throw new Error(error.message);
+  return { status: 'success', message: 'เปลี่ยนรหัสผ่านเข้าสู่ระบบเรียบร้อยแล้ว!' };
 }
 
 export async function submitPinAction(pin, action) {
@@ -79,7 +113,7 @@ export async function fetchPendingRegistrations() {
   return data;
 }
 
-export async function approveRegistrationRequest(reqRow, assignedPassword) {
+export async function approveRegistrationRequest(reqRow, assignedPassword, useAcademic = true) {
   const { data: signUpData, error: signUpErr } = await supabaseIsolatedAuth.auth.signUp({
     email: reqRow.email,
     password: assignedPassword,
@@ -98,7 +132,10 @@ export async function approveRegistrationRequest(reqRow, assignedPassword) {
   if (signUpData.user) {
     await supabase
       .from('profiles')
-      .update({ member_id: reqRow.provisional_member_id })
+      .update({
+        member_id: reqRow.provisional_member_id,
+        use_academic: Boolean(useAcademic)
+      })
       .eq('id', signUpData.user.id);
   }
 

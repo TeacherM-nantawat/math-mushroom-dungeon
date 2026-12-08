@@ -18,6 +18,8 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
   // ตรวจรอบอัตโนมัติ (สุ่มหุ้น พุธ/อาทิตย์ และ สรุปสัปดาห์ ศุกร์ 17:00)
   await checkAutoSchedules();
   const bundle = await getStudentDashboardBundle(profile.id);
+  const showAcademic = profile.use_academic !== false;
+  if (!showAcademic && activeStudentTab === 'academic') activeStudentTab = 'home';
 
   rootEl.innerHTML = `
     <div class="app-container fade-in">
@@ -56,7 +58,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
       <!-- Desktop/iPad Nav Pills -->
       <nav class="nav-pills-scroll desktop-nav-pills" id="student-nav-pills">
         <button class="nav-pill-btn" data-stutab="home">${iconHtml('home', 15)} หน้าแรก</button>
-        <button class="nav-pill-btn" data-stutab="academic">${iconHtml('graduation-cap', 15)} ผลการเรียน</button>
+        ${showAcademic ? `<button class="nav-pill-btn" data-stutab="academic">${iconHtml('graduation-cap', 15)} ผลการเรียน</button>` : ''}
         <button class="nav-pill-btn" data-stutab="career">${iconHtml('briefcase', 15)} อาชีพ</button>
         <button class="nav-pill-btn" data-stutab="finance">${iconHtml('landmark', 15)} ธนาคาร</button>
         <button class="nav-pill-btn" data-stutab="invest">${iconHtml('trending-up', 15)} หุ้น & ธุรกิจ</button>
@@ -71,7 +73,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
       <!-- Mobile Sticky Bottom Navigation -->
       <nav class="mobile-bottom-nav" id="student-mobile-nav">
         <button data-stutab="home">${iconHtml('home', 18)}<span>หน้าแรก</span></button>
-        <button data-stutab="academic">${iconHtml('graduation-cap', 18)}<span>ผลเรียน</span></button>
+        ${showAcademic ? `<button data-stutab="academic">${iconHtml('graduation-cap', 18)}<span>ผลเรียน</span></button>` : ''}
         <button data-stutab="career">${iconHtml('briefcase', 18)}<span>อาชีพ</span></button>
         <button data-stutab="finance">${iconHtml('landmark', 18)}<span>ธนาคาร</span></button>
         <button data-stutab="invest">${iconHtml('trending-up', 18)}<span>ลงทุน</span></button>

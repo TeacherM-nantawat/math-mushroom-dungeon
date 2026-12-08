@@ -2044,6 +2044,47 @@ body {
 }
 
 /* ============================================================================
+   FIX: HIGH-CONTRAST TABS ON DARK THEME & DARK DATETIMEPICKER ICON
+   ============================================================================ */
+.app-container .portal-tabs,
+.swal2-popup .portal-tabs {
+  background: rgba(7, 10, 16, 0.88);
+  border: 1.5px solid rgba(45, 212, 191, 0.3);
+  padding: 5px;
+}
+
+.app-container .portal-tab,
+.swal2-popup .portal-tab {
+  color: #e2e8f0;
+}
+
+.app-container .portal-tab:hover:not(.active),
+.swal2-popup .portal-tab:hover:not(.active) {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.app-container .portal-tab.active,
+.swal2-popup .portal-tab.active {
+  background: linear-gradient(135deg, rgba(45, 212, 191, 0.32), rgba(139, 92, 246, 0.5));
+  color: #ffffff;
+  border-color: var(--spore-cyan);
+  box-shadow: 0 0 18px rgba(45, 212, 191, 0.3);
+}
+
+.dungeon-datetime-input {
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+.dungeon-datetime-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  filter: invert(0.88) sepia(0.35) saturate(2.5) hue-rotate(125deg);
+  opacity: 0.95;
+  padding: 4px;
+}
+
+/* ============================================================================
    GLOBAL ARCANE NUMBER STEPPER (ซ่อนลูกศรสีขาวเดิมทุกจุด + ปุ่ม - / + ธีมดันเจี้ยน)
    ============================================================================ */
 input[type="number"]::-webkit-inner-spin-button,
