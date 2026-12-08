@@ -11,7 +11,7 @@ import {
   adminRunWeeklySettlement
 } from '../../services/adminService.js';
 import { getActivityLogs } from '../../services/rpgService.js';
-import { draw8StockChart } from '../student/studentInvestTab.js';
+import { draw8StockChart, renderProStockBoard } from '../student/studentInvestTab.js';
 
 let dashBarChart = null;
 let progFinChart = null;
@@ -20,12 +20,17 @@ let progRankChart = null;
 let progCareerChart = null;
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+const BASE_CLASSES = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6', 'อื่น ๆ'];
+const getMergedClasses = (students) => {
+  const extra = [...new Set((students || []).map((s) => s.class_name).filter((c) => c && !BASE_CLASSES.includes(c)))].sort();
+  return [...BASE_CLASSES, ...extra];
+};
 
 // ============================================================================
 // 1. DASHBOARD + สวัสดิการ + ออกรายงาน PDF / EXCEL
 // ============================================================================
 export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
-  const classes = [...new Set(bundle.students.map((s) => s.class_name))].sort();
+  const classes = getMergedClasses(bundle.students);
 
   containerEl.innerHTML = `
     <div class="dungeon-panel fade-in">
@@ -33,7 +38,7 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
         <h3 style="color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">
           ${iconHtml('activity', 20)} ชีพจรห้องเรียน (สัปดาห์ที่ ${bundle.settings.current_week})
         </h3>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div class="admin-ctrl-row" style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn-gold" style="padding:7px 14px; font-size:0.8rem;" id="btn-adm-welfare">
             ${iconHtml('gift', 15)} กองทุนสวัสดิการ: ฿${fmt(bundle.settings.welfare_fund)} / ฿${fmt(bundle.settings.welfare_goal)}
           </button>
@@ -189,13 +194,13 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
 // 2. ติดตามงาน & ตรวจงาน (รวมตรวจแบบกลุ่ม + Google Drive Links)
 // ============================================================================
 export function renderAdminTrackingTab(containerEl, bundle, reloadAdmin) {
-  const classes = [...new Set(bundle.students.map((s) => s.class_name))].sort();
+  const classes = getMergedClasses(bundle.students);
 
   containerEl.innerHTML = `
     <div class="dungeon-panel fade-in" style="margin-bottom:18px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <h3 style="color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">${iconHtml('clipboard-check', 19)} ติดตามงานค้าง & สั่งงานใหม่</h3>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div class="admin-ctrl-row" style="display:flex; gap:8px; flex-wrap:wrap;">
           <select id="trk-class" class="dungeon-input" style="width:auto; padding:8px 12px;">
             ${classes.map((c) => `<option value="${c}">${c}</option>`).join('') || '<option value="ม.5">ม.5</option>'}
           </select>
@@ -336,13 +341,13 @@ export function renderAdminTrackingTab(containerEl, bundle, reloadAdmin) {
 // 3. จัดการนักเรียน (เสกรายคน / เสกกลุ่ม / ให้พอยต์ / มอบฉายา / ดูประวัติ)
 // ============================================================================
 export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
-  const classes = [...new Set(bundle.students.map((s) => s.class_name))].sort();
+  const classes = getMergedClasses(bundle.students);
 
   containerEl.innerHTML = `
     <div class="dungeon-panel fade-in">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
         <h3 style="color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">${iconHtml('users', 19)} จัดการนักเรียน (${bundle.students.length} คน)</h3>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div class="admin-ctrl-row" style="display:flex; gap:8px; flex-wrap:wrap;">
           <input type="text" id="adm-stu-search" class="dungeon-input" style="width:180px; padding:7px 12px;" placeholder="ค้นหาชื่อ / รหัส..." />
           <select id="adm-stu-cls" class="dungeon-input" style="width:auto; padding:7px 12px;">
             <option value="all">ทุกชั้น</option>
@@ -548,7 +553,7 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
           <h4 style="color:var(--spore-cyan);">กระดานควบคุมตลาดหุ้น 8 ตัว (ในประเทศ & ต่างประเทศ)</h4>
           <button class="btn-gold" id="btn-rand-stocks-now">${iconHtml('shuffle', 15)} กดสุ่มปรับราคาหุ้น 8 ตัวทันที</button>
         </div>
-        <div style="overflow-x:auto; margin-bottom:14px;"><div style="height:230px; min-width:520px;"><canvas id="adm8StockChart"></canvas></div></div>
+        <div id="adm-pro-stock-board" style="margin-bottom:16px;"></div>
         <div style="overflow-x:auto;">
           <table class="dungeon-table">
             <thead><tr><th>รหัส</th><th>ชื่อหลักทรัพย์</th><th>ตลาด / ความเสี่ยง</th><th>ราคาปัจจุบัน</th><th>เปลี่ยน%</th><th></th></tr></thead>
@@ -570,7 +575,10 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
     </div>
   `;
   refreshIcons();
-  draw8StockChart('adm8StockChart', bundle.stocks, bundle.stockHistory);
+  renderProStockBoard(document.getElementById('adm-pro-stock-board'), {
+    stocks: bundle.stocks,
+    stockHistory: bundle.stockHistory
+  });
 
   document.getElementById('btn-adm-edit-wk').onclick = async () => {
     const r = await Swal.fire({ title: 'แก้ไขสัปดาห์ปัจจุบัน', input: 'number', inputValue: bundle.settings.current_week, showCancelButton: true });
@@ -718,15 +726,47 @@ export function renderAdminLottoTab(containerEl, bundle, reloadAdmin) {
           <div style="display:grid; gap:8px; margin-top:8px;">
             <input type="text" id="lt-new-period" class="dungeon-input font-num" placeholder="ชื่องวด เช่น งวดที่ 1 (16/12)" />
             <div>
-              <label style="font-size:0.74rem; color:var(--text-secondary); display:block; margin-bottom:4px;">วัน-เวลาที่จะให้ปิดรับซื้ออัตโนมัติ (จิ้มที่ช่องเพื่อเปิดปฏิทิน):</label>
-              <input type="datetime-local" id="lt-close-at" class="dungeon-input font-num dungeon-datetime-input" />
-              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
-                <button type="button" class="btn-ghost" style="padding:3px 9px; font-size:0.72rem;" data-lt-preset="today16">วันนี้ 16:00</button>
-                <button type="button" class="btn-ghost" style="padding:3px 9px; font-size:0.72rem;" data-lt-preset="tomorrow16">พรุ่งนี้ 16:00</button>
-                <button type="button" class="btn-ghost" style="padding:3px 9px; font-size:0.72rem;" data-lt-preset="fri15">ศุกร์นี้ 15:00</button>
-                <button type="button" class="btn-ghost" style="padding:3px 9px; font-size:0.72rem; color:#fca5a5;" data-lt-preset="clear">ล้างเวลา</button>
+              <label style="font-size:0.74rem; color:var(--text-secondary); display:block; margin-bottom:5px;">วัน-เวลาปิดรับซื้ออัตโนมัติ (ไม่บังคับ):</label>
+              <input type="hidden" id="lt-close-at" value="" />
+              <button type="button" id="btn-lt-picker-toggle" class="lt-picker-trigger">
+                <span style="display:flex; align-items:center; gap:8px; min-width:0;">
+                  <span style="color:var(--spore-cyan); flex-shrink:0;">${iconHtml('calendar-clock', 16)}</span>
+                  <span id="lt-close-preview" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">ไม่ตั้งเวลา (กดปิดด้วยตนเอง)</span>
+                </span>
+                <span style="color:var(--arcane-gold-light); flex-shrink:0;">${iconHtml('chevron-down', 15)}</span>
+              </button>
+
+              <div id="lt-picker-popover" class="lt-picker-popover" style="display:none;">
+                <div class="lt-cal-header">
+                  <button type="button" class="btn-ghost" id="lt-cal-prev" style="padding:4px 9px;">${iconHtml('chevron-left', 14)}</button>
+                  <span id="lt-cal-month-label"></span>
+                  <button type="button" class="btn-ghost" id="lt-cal-next" style="padding:4px 9px;">${iconHtml('chevron-right', 14)}</button>
+                </div>
+                <div class="lt-cal-weekdays"><span>อา</span><span>จ</span><span>อ</span><span>พ</span><span>พฤ</span><span>ศ</span><span>ส</span></div>
+                <div class="lt-cal-days" id="lt-cal-days"></div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
+                  <div>
+                    <label style="font-size:0.7rem; color:var(--text-secondary);">ชั่วโมง</label>
+                    <select id="lt-pick-hr" class="dungeon-input font-num" style="padding:6px 10px;">
+                      ${Array.from({ length: 24 }, (_, h) => `<option value="${String(h).padStart(2, '0')}" ${h === 15 ? 'selected' : ''}>${String(h).padStart(2, '0')} น.</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label style="font-size:0.7rem; color:var(--text-secondary);">นาที</label>
+                    <select id="lt-pick-min" class="dungeon-input font-num" style="padding:6px 10px;">
+                      ${['00', '15', '30', '45'].map((m) => `<option value="${m}">${m} นาที</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+
+                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                  <button type="button" class="btn-ghost" style="padding:4px 9px; font-size:0.72rem;" data-lt-preset="today16">วันนี้ 16:00</button>
+                  <button type="button" class="btn-ghost" style="padding:4px 9px; font-size:0.72rem;" data-lt-preset="tomorrow16">พรุ่งนี้ 16:00</button>
+                  <button type="button" class="btn-ghost" style="padding:4px 9px; font-size:0.72rem;" data-lt-preset="fri15">ศุกร์ 15:00</button>
+                  <button type="button" class="btn-danger-outline" style="padding:4px 9px; font-size:0.72rem;" data-lt-preset="clear">ล้างเวลา</button>
+                </div>
               </div>
-              <div id="lt-close-preview" style="font-size:0.74rem; color:#fcd34d; margin-top:4px;"></div>
             </div>
             <button class="btn-arcane" id="btn-lt-open" style="width:100%;">เปิดขายงวดนี้</button>
           </div>
@@ -767,51 +807,101 @@ export function renderAdminLottoTab(containerEl, bundle, reloadAdmin) {
 
   const ltCloseInp = document.getElementById('lt-close-at');
   const ltClosePrev = document.getElementById('lt-close-preview');
-  const updateLtPreview = () => {
-    if (!ltCloseInp.value) {
-      ltClosePrev.textContent = 'ไม่ได้ตั้งเวลาปิดอัตโนมัติ (ต้องมากดปิดเอง)';
-      return;
-    }
-    const d = new Date(ltCloseInp.value);
-    ltClosePrev.textContent = 'จะปิดรับอัตโนมัติ: ' + d.toLocaleString('th-TH', {
-      weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-    }) + ' น.';
-  };
-  updateLtPreview();
+  const ltPopover = document.getElementById('lt-picker-popover');
+  const ltToggle = document.getElementById('btn-lt-picker-toggle');
+  const ltHr = document.getElementById('lt-pick-hr');
+  const ltMin = document.getElementById('lt-pick-min');
 
-  const openNativePicker = () => {
-    try { if (typeof ltCloseInp.showPicker === 'function') ltCloseInp.showPicker(); } catch (e) {}
-  };
-  ltCloseInp.addEventListener('click', openNativePicker);
-  ltCloseInp.addEventListener('change', updateLtPreview);
+  const thaiMonths = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+  const todayDate = new Date();
+  let viewYear = todayDate.getFullYear();
+  let viewMonth = todayDate.getMonth();
+  let pickedDate = null;
 
   const toLocalInpVal = (d) => {
     const pad = (n) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
 
+  const syncPickedToInput = () => {
+    if (!pickedDate) {
+      ltCloseInp.value = '';
+      ltClosePrev.textContent = 'ไม่ตั้งเวลา (กดปิดด้วยตนเอง)';
+      ltClosePrev.style.color = '#94a3b8';
+      return;
+    }
+    const d = new Date(pickedDate.getFullYear(), pickedDate.getMonth(), pickedDate.getDate(), Number(ltHr.value), Number(ltMin.value), 0);
+    ltCloseInp.value = toLocalInpVal(d);
+    ltClosePrev.textContent = 'ปิดรับ: ' + d.toLocaleString('th-TH', {
+      weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+    }) + ' น.';
+    ltClosePrev.style.color = '#fcd34d';
+  };
+
+  const renderCalendar = () => {
+    document.getElementById('lt-cal-month-label').textContent = `${thaiMonths[viewMonth]} ${viewYear + 543}`;
+    const firstDow = new Date(viewYear, viewMonth, 1).getDay();
+    const totalDays = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const daysEl = document.getElementById('lt-cal-days');
+    let html = '';
+    for (let i = 0; i < firstDow; i++) html += `<button type="button" class="lt-cal-day is-empty" disabled></button>`;
+    for (let day = 1; day <= totalDays; day++) {
+      const isToday = viewYear === todayDate.getFullYear() && viewMonth === todayDate.getMonth() && day === todayDate.getDate();
+      const isSel = pickedDate && viewYear === pickedDate.getFullYear() && viewMonth === pickedDate.getMonth() && day === pickedDate.getDate();
+      html += `<button type="button" class="lt-cal-day ${isToday ? 'is-today' : ''} ${isSel ? 'is-selected' : ''}" data-pick-day="${day}">${day}</button>`;
+    }
+    daysEl.innerHTML = html;
+    daysEl.querySelectorAll('[data-pick-day]').forEach((b) => {
+      b.onclick = () => {
+        pickedDate = new Date(viewYear, viewMonth, Number(b.dataset.pickDay));
+        syncPickedToInput();
+        renderCalendar();
+      };
+    });
+  };
+
+  ltToggle.onclick = () => {
+    const show = ltPopover.style.display === 'none';
+    ltPopover.style.display = show ? 'block' : 'none';
+    if (show) renderCalendar();
+  };
+  document.getElementById('lt-cal-prev').onclick = () => {
+    viewMonth--;
+    if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+    renderCalendar();
+  };
+  document.getElementById('lt-cal-next').onclick = () => {
+    viewMonth++;
+    if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+    renderCalendar();
+  };
+  ltHr.onchange = () => { if (!pickedDate) pickedDate = new Date(); syncPickedToInput(); renderCalendar(); };
+  ltMin.onchange = () => { if (!pickedDate) pickedDate = new Date(); syncPickedToInput(); renderCalendar(); };
+
   containerEl.querySelectorAll('[data-lt-preset]').forEach((b) => {
     b.onclick = () => {
       const mode = b.dataset.ltPreset;
       const now = new Date();
       if (mode === 'clear') {
-        ltCloseInp.value = '';
-      } else if (mode === 'today16') {
-        now.setHours(16, 0, 0, 0);
-        ltCloseInp.value = toLocalInpVal(now);
-      } else if (mode === 'tomorrow16') {
-        now.setDate(now.getDate() + 1);
-        now.setHours(16, 0, 0, 0);
-        ltCloseInp.value = toLocalInpVal(now);
-      } else if (mode === 'fri15') {
-        const diff = (5 - now.getDay() + 7) % 7 || 7;
-        now.setDate(now.getDate() + diff);
-        now.setHours(15, 0, 0, 0);
-        ltCloseInp.value = toLocalInpVal(now);
+        pickedDate = null;
+      } else {
+        if (mode === 'tomorrow16') now.setDate(now.getDate() + 1);
+        if (mode === 'fri15') {
+          const diff = (5 - now.getDay() + 7) % 7 || 7;
+          now.setDate(now.getDate() + diff);
+        }
+        pickedDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        viewYear = pickedDate.getFullYear();
+        viewMonth = pickedDate.getMonth();
+        ltHr.value = mode === 'fri15' ? '15' : '16';
+        ltMin.value = '00';
       }
-      updateLtPreview();
+      syncPickedToInput();
+      renderCalendar();
     };
   });
+
+  syncPickedToInput();
 
   document.getElementById('btn-lt-open').onclick = () => {
     const p = document.getElementById('lt-new-period').value.trim();
@@ -894,7 +984,7 @@ export function renderAdminWeeklyTab(containerEl, bundle, reloadAdmin) {
 // 8. กราฟพัฒนาการรายสัปดาห์ (เปรียบเทียบรายบุคคล vs ค่าเฉลี่ยห้อง)
 // ============================================================================
 export function renderAdminProgressTab(containerEl, bundle) {
-  const classes = [...new Set(bundle.students.map((s) => s.class_name))].sort();
+  const classes = getMergedClasses(bundle.students);
 
   containerEl.innerHTML = `
     <div class="dungeon-panel fade-in">

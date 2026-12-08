@@ -14,20 +14,91 @@ import { renderAdminTcgTab } from './admin/adminTcgTab.js';
 
 let activeAdminTab = 'dashboard';
 
+const ADMIN_MENU_GROUPS = [
+  {
+    group: 'ห้องเรียน & นักเรียน',
+    items: [
+      { id: 'dashboard', icon: 'pie-chart', label: 'ภาพรวมห้องเรียน' },
+      { id: 'tracking', icon: 'list-checks', label: 'ติดตาม & ตรวจงาน', badgeKey: 'sub' },
+      { id: 'students', icon: 'users', label: 'จัดการนักเรียน' }
+    ]
+  },
+  {
+    group: 'เศรษฐกิจ & กิจกรรม',
+    items: [
+      { id: 'bank', icon: 'landmark', label: 'ธนาคารกลาง', badgeKey: 'loan' },
+      { id: 'market', icon: 'trending-up', label: 'ตลาดหุ้น 8 ตัว & ข่าว' },
+      { id: 'lotto', icon: 'ticket', label: 'กองสลากห้องเรียน' },
+      { id: 'weekly', icon: 'calendar-clock', label: 'สรุปรายสัปดาห์' }
+    ]
+  },
+  {
+    group: 'วิเคราะห์ & ระบบ',
+    items: [
+      { id: 'progress', icon: 'line-chart', label: 'กราฟพัฒนาการ' },
+      { id: 'registrations', icon: 'user-plus', label: 'คำขอสมัคร & บัญชี', badgeKey: 'reg' },
+      { id: 'csv', icon: 'file-spreadsheet', label: 'นำเข้า CSV' },
+      { id: 'tcg-lock', icon: 'swords', label: 'จัดการ Math TCG', gold: true }
+    ]
+  }
+];
+
 export async function renderAdminShell(rootEl, profile, onLogout) {
   await checkAutoSchedules();
-  const bundle = await getAdminFullBundle();
+  const [bundle, regCountRes] = await Promise.all([
+    getAdminFullBundle(),
+    supabase.from('registration_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending')
+  ]);
+
+  const counts = {
+    sub: bundle.pendingSubmissions?.length || 0,
+    loan: bundle.pendingLoans?.length || 0,
+    reg: regCountRes?.count || 0
+  };
+  const totalAlerts = counts.sub + counts.loan + counts.reg;
+
+  const findLabel = (tabId) => {
+    for (const g of ADMIN_MENU_GROUPS) {
+      const found = g.items.find((it) => it.id === tabId);
+      if (found) return found.label;
+    }
+    return 'ภาพรวมห้องเรียน';
+  };
+
+  const renderBadge = (key) => {
+    const n = counts[key] || 0;
+    if (n <= 0) return '';
+    const cls = key === 'reg' ? 'badge-danger' : (key === 'sub' ? 'badge-gold' : 'badge-cyan');
+    return `<span class="adm-side-badge ${cls} font-num">${n}</span>`;
+  };
+
+  const sidebarGroupsHtml = ADMIN_MENU_GROUPS.map((g) => `
+    <div class="adm-side-group">
+      <div class="adm-side-group-title">${g.group}</div>
+      ${g.items.map((it) => `
+        <button type="button" class="adm-side-btn ${it.gold ? 'is-gold' : ''}" data-tab="${it.id}">
+          <span class="adm-side-btn-left">
+            ${iconHtml(it.icon, 17)}
+            <span>${it.label}</span>
+          </span>
+          ${it.badgeKey ? renderBadge(it.badgeKey) : ''}
+        </button>
+      `).join('')}
+    </div>
+  `).join('');
 
   rootEl.innerHTML = `
-    <div class="app-container fade-in">
+    <div class="app-container admin-app-container" id="admin-app-root">
+      <div id="admin-drawer-backdrop" class="admin-drawer-backdrop"></div>
+
       <header class="dungeon-panel dungeon-panel-gold top-bar">
         <div style="display:flex; align-items:center; gap:12px;">
-          <div style="width:46px; height:46px; border-radius:14px; background:linear-gradient(135deg, rgba(245,158,11,0.25), rgba(139,92,246,0.25)); border:1px solid var(--border-gold); display:flex; align-items:center; justify-content:center; color:var(--arcane-gold-light);">
+          <div style="width:46px; height:46px; border-radius:14px; background:linear-gradient(135deg, rgba(245,158,11,0.25), rgba(139,92,246,0.25)); border:1px solid var(--border-gold); display:flex; align-items:center; justify-content:center; color:var(--arcane-gold-light); flex-shrink:0;">
             ${iconHtml('crown', 24)}
           </div>
-          <div>
-            <div style="display:flex; align-items:center; gap:8px;">
-              <h2 style="font-size:1.15rem; font-family:var(--font-display); color:#fff;">DUNGEON MASTER CONSOLE</h2>
+          <div style="min-width:0;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <h2 style="font-size:1.1rem; font-family:var(--font-display); color:#fff;">DUNGEON MASTER CONSOLE</h2>
               <span class="badge-arcane badge-gold">ADMIN</span>
             </div>
             <p style="font-size:0.8rem; color:var(--text-secondary);">
@@ -35,27 +106,45 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
             </p>
           </div>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
           <button class="btn-ghost" id="btn-adm-refresh" title="รีเฟรชข้อมูล">${iconHtml('refresh-cw', 15)}</button>
           <button class="btn-danger-outline" id="btn-admin-logout">${iconHtml('log-out', 15)} ออกจากระบบ</button>
         </div>
       </header>
 
-      <nav class="nav-pills-scroll" id="admin-nav-pills">
-        <button class="nav-pill-btn" data-tab="dashboard">${iconHtml('pie-chart', 15)} ภาพรวม</button>
-        <button class="nav-pill-btn" data-tab="tracking">${iconHtml('list-checks', 15)} ติดตาม & ตรวจงาน</button>
-        <button class="nav-pill-btn" data-tab="students">${iconHtml('users', 15)} จัดการนักเรียน</button>
-        <button class="nav-pill-btn" data-tab="bank">${iconHtml('landmark', 15)} ธนาคาร</button>
-        <button class="nav-pill-btn" data-tab="market">${iconHtml('trending-up', 15)} ตลาดหุ้น 8 ตัว & ข่าว</button>
-        <button class="nav-pill-btn" data-tab="lotto">${iconHtml('ticket', 15)} กองสลาก</button>
-        <button class="nav-pill-btn" data-tab="weekly">${iconHtml('calendar-clock', 15)} สรุปรายสัปดาห์</button>
-        <button class="nav-pill-btn" data-tab="progress">${iconHtml('line-chart', 15)} กราฟพัฒนาการ</button>
-        <button class="nav-pill-btn" data-tab="registrations">${iconHtml('user-plus', 15)} คำขอสมัคร & บัญชี</button>
-        <button class="nav-pill-btn" data-tab="csv">${iconHtml('file-spreadsheet', 15)} นำเข้า CSV</button>
-        <button class="nav-pill-btn" data-tab="tcg-lock">${iconHtml('swords', 15)} จัดการ Math TCG</button>
-      </nav>
+      <!-- แถบเปิดเมนูด้านข้างสำหรับมือถือ / แท็บเล็ต -->
+      <div class="admin-mobile-bar">
+        <button type="button" class="btn-arcane admin-drawer-toggle-btn" id="btn-open-adm-drawer">
+          ${iconHtml('menu', 18)}
+          <span>เมนูผู้ดูแล</span>
+          ${totalAlerts > 0 ? `<span class="adm-side-badge badge-danger font-num" style="background:#ef4444; color:#fff; border:none;">${totalAlerts}</span>` : ''}
+        </button>
+        <div class="admin-current-tab-pill">
+          <span style="color:var(--text-muted); font-size:0.72rem;">หน้าปัจจุบัน:</span>
+          <b id="adm-current-tab-label" style="color:var(--spore-cyan); font-size:0.84rem;">${findLabel(activeAdminTab)}</b>
+        </div>
+      </div>
 
-      <div id="admin-tab-body"></div>
+      <div class="admin-layout-grid">
+        <!-- แถบเมนูด้านข้าง (PC = เต็มกรอบซ้ายมือ / มือถือ = เลื่อนเปิดจากด้านข้าง) -->
+        <aside id="admin-sidebar" class="dungeon-panel admin-sidebar">
+          <div class="admin-sidebar-inner">
+            <div class="admin-sidebar-head">
+              <span style="font-weight:700; color:var(--arcane-gold-light); display:flex; align-items:center; gap:6px; font-size:0.9rem;">
+                ${iconHtml('compass', 17)} เมนูควบคุมระบบ
+              </span>
+              <button type="button" class="btn-ghost admin-drawer-close-btn" id="btn-close-adm-drawer" style="padding:5px 8px;">
+                ${iconHtml('x', 16)}
+              </button>
+            </div>
+            ${sidebarGroupsHtml}
+          </div>
+        </aside>
+
+        <main class="admin-main-area">
+          <div id="admin-tab-body" class="fade-in"></div>
+        </main>
+      </div>
     </div>
   `;
 
@@ -68,12 +157,35 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
     onLogout();
   };
 
+  const appRoot = document.getElementById('admin-app-root');
+  const sidebar = document.getElementById('admin-sidebar');
+  const backdrop = document.getElementById('admin-drawer-backdrop');
+  const openDrawer = () => {
+    appRoot?.classList.add('drawer-is-open');
+    sidebar.classList.add('open');
+    backdrop.classList.add('open');
+  };
+  const closeDrawer = () => {
+    appRoot?.classList.remove('drawer-is-open');
+    sidebar.classList.remove('open');
+    backdrop.classList.remove('open');
+  };
+
+  document.getElementById('btn-open-adm-drawer').onclick = openDrawer;
+  document.getElementById('btn-close-adm-drawer').onclick = closeDrawer;
+  backdrop.onclick = closeDrawer;
+
   const tabBody = document.getElementById('admin-tab-body');
-  const navBtns = document.querySelectorAll('#admin-nav-pills .nav-pill-btn');
+  const navBtns = document.querySelectorAll('#admin-sidebar [data-tab]');
+  const curTabLabelEl = document.getElementById('adm-current-tab-label');
 
   const switchTab = (tabName) => {
     activeAdminTab = tabName;
     navBtns.forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
+    if (curTabLabelEl) curTabLabelEl.textContent = findLabel(tabName);
+    closeDrawer(); // พับเก็บแถบด้านข้างอัตโนมัติบนมือถือ
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
     if (tabName === 'dashboard') renderAdminDashboardTab(tabBody, bundle, reloadAdmin);
     else if (tabName === 'tracking') renderAdminTrackingTab(tabBody, bundle, reloadAdmin);
     else if (tabName === 'students') renderAdminStudentsTab(tabBody, bundle, reloadAdmin);
@@ -147,7 +259,7 @@ async function renderRegistrationsTab(containerEl) {
       const appBtn = containerEl.querySelector(`[data-approve="${r.id}"]`);
       if (appBtn) {
         appBtn.onclick = async () => {
-          const defaultAcad = r.class_name !== 'อื่นๆ';
+          const defaultAcad = r.class_name !== 'อื่น ๆ';
           const defaultPass = 'Math' + Math.floor(100000 + Math.random() * 900000);
           const { value: formVal, isConfirmed } = await Swal.fire({
             title: `อนุมัติ: ${r.full_name}`,

@@ -27,7 +27,7 @@ export async function renderStudentAcademicTab(containerEl, { profile, scores })
       <div class="dungeon-panel" style="margin-bottom:18px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:10px; flex-wrap:wrap;">
           <h3 style="font-size:1rem; color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">
-            ${iconHtml('cloud-upload', 18)} กระดานภารกิจส่งงาน (Google Drive Sync)
+            ${iconHtml('cloud-upload', 18)} กระดานส่งงาน
           </h3>
           <button class="btn-ghost" id="btn-reload-assignments">${iconHtml('refresh-cw', 14)} รีเฟรชงาน</button>
         </div>

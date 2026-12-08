@@ -21,12 +21,12 @@ export function mountQuickActionFab({ profile, rpg, checkin, onReload }) {
   wrap.className = 'quick-fab-root';
   wrap.innerHTML = `
     <div id="quick-fab-drawer" class="quick-fab-drawer">
-      <button class="quick-fab-item" data-qact="checkin">${iconHtml('calendar-check', 18)} <span>เช็คอินรายวัน</span></button>
-      <button class="quick-fab-item" data-qact="shop">${iconHtml('store', 18)} <span>ร้านค้าสหกรณ์</span></button>
-      <button class="quick-fab-item" data-qact="special">${iconHtml('star', 18)} <span>ส่งงานพิเศษ</span></button>
-      <button class="quick-fab-item" data-qact="history">${iconHtml('history', 18)} <span>ประวัติกิจกรรม</span></button>
-      <button class="quick-fab-item" data-qact="guide">${iconHtml('book-open', 18)} <span>คู่มือนักเรียน</span></button>
-      ${!isAppInstalled() ? `<button class="quick-fab-item" data-qact="install">${iconHtml('smartphone', 18)} <span>เพิ่มลงหน้าจอหลัก</span></button>` : ''}
+      <button class="quick-fab-item fab-color-checkin" data-qact="checkin" data-label="เช็คอินรายวัน" aria-label="เช็คอินรายวัน">${iconHtml('calendar-check', 20)}</button>
+      <button class="quick-fab-item fab-color-shop" data-qact="shop" data-label="ร้านค้าสหกรณ์" aria-label="ร้านค้าสหกรณ์">${iconHtml('store', 20)}</button>
+      <button class="quick-fab-item fab-color-special" data-qact="special" data-label="ส่งงานพิเศษ" aria-label="ส่งงานพิเศษ">${iconHtml('star', 20)}</button>
+      <button class="quick-fab-item fab-color-history" data-qact="history" data-label="ประวัติกิจกรรม" aria-label="ประวัติกิจกรรม">${iconHtml('history', 20)}</button>
+      <button class="quick-fab-item fab-color-guide" data-qact="guide" data-label="คู่มือนักเรียน" aria-label="คู่มือนักเรียน">${iconHtml('book-open', 20)}</button>
+      ${!isAppInstalled() ? `<button class="quick-fab-item fab-color-install" data-qact="install" data-label="เพิ่มลงหน้าจอหลัก" aria-label="เพิ่มลงหน้าจอหลัก">${iconHtml('smartphone', 20)}</button>` : ''}
     </div>
     <button id="quick-fab-toggle" class="quick-fab-main" title="เมนูด่วน">
       ${iconHtml('sparkles', 22)}
@@ -36,13 +36,16 @@ export function mountQuickActionFab({ profile, rpg, checkin, onReload }) {
   refreshIcons();
 
   const drawer = document.getElementById('quick-fab-drawer');
-  document.getElementById('quick-fab-toggle').onclick = () => {
-    drawer.classList.toggle('open');
+  const toggleBtn = document.getElementById('quick-fab-toggle');
+  toggleBtn.onclick = () => {
+    const isOpen = drawer.classList.toggle('open');
+    toggleBtn.classList.toggle('is-open', isOpen);
   };
 
   wrap.querySelectorAll('[data-qact]').forEach((btn) => {
     btn.onclick = () => {
       drawer.classList.remove('open');
+      toggleBtn.classList.remove('is-open');
       const act = btn.dataset.qact;
       if (act === 'checkin') openCheckinModal(checkin, onReload);
       if (act === 'shop') openShopModal(profile, rpg, onReload);

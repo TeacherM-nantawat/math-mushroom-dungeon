@@ -389,7 +389,7 @@ async function openTitlesModal(onReload) {
 }
 
 async function openEditProfileModal(profile, onReload) {
-  const classes = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6', 'อื่นๆ'];
+  const classes = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6', 'อื่น ๆ'];
   const r = await Swal.fire({
     title: 'ตั้งค่าโปรไฟล์ & ความปลอดภัย',
     html: `
@@ -521,27 +521,44 @@ async function openEditProfileModal(profile, onReload) {
 }
 
 async function openUpgradeStatsModal(maxPts, onReload) {
+  const fields = [
+    { id: 'upg-energy', label: 'พลังงาน (+1)', icon: 'zap', color: '#f59e0b' },
+    { id: 'upg-knowledge', label: 'ความรู้ (+1)', icon: 'brain', color: '#38bdf8' },
+    { id: 'upg-happiness', label: 'ความสุข (+1)', icon: 'smile', color: '#10b981' },
+    { id: 'upg-credit', label: 'เครดิต (+1)', icon: 'briefcase', color: '#a78bfa' },
+    { id: 'upg-luck', label: 'โชค (+1)', icon: 'clover', color: '#2dd4bf' },
+    { id: 'upg-money', label: 'แลกเงิน (1:1,000฿)', icon: 'coins', color: '#fcd34d', gold: true }
+  ];
+
   const res = await Swal.fire({
     title: 'อัปเกรดสถานะ / แลกเงินสด',
+    width: 'min(94vw, 470px)',
     html: `
-      <div style="background:rgba(45,212,191,0.1); border:1px solid var(--border-arcane); padding:10px; border-radius:10px; margin-bottom:12px;">
-        พอยต์คงเหลือ: <b id="upg-avail" class="font-num" style="font-size:1.2rem; color:#10b981;">${maxPts}</b> พอยต์
+      <div class="upgrade-stats-wrap">
+        <div style="background:rgba(45,212,191,0.1); border:1px solid var(--border-arcane); padding:8px 12px; border-radius:10px; margin-bottom:10px; font-size:0.86rem;">
+          พอยต์คงเหลือ: <b id="upg-avail" class="font-num" style="font-size:1.15rem; color:#10b981;">${maxPts}</b> พอยต์
+        </div>
+        <div class="upgrade-stats-grid">
+          ${fields.map((f) => `
+            <div class="upgrade-stat-box" style="${f.gold ? 'border-color:rgba(245,158,11,0.45);' : ''}">
+              <label style="${f.gold ? 'color:#fcd34d;' : ''}"><span style="color:${f.color};">${iconHtml(f.icon, 13)}</span> ${f.label}</label>
+              <div class="stepper-row">
+                <button type="button" class="stepper-btn" data-step-target="${f.id}" data-step="-1">-</button>
+                <input type="number" id="${f.id}" class="dungeon-input font-num stepper-input" min="0" value="0" />
+                <button type="button" class="stepper-btn" data-step-target="${f.id}" data-step="1">+</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div id="upg-warning" style="color:#ef4444; font-size:0.8rem; margin-top:8px; display:none; font-weight:600;">พอยต์ไม่เพียงพอ! กรุณาลดจำนวนลง</div>
       </div>
-      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; text-align:left; font-size:0.82rem;">
-        <div><label>พลังงาน (+1)</label><input type="number" id="upg-energy" class="dungeon-input font-num" min="0" value="0" /></div>
-        <div><label>ความรู้ (+1)</label><input type="number" id="upg-knowledge" class="dungeon-input font-num" min="0" value="0" /></div>
-        <div><label>ความสุข (+1)</label><input type="number" id="upg-happiness" class="dungeon-input font-num" min="0" value="0" /></div>
-        <div><label>ความน่าเชื่อถือ (+1)</label><input type="number" id="upg-credit" class="dungeon-input font-num" min="0" value="0" /></div>
-        <div><label>โชค (+1)</label><input type="number" id="upg-luck" class="dungeon-input font-num" min="0" value="0" /></div>
-        <div><label style="color:#fcd34d;">แลกเงินสด (1:1,000฿)</label><input type="number" id="upg-money" class="dungeon-input font-num" min="0" value="0" style="border-color:var(--arcane-gold);" /></div>
-      </div>
-      <div id="upg-warning" style="color:#ef4444; font-size:0.82rem; margin-top:10px; display:none; font-weight:600;">พอยต์ไม่เพียงพอ! กรุณาลดจำนวนลง</div>
     `,
     showCancelButton: true,
     confirmButtonText: 'ยืนยันอัปเกรด',
     confirmButtonColor: '#2dd4bf',
     didOpen: () => {
-      const ids = ['upg-energy', 'upg-knowledge', 'upg-happiness', 'upg-credit', 'upg-luck', 'upg-money'];
+      refreshIcons();
+      const ids = fields.map((f) => f.id);
       const recalc = () => {
         const sum = ids.reduce((acc, id) => acc + Math.max(0, Number(document.getElementById(id).value) || 0), 0);
         const rem = maxPts - sum;
@@ -553,6 +570,14 @@ async function openUpgradeStatsModal(maxPts, onReload) {
         Swal.getConfirmButton().disabled = (rem < 0 || sum === 0);
       };
       ids.forEach((id) => document.getElementById(id).addEventListener('input', recalc));
+      document.querySelectorAll('[data-step-target]').forEach((b) => {
+        b.onclick = () => {
+          const inp = document.getElementById(b.dataset.stepTarget);
+          const cur = Math.max(0, Number(inp.value) || 0);
+          inp.value = Math.max(0, cur + Number(b.dataset.step));
+          recalc();
+        };
+      });
       recalc();
     },
     preConfirm: () => {

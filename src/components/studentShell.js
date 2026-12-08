@@ -70,18 +70,19 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
       <!-- Main Tab Viewport -->
       <div id="student-tab-viewport"></div>
 
-      <!-- Mobile Sticky Bottom Navigation -->
-      <nav class="mobile-bottom-nav" id="student-mobile-nav">
-        <button data-stutab="home">${iconHtml('home', 18)}<span>หน้าแรก</span></button>
-        ${showAcademic ? `<button data-stutab="academic">${iconHtml('graduation-cap', 18)}<span>ผลเรียน</span></button>` : ''}
-        <button data-stutab="career">${iconHtml('briefcase', 18)}<span>อาชีพ</span></button>
-        <button data-stutab="finance">${iconHtml('landmark', 18)}<span>ธนาคาร</span></button>
-        <button data-stutab="invest">${iconHtml('trending-up', 18)}<span>ลงทุน</span></button>
-        <button data-stutab="luck">${iconHtml('sparkles', 18)}<span>เสี่ยงโชค</span></button>
-        <button data-stutab="rank">${iconHtml('trophy', 18)}<span>อันดับ</span></button>
-        <button data-stutab="tcg" style="color:var(--arcane-gold-light);">${iconHtml('swords', 18)}<span>TCG</span></button>
-      </nav>
-    </div>
+      </div>
+
+    <!-- Mobile Sticky Bottom Navigation (อยู่นอก .app-container เพื่อให้ Fixed ค้างตลอดเวลา) -->
+    <nav class="mobile-bottom-nav" id="student-mobile-nav">
+      <button data-stutab="home">${iconHtml('home', 18)}<span>หน้าแรก</span></button>
+      ${showAcademic ? `<button data-stutab="academic">${iconHtml('graduation-cap', 18)}<span>ผลเรียน</span></button>` : ''}
+      <button data-stutab="career">${iconHtml('briefcase', 18)}<span>อาชีพ</span></button>
+      <button data-stutab="finance">${iconHtml('landmark', 18)}<span>ธนาคาร</span></button>
+      <button data-stutab="invest">${iconHtml('trending-up', 18)}<span>ลงทุน</span></button>
+      <button data-stutab="luck">${iconHtml('sparkles', 18)}<span>เสี่ยงโชค</span></button>
+      <button data-stutab="rank">${iconHtml('trophy', 18)}<span>อันดับ</span></button>
+      <button data-stutab="tcg" style="color:var(--arcane-gold-light);">${iconHtml('swords', 18)}<span>TCG</span></button>
+    </nav>
   `;
 
   refreshIcons();

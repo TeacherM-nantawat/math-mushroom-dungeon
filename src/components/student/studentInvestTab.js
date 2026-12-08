@@ -86,15 +86,29 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
         const h = d.holdings[s.symbol];
         const val = Number(h.shares) * Number(s.current_price);
         const pl = val - Number(h.principal);
+        const plPct = Number(h.principal) > 0 ? ((pl / Number(h.principal)) * 100) : 0;
         return `
-          <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px;">
-            <div>
-              <b style="color:#fff;">${s.name}</b>
-              <div class="font-num" style="font-size:0.75rem; color:var(--text-secondary);">ถือครอง: ${fmtDec(h.shares)} หน่วย &bull; ทุน: ฿${fmt(h.principal)}</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px;">
+            <div style="flex:1; min-width:190px;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <b style="color:#fff;">${s.name}</b>
+                <span class="badge-arcane badge-cyan font-num" style="font-size:0.68rem;">${s.symbol}</span>
+              </div>
+              <div class="font-num" style="font-size:0.75rem; color:var(--text-secondary); margin-top:3px;">
+                ถือครอง: <b style="color:#fff;">${fmtDec(h.shares)}</b> หน่วย &bull; ทุน: ฿${fmt(h.principal)} &bull; ราคาตลาด: ฿${fmtDec(s.current_price)}
+              </div>
             </div>
-            <div class="font-num" style="text-align:right;">
-              <div style="font-weight:700; color:var(--arcane-gold-light);">฿${fmtDec(val)}</div>
-              <div style="font-size:0.78rem; color:${pl >= 0 ? '#10b981' : '#ef4444'};">${pl >= 0 ? '+' : ''}฿${fmtDec(pl)}</div>
+            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-left:auto;">
+              <div class="font-num" style="text-align:right;">
+                <div style="font-weight:700; color:var(--arcane-gold-light);">฿${fmtDec(val)}</div>
+                <div style="font-size:0.78rem; color:${pl >= 0 ? '#10b981' : '#ef4444'};">
+                  ${pl >= 0 ? '+' : ''}฿${fmtDec(pl)} (${pl >= 0 ? '+' : ''}${plPct.toFixed(1)}%)
+                </div>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="btn-arcane" style="padding:6px 11px; font-size:0.76rem;" data-port-buy="${s.symbol}">ซื้อเพิ่ม</button>
+                <button type="button" class="btn-danger-outline" style="padding:6px 11px; font-size:0.76rem;" data-port-sell="${s.symbol}">ขาย</button>
+              </div>
             </div>
           </div>
         `;
@@ -298,11 +312,8 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
           </div>
 
           <div class="dungeon-panel" style="margin-bottom:16px;">
-            <h4 style="font-size:0.95rem; color:#fff; margin-bottom:10px;">แนวโน้มราคาหุ้นทั้ง 8 ตัว</h4>
-            <div style="overflow-x:auto; padding-bottom:8px;">
-              <div style="height:230px; min-width:520px; position:relative;"><canvas id="stu8StockChart"></canvas></div>
-            </div>
-            <div style="overflow-x:auto; margin-top:12px;">
+            <div id="stu-pro-stock-board" style="margin-bottom:16px;"></div>
+            <div class="table-scroll-wrap" style="margin-top:12px;">
               <table class="dungeon-table">
                 <thead><tr><th>หลักทรัพย์</th><th>ราคา</th><th>เปลี่ยนแปลง</th><th></th></tr></thead>
                 <tbody>${stockRows}</tbody>
@@ -771,15 +782,38 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
       btn.onclick = () => addCodeToCart(btn.dataset.addCartBiz, 1);
     });
 
-    // วาดกราฟหุ้น 8 ตัว
-    draw8StockChart('stu8StockChart', d.stocks, d.stockHistory);
+    // วาดกระดานกราฟหุ้นระดับโปร (แท่งเทียน / พื้นที่ / รวม 8 ตัว)
+    renderProStockBoard(document.getElementById('stu-pro-stock-board'), {
+      stocks: d.stocks,
+      stockHistory: d.stockHistory,
+      onTradeSymbol: (sym) => {
+        const stk = d.stocks.find((x) => x.symbol === sym);
+        if (!stk) return;
+        const hold = d.holdings[stk.symbol] || { shares: 0, principal: 0 };
+        openStockTradeModal(stk, hold, rpg.cash, onReload);
+      }
+    });
 
-    // ปุ่ม TRADE หุ้น
+    // ปุ่ม TRADE ในตาราง + ปุ่ม ซื้อเพิ่ม / ขาย ในพอร์ต
     containerEl.querySelectorAll('[data-trade-sym]').forEach((btn) => {
       btn.onclick = () => {
         const stk = d.stocks.find((x) => x.symbol === btn.dataset.tradeSym);
         const hold = d.holdings[stk.symbol] || { shares: 0, principal: 0 };
-        openStockTradeModal(stk, hold, rpg.cash, onReload);
+        openStockTradeModal(stk, hold, rpg.cash, onReload, 'buy');
+      };
+    });
+    containerEl.querySelectorAll('[data-port-buy]').forEach((btn) => {
+      btn.onclick = () => {
+        const stk = d.stocks.find((x) => x.symbol === btn.dataset.portBuy);
+        const hold = d.holdings[stk.symbol] || { shares: 0, principal: 0 };
+        openStockTradeModal(stk, hold, rpg.cash, onReload, 'buy');
+      };
+    });
+    containerEl.querySelectorAll('[data-port-sell]').forEach((btn) => {
+      btn.onclick = () => {
+        const stk = d.stocks.find((x) => x.symbol === btn.dataset.portSell);
+        const hold = d.holdings[stk.symbol] || { shares: 0, principal: 0 };
+        openStockTradeModal(stk, hold, rpg.cash, onReload, 'sell');
       };
     });
 
@@ -794,6 +828,408 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
   } catch (err) {
     containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:#ef4444;">Error: ${err.message}</p></div>`;
   }
+}
+
+function buildOhlcCandles(stock, historyRows) {
+  const rows = (historyRows || []).filter((h) => h.symbol === stock.symbol);
+  const points = rows.map((r) => ({
+    price: Number(r.price),
+    label: new Date(r.recorded_at).toLocaleString('th-TH', {
+      day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+    })
+  }));
+
+  const curP = Number(stock.current_price || 0);
+  const prevP = Number(stock.prev_price || curP);
+
+  if (points.length === 0) {
+    points.push({ price: prevP, label: 'เปิดตลาด' });
+  }
+  if (points.length === 1 && prevP && prevP !== curP) {
+    points.unshift({ price: prevP, label: 'รอบก่อนหน้า' });
+  } else if (Math.abs(points[points.length - 1].price - curP) > 0.001) {
+    points.push({ price: curP, label: 'ล่าสุด' });
+  }
+
+  const hashSeed = (str) => {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return ((h >>> 0) % 1000) / 1000;
+  };
+
+  return points.map((pt, idx) => {
+    const open = idx === 0 ? prevP : points[idx - 1].price;
+    const close = pt.price;
+    const body = Math.abs(close - open);
+    const baseVol = Math.max(close * 0.014, body * 0.45, 0.5);
+    const s1 = hashSeed(`${stock.symbol}_${idx}_h`);
+    const s2 = hashSeed(`${stock.symbol}_${idx}_l`);
+    const high = Number((Math.max(open, close) + baseVol * (0.25 + s1 * 0.75)).toFixed(2));
+    const low = Number(Math.max(1, Math.min(open, close) - baseVol * (0.25 + s2 * 0.75)).toFixed(2));
+
+    const sliceStart = Math.max(0, idx - 2);
+    const maSlice = points.slice(sliceStart, idx + 1);
+    const ma = Number((maSlice.reduce((a, x) => a + x.price, 0) / maSlice.length).toFixed(2));
+
+    return { label: pt.label, open, high, low, close, ma };
+  });
+}
+
+function createProStockPlugin(candles, currentPrice, prevPrice, isCandleMode) {
+  return {
+    id: 'proStockOverlay',
+    beforeDatasetsDraw(chart) {
+      if (!isCandleMode) return;
+      const { ctx, scales: { y } } = chart;
+      const meta = chart.getDatasetMeta(0);
+      if (!meta || !meta.data) return;
+
+      ctx.save();
+      meta.data.forEach((barEl, idx) => {
+        const c = candles[idx];
+        if (!c || !barEl) return;
+        const x = barEl.x;
+        const yHigh = y.getPixelForValue(c.high);
+        const yLow = y.getPixelForValue(c.low);
+        const yOpen = y.getPixelForValue(c.open);
+        const yClose = y.getPixelForValue(c.close);
+        const isUp = c.close >= c.open;
+        const color = isUp ? '#10b981' : '#ef4444';
+
+        // วาดไส้เทียน (Wick) บน-ล่าง
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(x, yHigh);
+        ctx.lineTo(x, yLow);
+        ctx.stroke();
+
+        // กรณีราคาเปิด = ราคาปิด (Doji) วาดขีดแนวนอนให้เห็นชัด
+        if (Math.abs(yClose - yOpen) < 2) {
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(x - 7, yClose);
+          ctx.lineTo(x + 7, yClose);
+          ctx.stroke();
+        }
+      });
+      ctx.restore();
+    },
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea, scales: { y } } = chart;
+      if (!chartArea || !y) return;
+
+      ctx.save();
+      // 1. เส้นประราคาปิดรอบก่อน (Prev Close Reference)
+      if (prevPrice > 0) {
+        const yPrev = y.getPixelForValue(prevPrice);
+        if (yPrev >= chartArea.top && yPrev <= chartArea.bottom) {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(chartArea.left, yPrev);
+          ctx.lineTo(chartArea.right, yPrev);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
+      // 2. เส้นประราคาปัจจุบัน + ป้ายราคาติดแกนขวาแบบ TradingView
+      const yCur = y.getPixelForValue(currentPrice);
+      if (yCur >= chartArea.top && yCur <= chartArea.bottom) {
+        const isUp = currentPrice >= prevPrice;
+        const tagColor = isUp ? '#10b981' : '#ef4444';
+        ctx.strokeStyle = tagColor;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, yCur);
+        ctx.lineTo(chartArea.right, yCur);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const tagText = `฿${currentPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        ctx.font = '600 10px Poppins, sans-serif';
+        const tw = ctx.measureText(tagText).width + 10;
+        const boxX = chartArea.right + 2;
+        const boxY = yCur - 9;
+        ctx.fillStyle = tagColor;
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, tw, 18, 4);
+        ctx.fill();
+        ctx.fillStyle = '#041014';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tagText, boxX + 5, yCur);
+      }
+
+      // 3. Crosshair เส้นเล็งตอนชี้เมาส์
+      const active = chart.tooltip?.getActiveElements?.() || [];
+      if (active.length > 0 && active[0].element) {
+        const pt = active[0].element;
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(pt.x, chartArea.top);
+        ctx.lineTo(pt.x, chartArea.bottom);
+        ctx.moveTo(chartArea.left, pt.y);
+        ctx.lineTo(chartArea.right, pt.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+  };
+}
+
+export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], onTradeSymbol = null } = {}) {
+  if (!mountEl || stocks.length === 0) {
+    if (mountEl) mountEl.innerHTML = '<p style="color:var(--text-muted); text-align:center;">ยังไม่มีข้อมูลหลักทรัพย์</p>';
+    return;
+  }
+
+  let selectedSym = stocks[0].symbol;
+  let viewMode = 'candle'; // 'candle' | 'area' | 'all'
+  const canvasId = `pro_stk_cv_${Math.random().toString(36).slice(2, 8)}`;
+
+  const renderTerminal = () => {
+    const stk = stocks.find((s) => s.symbol === selectedSym) || stocks[0];
+    const curP = Number(stk.current_price || 0);
+    const prevP = Number(stk.prev_price || curP);
+    const diff = curP - prevP;
+    const chPct = prevP > 0 ? ((diff / prevP) * 100) : Number(stk.change_pct || 0);
+    const isUp = diff >= 0;
+    const trendClr = isUp ? '#10b981' : '#ef4444';
+
+    const candles = buildOhlcCandles(stk, stockHistory);
+    const lastC = candles[candles.length - 1] || { open: prevP, high: curP, low: curP, close: curP, ma: curP };
+
+    mountEl.innerHTML = `
+      <div class="stock-term-wrap">
+        <!-- แถบเลือกหุ้น 8 ตัว -->
+        <div class="stock-pill-bar">
+          ${stocks.map((s) => {
+            const pct = Number(s.change_pct || 0);
+            const up = pct >= 0;
+            const act = s.symbol === selectedSym && viewMode !== 'all';
+            return `
+              <button type="button" class="stock-pill-btn ${act ? 'active' : ''}" data-pick-sym="${s.symbol}">
+                <span class="font-num" style="font-weight:700;">${s.symbol}</span>
+                <span class="font-num" style="font-size:0.7rem; color:${up ? '#10b981' : '#ef4444'};">${up ? '+' : ''}${pct}%</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <!-- หัวกระดานราคาจริง & ปุ่มสลับโหมดกราฟ -->
+        <div class="stock-term-head">
+          <div>
+            ${viewMode === 'all' ? `
+              <div style="font-size:1rem; font-weight:700; color:#fff;">เปรียบเทียบแนวโน้มราคาหุ้นทั้ง 8 ตัว</div>
+              <div style="font-size:0.76rem; color:var(--text-secondary);">คลิกที่ชื่อหุ้นด้านบนเพื่อเจาะดูกราฟแท่งเทียนรายตัว</div>
+            ` : `
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <b style="font-size:1.02rem; color:#fff;">${stk.name}</b>
+                <span class="badge-arcane badge-cyan font-num">${stk.symbol}</span>
+                <span class="badge-arcane badge-violet" style="font-size:0.68rem;">${stk.market_type} · เสี่ยง${stk.risk_level}</span>
+              </div>
+              <div class="font-num" style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-top:4px;">
+                <span style="font-size:1.55rem; font-weight:800; color:#fff;">฿${curP.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                <span style="font-size:0.88rem; font-weight:700; color:${trendClr};">
+                  ${isUp ? '+' : ''}฿${diff.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${isUp ? '+' : ''}${chPct.toFixed(2)}%)
+                </span>
+              </div>
+            `}
+          </div>
+
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <div class="stock-mode-group">
+              <button type="button" class="stock-mode-btn ${viewMode === 'candle' ? 'active' : ''}" data-stk-mode="candle">${iconHtml('candlestick-chart', 14)} แท่งเทียน</button>
+              <button type="button" class="stock-mode-btn ${viewMode === 'area' ? 'active' : ''}" data-stk-mode="area">${iconHtml('area-chart', 14)} พื้นที่</button>
+              <button type="button" class="stock-mode-btn ${viewMode === 'all' ? 'active' : ''}" data-stk-mode="all">${iconHtml('activity', 14)} เทียบ 8 ตัว</button>
+            </div>
+            ${onTradeSymbol && viewMode !== 'all' ? `
+              <button type="button" class="btn-arcane" style="padding:7px 14px; font-size:0.78rem;" id="btn-term-trade-now">
+                ${iconHtml('arrow-left-right', 14)} เทรด ${stk.symbol}
+              </button>
+            ` : ''}
+          </div>
+        </div>
+
+        ${viewMode !== 'all' ? `
+          <div class="stock-ohlc-bar font-num">
+            <span>เปิด (O): <b>฿${lastC.open.toLocaleString()}</b></span>
+            <span>สูงสุด (H): <b style="color:#10b981;">฿${lastC.high.toLocaleString()}</b></span>
+            <span>ต่ำสุด (L): <b style="color:#ef4444;">฿${lastC.low.toLocaleString()}</b></span>
+            <span>ปิด (C): <b style="color:#fff;">฿${lastC.close.toLocaleString()}</b></span>
+            <span>MA(3): <b style="color:#f59e0b;">฿${lastC.ma.toLocaleString()}</b></span>
+          </div>
+        ` : ''}
+
+        <div style="${viewMode === 'all' ? 'overflow-x:auto;' : ''}">
+          <div style="height:270px; ${viewMode === 'all' ? 'min-width:520px;' : 'width:100%;'} position:relative;">
+            <canvas id="${canvasId}"></canvas>
+          </div>
+        </div>
+
+        ${viewMode !== 'all' && candles.length <= 2 ? `
+          <div style="font-size:0.72rem; color:var(--text-muted); margin-top:6px; text-align:center;">
+            แท่งเทียนจะสะสมเพิ่มขึ้นอัตโนมัติทุกวันพุธ & วันอาทิตย์ (หรือเมื่อมีการปรับราคาหุ้น)
+          </div>
+        ` : ''}
+      </div>
+    `;
+    refreshIcons();
+
+    if (viewMode === 'all') {
+      draw8StockChart(canvasId, stocks, stockHistory);
+    } else {
+      if (stockChartInst) stockChartInst.destroy();
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext('2d');
+      const minLow = Math.min(...candles.map((c) => c.low), prevP || curP);
+      const maxHigh = Math.max(...candles.map((c) => c.high), prevP || curP);
+      const pad = Math.max(1, (maxHigh - minLow) * 0.14);
+
+      if (viewMode === 'candle') {
+        stockChartInst = new Chart(canvas, {
+          type: 'bar',
+          data: {
+            labels: candles.map((c) => c.label),
+            datasets: [
+              {
+                label: `${stk.symbol} OHLC`,
+                data: candles.map((c) => [Math.min(c.open, c.close), Math.max(c.open, c.close)]),
+                backgroundColor: candles.map((c) => (c.close >= c.open ? 'rgba(16, 185, 129, 0.9)' : 'rgba(239, 68, 68, 0.9)')),
+                borderColor: candles.map((c) => (c.close >= c.open ? '#34d399' : '#f87171')),
+                borderWidth: 1,
+                borderSkipped: false,
+                barPercentage: 0.5,
+                categoryPercentage: 0.78,
+                order: 2
+              },
+              {
+                type: 'line',
+                label: 'MA(3)',
+                data: candles.map((c) => c.ma),
+                borderColor: '#f59e0b',
+                borderWidth: 1.8,
+                tension: 0.3,
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                order: 1
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { right: 56 } },
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: 'rgba(11, 16, 27, 0.95)',
+                borderColor: 'rgba(45, 212, 191, 0.45)',
+                borderWidth: 1,
+                callbacks: {
+                  label(context) {
+                    if (context.datasetIndex === 0) {
+                      const c = candles[context.dataIndex];
+                      return [
+                        `เปิด (O): ฿${c.open.toLocaleString()}`,
+                        `สูงสุด (H): ฿${c.high.toLocaleString()}`,
+                        `ต่ำสุด (L): ฿${c.low.toLocaleString()}`,
+                        `ปิด (C): ฿${c.close.toLocaleString()}`
+                      ];
+                    }
+                    return `MA(3): ฿${Number(context.parsed.y).toLocaleString()}`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { ticks: { color: '#94a3b8', maxTicksLimit: 6, font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+              y: {
+                position: 'right',
+                suggestedMin: Math.max(0, minLow - pad),
+                suggestedMax: maxHigh + pad,
+                ticks: { color: '#cbd5e1', font: { size: 10 }, callback: (v) => `฿${Number(v).toLocaleString()}` },
+                grid: { color: 'rgba(255,255,255,0.06)' }
+              }
+            }
+          },
+          plugins: [createProStockPlugin(candles, curP, prevP, true)]
+        });
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, 260);
+        grad.addColorStop(0, isUp ? 'rgba(16, 185, 129, 0.38)' : 'rgba(239, 68, 68, 0.38)');
+        grad.addColorStop(1, isUp ? 'rgba(16, 185, 129, 0.0)' : 'rgba(239, 68, 68, 0.0)');
+
+        stockChartInst = new Chart(canvas, {
+          type: 'line',
+          data: {
+            labels: candles.map((c) => c.label),
+            datasets: [{
+              label: stk.symbol,
+              data: candles.map((c) => c.close),
+              borderColor: trendClr,
+              backgroundColor: grad,
+              borderWidth: 2.4,
+              tension: 0.25,
+              fill: true,
+              pointRadius: 2.5,
+              pointHoverRadius: 5,
+              pointBackgroundColor: trendClr
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { right: 56 } },
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: '#94a3b8', maxTicksLimit: 6, font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+              y: {
+                position: 'right',
+                suggestedMin: Math.max(0, minLow - pad),
+                suggestedMax: maxHigh + pad,
+                ticks: { color: '#cbd5e1', font: { size: 10 }, callback: (v) => `฿${Number(v).toLocaleString()}` },
+                grid: { color: 'rgba(255,255,255,0.06)' }
+              }
+            }
+          },
+          plugins: [createProStockPlugin(candles, curP, prevP, false)]
+        });
+      }
+    }
+
+    mountEl.querySelectorAll('[data-pick-sym]').forEach((b) => {
+      b.onclick = () => {
+        selectedSym = b.dataset.pickSym;
+        if (viewMode === 'all') viewMode = 'candle';
+        renderTerminal();
+      };
+    });
+    mountEl.querySelectorAll('[data-stk-mode]').forEach((b) => {
+      b.onclick = () => {
+        viewMode = b.dataset.stkMode;
+        renderTerminal();
+      };
+    });
+    const tradeNowBtn = document.getElementById('btn-term-trade-now');
+    if (tradeNowBtn && onTradeSymbol) {
+      tradeNowBtn.onclick = () => onTradeSymbol(selectedSym);
+    }
+  };
+
+  renderTerminal();
 }
 
 export function draw8StockChart(canvasId, stocks, historyRows) {
@@ -841,24 +1277,29 @@ export function draw8StockChart(canvasId, stocks, historyRows) {
   });
 }
 
-async function openStockTradeModal(stk, hold, cash, onReload) {
+async function openStockTradeModal(stk, hold, cash, onReload, defaultAction = 'buy') {
   const sharesOwned = Number(hold.shares || 0);
   const price = Number(stk.current_price);
   const avgCost = sharesOwned > 0 ? Number(hold.principal) / sharesOwned : 0;
+  const initAct = defaultAction === 'sell' && sharesOwned > 0 ? 'sell' : 'buy';
 
   const r = await Swal.fire({
     title: `ซื้อ-ขาย: ${stk.name} (${stk.symbol})`,
     html: `
       <div style="font-size:0.85rem; margin-bottom:10px;">ราคาปัจจุบัน: <b class="font-num" style="color:#2dd4bf;">฿${price.toLocaleString()}</b> | มีในพอร์ต: <b class="font-num" style="color:#fcd34d;">${sharesOwned.toFixed(4)} หน่วย</b></div>
       <select id="tr-act" class="dungeon-input" style="margin-bottom:10px;">
-        <option value="buy">ซื้อ (BUY)</option>
-        <option value="sell" ${sharesOwned <= 0 ? 'disabled' : ''}>ขาย (SELL)</option>
+        <option value="buy" ${initAct === 'buy' ? 'selected' : ''}>ซื้อ (BUY)</option>
+        <option value="sell" ${sharesOwned <= 0 ? 'disabled' : ''} ${initAct === 'sell' ? 'selected' : ''}>ขาย (SELL)</option>
       </select>
       <select id="tr-mode" class="dungeon-input" style="margin-bottom:10px;">
-        <option value="money">ระบุเป็นจำนวนเงิน (฿)</option>
-        <option value="shares">ระบุเป็นจำนวนหน่วย</option>
+        <option value="money" ${initAct === 'buy' ? 'selected' : ''}>ระบุเป็นจำนวนเงิน (฿)</option>
+        <option value="shares" ${initAct === 'sell' ? 'selected' : ''}>ระบุเป็นจำนวนหน่วย</option>
       </select>
       <input type="number" id="tr-val" class="dungeon-input font-num" placeholder="ระบุจำนวน..." step="any" />
+      <div id="tr-quick-sell-wrap" style="display:${initAct === 'sell' ? 'flex' : 'none'}; justify-content:flex-end; gap:6px; margin-top:8px;">
+        <button type="button" class="btn-ghost" id="btn-tr-sell-half" style="padding:4px 10px; font-size:0.74rem;">ขาย 50%</button>
+        <button type="button" class="btn-danger-outline" id="btn-tr-sell-all" style="padding:4px 10px; font-size:0.74rem;">ขายทั้งหมด (${sharesOwned.toFixed(4)} หน่วย)</button>
+      </div>
       <div id="tr-preview" style="font-size:0.8rem; color:#fcd34d; margin-top:8px; min-height:20px;"></div>
     `,
     showCancelButton: true,
@@ -869,8 +1310,10 @@ async function openStockTradeModal(stk, hold, cash, onReload) {
       const modeEl = document.getElementById('tr-mode');
       const valEl = document.getElementById('tr-val');
       const prevEl = document.getElementById('tr-preview');
+      const quickWrap = document.getElementById('tr-quick-sell-wrap');
 
       const updatePrev = () => {
+        quickWrap.style.display = actEl.value === 'sell' && sharesOwned > 0 ? 'flex' : 'none';
         const v = Number(valEl.value) || 0;
         if (v <= 0) { prevEl.innerHTML = ''; return; }
         if (actEl.value === 'buy') {
@@ -884,7 +1327,26 @@ async function openStockTradeModal(stk, hold, cash, onReload) {
           prevEl.innerHTML = `ขาย ${sh.toFixed(4)} หน่วย ➔ รับสุทธิ <b>฿${(gross - tax).toLocaleString()}</b> ${tax > 0 ? `(หักภาษีกำไร 5% = ฿${tax.toFixed(2)})` : ''}`;
         }
       };
-      [actEl, modeEl, valEl].forEach((el) => el.addEventListener('input', updatePrev));
+
+      document.getElementById('btn-tr-sell-half').onclick = () => {
+        modeEl.value = 'shares';
+        modeEl.dispatchEvent(new Event('change', { bubbles: true }));
+        valEl.value = String(Math.floor((sharesOwned / 2) * 10000) / 10000);
+        updatePrev();
+      };
+
+      document.getElementById('btn-tr-sell-all').onclick = () => {
+        modeEl.value = 'shares';
+        modeEl.dispatchEvent(new Event('change', { bubbles: true }));
+        valEl.value = String(hold.shares);
+        updatePrev();
+      };
+
+      [actEl, modeEl, valEl].forEach((el) => {
+        el.addEventListener('input', updatePrev);
+        el.addEventListener('change', updatePrev);
+      });
+      updatePrev();
     },
     preConfirm: () => {
       const act = document.getElementById('tr-act').value;

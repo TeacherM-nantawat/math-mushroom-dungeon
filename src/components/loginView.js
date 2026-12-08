@@ -72,7 +72,7 @@ export function renderLoginView(rootEl, onAuthenticated) {
                   <div class="custom-select-option" data-value="ม.4">ม.4</div>
                   <div class="custom-select-option selected" data-value="ม.5">ม.5</div>
                   <div class="custom-select-option" data-value="ม.6">ม.6</div>
-                  <div class="custom-select-option" data-value="อื่นๆ">อื่นๆ / บุคคลทั่วไป</div>
+                  <div class="custom-select-option" data-value="อื่น ๆ">อื่น ๆ / บุคคลทั่วไป</div>
                 </div>
               </div>
             </div>
