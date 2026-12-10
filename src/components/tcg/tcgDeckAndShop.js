@@ -1,21 +1,24 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { openCardPacks, saveTcgDeck, setActiveDeck, sellExcessCards, sellSingleCard } from '../../services/tcgService.js';
-import { openInteractivePackModal, normalizeCardArtUrl } from './tcgPackOpener.js';
+import { openInteractivePackModal, normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
 
 export function renderCardMiniHtml(card, extraFooter = '') {
   const isDomain = card.card_type === 'Domain Character';
   const isUnit = card.card_type === 'Unit';
   const artUrl = normalizeCardArtUrl(card.art_url);
+  const artFb = getCardArtFallbackUrl(card.art_url);
   return `
-    <div class="tcg-card-frame tcg-color-${card.color}">
+    <div class="tcg-card-frame tcg-color-${card.color} rarity-glow-${card.rarity}">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
         <span class="tcg-rarity-badge tcg-rarity-${card.rarity}">${card.rarity}</span>
         ${!isDomain ? `<span class="tcg-mana-orb">${card.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
       </div>
       <div class="tcg-art-box">
         ${artUrl
-          ? `<img src="${artUrl}" alt="${card.name}" loading="lazy" />`
+          ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${card.name}" loading="lazy"
+                  onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+             <div class="tcg-art-empty" style="display:none;">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 24)}<span>${card.card_code}</span></div>`
           : `<div class="tcg-art-empty">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 24)}<span>${card.card_code}</span></div>`}
       </div>
       <div>
@@ -217,8 +220,13 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
             ${filteredPool.map((c) => {
               const owned = ownedMap[c.id] || 0;
               const inDeck = draftCounts[c.id] || 0;
+              const nameKey = String(c.name || '').trim().toLowerCase();
+              const sameNameInDeck = Object.keys(draftCounts).reduce((sum, cid) => {
+                const cc = cardMap[cid];
+                return cc && String(cc.name || '').trim().toLowerCase() === nameKey ? sum + (draftCounts[cid] || 0) : sum;
+              }, 0);
               const colorMatch = !selDomain || selDomain.color === 'Multicolor' || c.color === selDomain.color;
-              const canAdd = c.card_type !== 'Domain Character' && colorMatch && inDeck < 3 && inDeck < owned && totalCards < 40;
+              const canAdd = c.card_type !== 'Domain Character' && colorMatch && sameNameInDeck < 3 && inDeck < owned && totalCards < 40;
               const footer = `
                 <div style="border-top:1px solid var(--border-subtle); padding-top:6px; display:flex; justify-content:space-between; align-items:center; gap:4px; margin-top:auto;">
                   <span class="font-num" style="font-size:0.74rem; color:var(--spore-cyan);">มี <b>${owned}</b> ใบ</span>
@@ -271,7 +279,13 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
     containerEl.querySelectorAll('[data-inc-deck]').forEach((b) => {
       b.onclick = () => {
         const cid = b.dataset.incDeck;
-        if ((draftCounts[cid] || 0) < Math.min(3, ownedMap[cid] || 0) && totalCards < 40) {
+        const targetCard = cardMap[cid];
+        const nameKey = String(targetCard?.name || '').trim().toLowerCase();
+        const sameNameInDeck = Object.keys(draftCounts).reduce((sum, id) => {
+          const cc = cardMap[id];
+          return cc && String(cc.name || '').trim().toLowerCase() === nameKey ? sum + (draftCounts[id] || 0) : sum;
+        }, 0);
+        if (sameNameInDeck < 3 && (draftCounts[cid] || 0) < (ownedMap[cid] || 0) && totalCards < 40) {
           draftCounts[cid] = (draftCounts[cid] || 0) + 1; renderUI();
         }
       };

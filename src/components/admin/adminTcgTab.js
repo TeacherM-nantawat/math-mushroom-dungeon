@@ -135,11 +135,12 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
             <div><label>ชื่อการ์ด</label><input type="text" id="ac-name" class="dungeon-input" value="${prefill?.name || ''}" /></div>
             <div><label>ประเภท</label><select id="ac-type" class="dungeon-input">${['Unit', 'Spell', 'Field', 'Domain Character'].map((t) => `<option ${prefill?.card_type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
             <div><label>สี</label><select id="ac-color" class="dungeon-input">${['Yellow', 'Red', 'Blue', 'White'].map((cl) => `<option ${prefill?.color === cl ? 'selected' : ''}>${cl}</option>`).join('')}</select></div>
-            <div><label>ความแรร์</label><select id="ac-rar" class="dungeon-input">${['C', 'UC', 'R', 'SR', 'UR'].map((rr) => `<option ${prefill?.rarity === rr ? 'selected' : ''}>${rr}</option>`).join('')}</select></div>
+            <div><label>ความแรร์</label><select id="ac-rar" class="dungeon-input">${['C', 'UC', 'R', 'SR', 'UR'].map((rr) => `<option ${(!prefill && rr === 'C') || prefill?.rarity === rr ? 'selected' : ''}>${rr}</option>`).join('')}</select></div>
             <div><label>Mana Cost</label><input type="number" id="ac-mana" class="dungeon-input font-num" value="${prefill?.mana_cost ?? 2}" /></div>
             <div><label>ATK</label><input type="number" id="ac-atk" class="dungeon-input font-num" value="${prefill?.atk ?? 3}" /></div>
             <div><label>HP</label><input type="number" id="ac-hp" class="dungeon-input font-num" value="${prefill?.hp ?? 3}" /></div>
-            <div style="grid-column:1/-1;"><label style="color:#fcd34d;">ลิงก์รูปภาพการ์ด (URL หรือ ลิงก์แชร์ Google Drive)</label><input type="text" id="ac-art" class="dungeon-input font-num" value="${prefill?.art_url || ''}" placeholder="https://..." /></div>
+            <div style="grid-column:1/-1;"><label style="color:#10b981;">ราคาขายคืนส่วนกลาง (฿)</label><input type="number" id="ac-sell" class="dungeon-input font-num" min="0" value="${prefill?.sell_price ?? 100}" /></div>
+            <div style="grid-column:1/-1;"><label style="color:#fcd34d;">ลิงก์รูปภาพการ์ด (URL หรือ ลิงก์ Google Drive ทั้ง 2 แบบ)</label><input type="text" id="ac-art" class="dungeon-input font-num" value="${prefill?.art_url || ''}" placeholder="https://..." /></div>
             <div style="grid-column:1/-1;"><label>คำอธิบายการ์ด</label><input type="text" id="ac-desc" class="dungeon-input" value="${prefill?.description || ''}" /></div>
           </div>
         `,
@@ -167,7 +168,7 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
             effect_type: prefill?.effect_type || 'none',
             effect_data: prefill?.effect_data || {},
             domain_victory_text: prefill?.domain_victory_text || '',
-            sell_price: prefill?.sell_price ?? 100
+            sell_price: Number(document.getElementById('ac-sell').value) || 0
           };
         }
       });

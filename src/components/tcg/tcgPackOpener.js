@@ -2,17 +2,44 @@ import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 
 // คุณครูสามารถเปลี่ยนลิงก์รูปภาพ "ซองการ์ด" ที่ต้องการตรงบรรทัดนี้ได้เลยครับ (ถ้าปล่อยว่างจะแสดงซองการ์ดเวทมนตร์ SVG อัตโนมัติ)
-export const PACK_COVER_IMAGE_URL = '';
+export const PACK_COVER_IMAGE_URL = '/pack-cover.png';
 
-// แปลงลิงก์ Google Drive อัตโนมัติให้แสดงผลเป็นรูปภาพได้ทันที
-export function normalizeCardArtUrl(url) {
+// ลิงก์รูป "หลังการ์ด" ตอนเปิดซอง (เช่น '/card-back.png' หรือลิงก์ Google Drive — ถ้าปล่อยว่างจะแสดงลายหลังการ์ดเริ่มต้น)
+export const CARD_BACK_IMAGE_URL = '/card-back.png';
+
+export function extractDriveFileId(url) {
   if (!url) return '';
   const clean = String(url).trim();
   const match = clean.match(/\/d\/([a-zA-Z0-9_-]+)/) || clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  if (clean.includes('drive.google.com') && match && match[1]) {
-    return `https://lh3.googleusercontent.com/d/${match[1]}`;
+  if (match && match[1] && (clean.includes('drive.google.com') || clean.includes('lh3.google'))) {
+    return match[1];
+  }
+  return '';
+}
+
+// รองรับทั้ง lh3.googleusercontent.com/d/... และ drive.google.com/thumbnail?id=... (คงลิงก์เดิมถ้าใส่มาตรงๆ)
+export function normalizeCardArtUrl(url) {
+  if (!url) return '';
+  const clean = String(url).trim();
+  if (clean.includes('lh3.googleusercontent.com/d/') || clean.includes('drive.google.com/thumbnail')) {
+    return clean;
+  }
+  const id = extractDriveFileId(clean);
+  if (id) {
+    return `https://drive.google.com/thumbnail?id=${id}&sz=w800`;
   }
   return clean;
+}
+
+// สร้างลิงก์สำรองอีกแบบอัตโนมัติ (ถ้าตัวแรกโหลดพลาด จะสลับมาใช้อีกตัวทันที!)
+export function getCardArtFallbackUrl(url) {
+  const clean = String(url || '').trim();
+  const id = extractDriveFileId(clean);
+  if (!id) return '';
+  if (clean.includes('lh3.googleusercontent.com')) {
+    return `https://drive.google.com/thumbnail?id=${id}&sz=w800`;
+  }
+  return `https://lh3.googleusercontent.com/d/${id}`;
 }
 
 export function openInteractivePackModal(cards, packsCount, onComplete) {
@@ -35,8 +62,10 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
 
   const renderPackArtHtml = () => {
     const url = normalizeCardArtUrl(PACK_COVER_IMAGE_URL);
+    const fb = getCardArtFallbackUrl(PACK_COVER_IMAGE_URL);
     if (url) {
-      return `<img src="${url}" alt="Math TCG Pack" class="pack-custom-img" />`;
+      return `<img src="${url}" data-fb="${fb}" referrerpolicy="no-referrer" alt="Math TCG Pack" class="pack-custom-img"
+                   onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}" />`;
     }
     return `
       <div class="pack-default-art">
@@ -57,6 +86,7 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
 
   const renderCardFrontHtml = (card) => {
     const artUrl = normalizeCardArtUrl(card.art_url);
+    const artFb = getCardArtFallbackUrl(card.art_url);
     const isDomain = card.card_type === 'Domain Character';
     const isUnit = card.card_type === 'Unit';
 
@@ -69,7 +99,9 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
 
         <div class="reveal-art-box">
           ${artUrl
-            ? `<img src="${artUrl}" alt="${card.name}" class="reveal-art-img" />`
+            ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${card.name}" class="reveal-art-img"
+                    onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+               <div class="reveal-art-placeholder" style="display:none;">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 42)}<span>${card.math_domain}</span></div>`
             : `<div class="reveal-art-placeholder">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 42)}<span>${card.math_domain}</span></div>`}
         </div>
 
@@ -170,14 +202,24 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
 
             <!-- การ์ดใบปัจจุบัน (รองรับ 3D Flip + ลากแง้มขึ้น/ลง) -->
             <div class="stack-active-card ${isCurrentRevealed ? 'is-flipped' : ''}" id="active-stack-card">
-              <div class="card-face card-face-back" id="pack-card-cover">
-                <div class="card-back-inner">
-                  <div class="card-back-ring">${iconHtml('compass', 40)}</div>
-                  <div class="font-display" style="font-size:1.1rem; color:#fcd34d; letter-spacing:2px;">MATH TCG</div>
-                  <div style="font-size:0.74rem; color:#94a3b8; margin-top:8px;">
-                    ${iconHtml('arrow-up', 14)} ลากขึ้นเบาๆ เพื่อแง้มดู<br>ปัดขึ้นแรงหรือแตะเพื่อพลิกเปิด
+              <div class="card-face card-face-back" id="pack-card-cover" style="${normalizeCardArtUrl(CARD_BACK_IMAGE_URL) ? 'padding:0; border:2px solid #f59e0b;' : ''}">
+                ${normalizeCardArtUrl(CARD_BACK_IMAGE_URL) ? `
+                  <div style="position:relative; width:100%; height:100%;">
+                    <img src="${normalizeCardArtUrl(CARD_BACK_IMAGE_URL)}" alt="Card Back" referrerpolicy="no-referrer"
+                         style="width:100%; height:100%; object-fit:cover; display:block;" />
+                    <div style="position:absolute; left:10px; right:10px; bottom:10px; background:rgba(7,10,16,0.82); backdrop-filter:blur(6px); border:1px solid rgba(45,212,191,0.4); border-radius:10px; padding:6px 8px; font-size:0.72rem; color:#e2e8f0; text-align:center;">
+                      ${iconHtml('arrow-up', 13)} ลากขึ้นเพื่อแง้มดู · แตะเพื่อพลิกเปิด
+                    </div>
                   </div>
-                </div>
+                ` : `
+                  <div class="card-back-inner">
+                    <div class="card-back-ring">${iconHtml('compass', 40)}</div>
+                    <div class="font-display" style="font-size:1.1rem; color:#fcd34d; letter-spacing:2px;">MATH TCG</div>
+                    <div style="font-size:0.74rem; color:#94a3b8; margin-top:8px;">
+                      ${iconHtml('arrow-up', 14)} ลากขึ้นเบาๆ เพื่อแง้มดู<br>ปัดขึ้นแรงหรือแตะเพื่อพลิกเปิด
+                    </div>
+                  </div>
+                `}
               </div>
               <div class="card-face card-face-front">
                 ${renderCardFrontHtml(card)}
@@ -297,17 +339,20 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
           <div class="tcg-cards-grid pack-summary-grid">
             ${sorted.map((c, idx) => {
               const artUrl = normalizeCardArtUrl(c.art_url);
+              const artFb = getCardArtFallbackUrl(c.art_url);
               const isDomain = c.card_type === 'Domain Character';
               const isUnit = c.card_type === 'Unit';
               return `
-                <div class="tcg-card-frame tcg-color-${c.color} summary-card-pop" style="animation-delay:${Math.min(idx * 45, 500)}ms; cursor:pointer;" data-inspect-idx="${idx}">
+                <div class="tcg-card-frame tcg-color-${c.color} rarity-glow-${c.rarity} summary-card-pop" style="animation-delay:${Math.min(idx * 45, 500)}ms; cursor:pointer;" data-inspect-idx="${idx}">
                   <div style="display:flex; justify-content:space-between; align-items:center;">
                     <span class="tcg-rarity-badge tcg-rarity-${c.rarity}">${c.rarity}</span>
                     ${!isDomain ? `<span class="tcg-mana-orb">${c.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
                   </div>
                   <div class="summary-mini-art">
                     ${artUrl
-                      ? `<img src="${artUrl}" alt="${c.name}" />`
+                      ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${c.name}"
+                              onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                         <div class="summary-mini-placeholder" style="display:none;">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 26)}</div>`
                       : `<div class="summary-mini-placeholder">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 26)}</div>`}
                   </div>
                   <b style="color:#fff; font-size:0.84rem; line-height:1.2;">${c.name}</b>

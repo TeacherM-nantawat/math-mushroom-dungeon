@@ -5,7 +5,7 @@ import {
   createPvpRoom, cancelPvpRoom, joinPvpRoom, sendPvpAction,
   subscribePvpRoom, subscribeLobbyRooms
 } from '../../services/pvpService.js';
-import { normalizeCardArtUrl } from './tcgPackOpener.js';
+import { normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
 
 let activeRoomUnsub = null;
 let activeLobbyUnsub = null;
@@ -341,13 +341,14 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
             <div class="battle-hand-scroll">
               ${me.hand.map((c, idx) => {
                 const art = normalizeCardArtUrl(c.art_url);
+                const artFb = getCardArtFallbackUrl(c.art_url);
                 return `
                   <div class="battle-hand-card tcg-color-${c.color}" data-pvp-play="${idx}">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                       <span class="tcg-mana-orb">${c.mana_cost}</span>
                       <span style="font-size:0.65rem; color:var(--text-secondary);">${c.card_type}</span>
                     </div>
-                    ${art ? `<img src="${art}" style="width:100%; height:56px; object-fit:cover; border-radius:6px;" />` : ''}
+                    ${art ? `<img src="${art}" data-fb="${artFb}" referrerpolicy="no-referrer" style="width:100%; height:56px; object-fit:cover; border-radius:6px;" onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />` : ''}
                     <b style="color:#fff; font-size:0.78rem; line-height:1.2;">${c.name}</b>
                     <div style="font-size:0.68rem; color:var(--text-secondary);">${c.card_type === 'Unit' ? `ATK ${c.atk} / HP ${c.hp}` : c.description}</div>
                   </div>
