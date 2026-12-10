@@ -107,6 +107,11 @@ export async function adminSaveTcgCard(card) {
   if (error) throw error;
 }
 
+export async function adminSaveTcgDungeon(dungeon) {
+  const { error } = await supabase.from('tcg_dungeons').upsert(dungeon, { onConflict: 'floor' });
+  if (error) throw error;
+}
+
 export async function adminGrantTcgReward({ userIds, cardId, qty, exp }) {
   const { data, error } = await supabase.rpc('rpc_admin_grant_tcg', {
     p_user_ids: userIds,
@@ -114,6 +119,82 @@ export async function adminGrantTcgReward({ userIds, cardId, qty, exp }) {
     p_qty: Number(qty) || 0,
     p_exp: Number(exp) || 0
   });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+// --- ประวัติการแข่งขัน & รางวัลเลเวล TCG ---
+export async function recordTcgMatch({ userId, mode, opponentName, stageLabel, result, victoryType, turns, myHpLeft, oppHpLeft, myMarks, rewardCash = 0, rewardExp = 0, logs = [] }) {
+  try {
+    await supabase.from('tcg_match_history').insert({
+      user_id: userId,
+      mode,
+      opponent_name: opponentName || '-',
+      stage_label: stageLabel || '',
+      result,
+      victory_type: victoryType || '',
+      turns: Number(turns) || 1,
+      my_hp_left: Number(myHpLeft) || 0,
+      opp_hp_left: Number(oppHpLeft) || 0,
+      my_marks: Number(myMarks) || 0,
+      reward_cash: Number(rewardCash) || 0,
+      reward_exp: Number(rewardExp) || 0,
+      logs_json: (logs || []).slice(0, 30)
+    });
+  } catch (e) {
+    console.warn('Match history save skipped:', e.message);
+  }
+}
+
+export async function getTcgMatchHistory(userId) {
+  const { data, error } = await supabase
+    .from('tcg_match_history')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function claimTcgLevelReward(level) {
+  const { data, error } = await supabase.rpc('rpc_tcg_claim_level_reward', { p_level: Number(level) });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+// --- ตลาดซื้อขายการ์ดระหว่างผู้เล่น ---
+export async function getMarketListings() {
+  const { data, error } = await supabase
+    .from('tcg_market_listings')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function listCardOnMarket(cardId, qty, pricePerCard) {
+  const { data, error } = await supabase.rpc('rpc_tcg_market_list', {
+    p_card_id: cardId,
+    p_qty: Number(qty),
+    p_price: Number(pricePerCard)
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function cancelMarketListing(listingId) {
+  const { data, error } = await supabase.rpc('rpc_tcg_market_cancel', { p_listing_id: listingId });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function buyMarketListing(listingId) {
+  const { data, error } = await supabase.rpc('rpc_tcg_market_buy', { p_listing_id: listingId });
   if (error) throw new Error(error.message);
   if (data.status !== 'success') throw new Error(data.message);
   return data;

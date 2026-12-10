@@ -1,8 +1,9 @@
 import Swal from 'sweetalert2';
 import { supabase } from '../../lib/supabaseClient.js';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
-import { adminSaveTcgCard, adminGrantTcgReward } from '../../services/tcgService.js';
+import { adminSaveTcgCard, adminSaveTcgDungeon, adminGrantTcgReward } from '../../services/tcgService.js';
 import { renderCardMiniHtml } from '../tcg/tcgDeckAndShop.js';
+import { normalizeCardArtUrl, getCardArtFallbackUrl } from '../tcg/tcgPackOpener.js';
 
 export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
   containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังโหลดข้อมูลระบบ Math TCG...</p></div>`;
@@ -61,6 +62,46 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
                 }).join('') || '<tr><td colspan="6" style="text-align:center; padding:16px; color:var(--text-muted);">ยังไม่มีข้อมูลผู้เล่น</td></tr>'}
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- คลังบอสดันเจี้ยน 10 ชั้น -->
+        <div class="dungeon-panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+            <h4 style="color:var(--arcane-gold-light); display:flex; align-items:center; gap:8px;">
+              ${iconHtml('skull', 18)} คลังบอสดันเจี้ยน (${dungeons.length} ชั้น — คลิกเพื่อใส่รูปบอส)
+            </h4>
+            <button class="btn-arcane" style="padding:6px 12px; font-size:0.78rem;" id="btn-adm-add-dungeon">${iconHtml('plus', 14)} เพิ่ม / แก้ไขชั้นดันเจี้ยน</button>
+          </div>
+          <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap:10px; max-height:360px; overflow-y:auto; padding:2px;">
+            ${dungeons.map((d) => {
+              const bUrl = normalizeCardArtUrl(d.boss_art_url);
+              const bFb = getCardArtFallbackUrl(d.boss_art_url);
+              return `
+                <div class="tcg-card-frame tcg-color-${d.boss_color}" style="padding:10px; gap:6px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span class="badge-arcane badge-gold font-num">FLOOR ${d.floor}</span>
+                    <span class="badge-arcane badge-violet" style="font-size:0.66rem;">${d.difficulty}</span>
+                  </div>
+                  <div class="tcg-art-box" style="aspect-ratio:1/1;">
+                    ${bUrl
+                      ? `<img src="${bUrl}" data-fb="${bFb}" referrerpolicy="no-referrer" alt="${d.boss_name}"
+                              onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                         <div class="tcg-art-empty" style="display:none;">${iconHtml('skull', 26)}<span>ไม่มีรูป</span></div>`
+                      : `<div class="tcg-art-empty">${iconHtml('skull', 26)}<span>ยังไม่มีรูปบอส</span></div>`}
+                  </div>
+                  <div>
+                    <b style="color:#fff; font-size:0.86rem;">${d.boss_name}</b>
+                    <div style="font-size:0.7rem; color:var(--text-secondary);">${d.name}</div>
+                  </div>
+                  <div class="font-num" style="display:flex; justify-content:space-between; font-size:0.74rem;">
+                    <span style="color:#f59e0b;">ATK ${d.boss_atk}</span>
+                    <span style="color:#10b981;">HP ${d.boss_hp}</span>
+                  </div>
+                  <button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem; width:100%;" data-adm-edit-dun="${d.floor}">ใส่รูป / แก้ไขบอส</button>
+                </div>
+              `;
+            }).join('') || '<p style="color:var(--text-muted);">ยังไม่มีชั้นดันเจี้ยน</p>'}
           </div>
         </div>
 
@@ -186,6 +227,64 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
         Swal.fire('ผิดพลาด', err.message, 'error');
       }
     };
+
+    const openDungeonEditorModal = async (prefill = null) => {
+      const r = await Swal.fire({
+        title: prefill ? `แก้ไขบอสชั้นที่ ${prefill.floor}` : 'เพิ่มชั้นดันเจี้ยนใหม่',
+        width: 'min(94vw, 580px)',
+        html: `
+          <div class="tcg-modal-form-2col" style="font-size:0.78rem;">
+            <div><label>ชั้นที่ (Floor)</label><input type="number" id="ad-floor" class="dungeon-input font-num" value="${prefill?.floor ?? (dungeons.length + 1)}" ${prefill ? 'readonly' : ''} /></div>
+            <div><label>ระดับความยาก</label><select id="ad-diff" class="dungeon-input">${['ง่าย', 'ปานกลาง', 'ยาก', 'บอสใหญ่'].map((df) => `<option ${prefill?.difficulty === df ? 'selected' : ''}>${df}</option>`).join('')}</select></div>
+            <div style="grid-column:1/-1;"><label>ชื่อดันเจี้ยน</label><input type="text" id="ad-name" class="dungeon-input" value="${prefill?.name || ''}" /></div>
+            <div><label>ชื่อบอส</label><input type="text" id="ad-boss" class="dungeon-input" value="${prefill?.boss_name || ''}" /></div>
+            <div><label>ธาตุ / สีของบอส</label><select id="ad-color" class="dungeon-input">${['Yellow', 'Red', 'Blue', 'Multicolor'].map((cl) => `<option ${prefill?.boss_color === cl ? 'selected' : ''}>${cl}</option>`).join('')}</select></div>
+            <div><label>ATK บอส</label><input type="number" id="ad-atk" class="dungeon-input font-num" value="${prefill?.boss_atk ?? 3}" /></div>
+            <div><label>HP บอส</label><input type="number" id="ad-hp" class="dungeon-input font-num" value="${prefill?.boss_hp ?? 30}" /></div>
+            <div><label>รางวัลเงินสด (฿)</label><input type="number" id="ad-cash" class="dungeon-input font-num" value="${prefill?.reward_cash ?? 1000}" /></div>
+            <div><label>รางวัล TCG EXP</label><input type="number" id="ad-exp" class="dungeon-input font-num" value="${prefill?.reward_exp ?? 50}" /></div>
+            <div style="grid-column:1/-1;"><label>จำนวนซองการ์ดโบนัส</label><input type="number" id="ad-packs" class="dungeon-input font-num" value="${prefill?.reward_packs ?? 1}" /></div>
+            <div style="grid-column:1/-1;"><label style="color:#fcd34d;">ลิงก์รูปภาพบอส (URL หรือ Google Drive)</label><input type="text" id="ad-art" class="dungeon-input font-num" value="${prefill?.boss_art_url || ''}" placeholder="https://..." /></div>
+          </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'บันทึกบอส',
+        preConfirm: () => {
+          const boss_name = document.getElementById('ad-boss').value.trim();
+          const name = document.getElementById('ad-name').value.trim();
+          if (!boss_name || !name) { Swal.showValidationMessage('กรอกชื่อดันเจี้ยนและชื่อบอสให้ครบ'); return false; }
+          return {
+            floor: Number(document.getElementById('ad-floor').value) || 1,
+            name,
+            boss_name,
+            boss_color: document.getElementById('ad-color').value,
+            difficulty: document.getElementById('ad-diff').value,
+            boss_atk: Number(document.getElementById('ad-atk').value) || 2,
+            boss_hp: Number(document.getElementById('ad-hp').value) || 20,
+            reward_cash: Number(document.getElementById('ad-cash').value) || 1000,
+            reward_exp: Number(document.getElementById('ad-exp').value) || 50,
+            reward_packs: Number(document.getElementById('ad-packs').value) || 1,
+            boss_art_url: document.getElementById('ad-art').value.trim()
+          };
+        }
+      });
+      if (!r.isConfirmed) return;
+      document.getElementById('global-loader').style.display = 'flex';
+      try {
+        await adminSaveTcgDungeon(r.value);
+        document.getElementById('global-loader').style.display = 'none';
+        await Swal.fire('สำเร็จ', 'บันทึกข้อมูลบอสดันเจี้ยนแล้ว', 'success');
+        reloadAdmin();
+      } catch (err) {
+        document.getElementById('global-loader').style.display = 'none';
+        Swal.fire('ผิดพลาด', err.message, 'error');
+      }
+    };
+
+    document.getElementById('btn-adm-add-dungeon').onclick = () => openDungeonEditorModal(null);
+    containerEl.querySelectorAll('[data-adm-edit-dun]').forEach((b) => {
+      b.onclick = () => openDungeonEditorModal(dungeons.find((x) => String(x.floor) === b.dataset.admEditDun));
+    });
 
     document.getElementById('btn-adm-add-card').onclick = () => openCardEditorModal(null);
     containerEl.querySelectorAll('[data-adm-edit-card]').forEach((b) => {

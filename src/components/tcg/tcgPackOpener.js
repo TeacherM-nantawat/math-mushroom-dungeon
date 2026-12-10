@@ -1,10 +1,7 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 
-// คุณครูสามารถเปลี่ยนลิงก์รูปภาพ "ซองการ์ด" ที่ต้องการตรงบรรทัดนี้ได้เลยครับ (ถ้าปล่อยว่างจะแสดงซองการ์ดเวทมนตร์ SVG อัตโนมัติ)
 export const PACK_COVER_IMAGE_URL = '/pack-cover.png';
-
-// ลิงก์รูป "หลังการ์ด" ตอนเปิดซอง (เช่น '/card-back.png' หรือลิงก์ Google Drive — ถ้าปล่อยว่างจะแสดงลายหลังการ์ดเริ่มต้น)
 export const CARD_BACK_IMAGE_URL = '/card-back.png';
 
 export function extractDriveFileId(url) {
@@ -17,7 +14,6 @@ export function extractDriveFileId(url) {
   return '';
 }
 
-// รองรับทั้ง lh3.googleusercontent.com/d/... และ drive.google.com/thumbnail?id=... (คงลิงก์เดิมถ้าใส่มาตรงๆ)
 export function normalizeCardArtUrl(url) {
   if (!url) return '';
   const clean = String(url).trim();
@@ -31,7 +27,6 @@ export function normalizeCardArtUrl(url) {
   return clean;
 }
 
-// สร้างลิงก์สำรองอีกแบบอัตโนมัติ (ถ้าตัวแรกโหลดพลาด จะสลับมาใช้อีกตัวทันที!)
 export function getCardArtFallbackUrl(url) {
   const clean = String(url || '').trim();
   const id = extractDriveFileId(clean);
@@ -60,19 +55,16 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
     return map[r] || r;
   };
 
-  const renderPackArtHtml = () => {
+  const renderPackBodyHtml = () => {
     const url = normalizeCardArtUrl(PACK_COVER_IMAGE_URL);
     const fb = getCardArtFallbackUrl(PACK_COVER_IMAGE_URL);
     if (url) {
       return `<img src="${url}" data-fb="${fb}" referrerpolicy="no-referrer" alt="Math TCG Pack" class="pack-custom-img"
-                   onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}" />`;
+                   onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />`;
     }
     return `
       <div class="pack-default-art">
         <div class="pack-top-crimp"></div>
-        <div class="pack-seal-line" id="pack-tear-line">
-          <span>${iconHtml('scissors', 14)} ลากหรือคลิกเพื่อฉีกซองด้านบน</span>
-        </div>
         <div class="pack-body-emblem">
           <div class="pack-logo-circle">${iconHtml('sparkles', 38)}</div>
           <div class="font-display pack-title-main">MATH TCG</div>
@@ -84,20 +76,22 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
     `;
   };
 
-  const renderCardFrontHtml = (card) => {
+  const renderCardFrontHtml = (card, withHolo = false) => {
     const artUrl = normalizeCardArtUrl(card.art_url);
     const artFb = getCardArtFallbackUrl(card.art_url);
     const isDomain = card.card_type === 'Domain Character';
     const isUnit = card.card_type === 'Unit';
+    const hasHolo = withHolo && ['R', 'SR', 'UR'].includes(card.rarity);
 
     return `
-      <div class="reveal-card-front tcg-color-${card.color} rarity-glow-${card.rarity}">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div class="reveal-card-front tcg-color-${card.color} rarity-glow-${card.rarity} ${hasHolo ? 'has-holo-foil' : ''}">
+        ${hasHolo ? '<div class="holo-foil-sweep"></div>' : ''}
+        <div style="display:flex; justify-content:space-between; align-items:center; position:relative; z-index:2;">
           <span class="tcg-rarity-badge tcg-rarity-${card.rarity}">${card.rarity} &bull; ${getRarityLabel(card.rarity)}</span>
           ${!isDomain ? `<span class="tcg-mana-orb">${card.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
         </div>
 
-        <div class="reveal-art-box">
+        <div class="reveal-art-box is-full-contain" style="position:relative; z-index:2;">
           ${artUrl
             ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${card.name}" class="reveal-art-img"
                     onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
@@ -105,23 +99,23 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
             : `<div class="reveal-art-placeholder">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 42)}<span>${card.math_domain}</span></div>`}
         </div>
 
-        <div>
-          <div style="font-weight:700; color:#fff; font-size:1rem; line-height:1.2;">${card.name}</div>
-          <div style="font-size:0.72rem; color:var(--text-secondary); margin-top:2px;">${card.card_type} &bull; ${card.color}</div>
+        <div style="position:relative; z-index:2;">
+          <div style="font-weight:700; color:#fff; font-size:0.96rem; line-height:1.2;">${card.name}</div>
+          <div style="font-size:0.7rem; color:var(--text-secondary); margin-top:2px;">${card.card_type} &bull; ${card.color}</div>
         </div>
 
         ${(isDomain || isUnit) ? `
-          <div class="font-num" style="display:flex; justify-content:space-between; background:rgba(7,10,16,0.85); padding:6px 12px; border-radius:8px; font-size:0.85rem;">
+          <div class="font-num" style="position:relative; z-index:2; display:flex; justify-content:space-between; background:rgba(7,10,16,0.85); padding:5px 12px; border-radius:8px; font-size:0.84rem;">
             <span style="color:#f59e0b;">ATK <b>${card.atk}</b></span>
             <span style="color:#10b981;">HP <b>${card.hp}</b></span>
           </div>
         ` : `
-          <div style="font-size:0.74rem; color:#38bdf8; background:rgba(56,189,248,0.12); padding:5px 10px; border-radius:8px;">
+          <div style="position:relative; z-index:2; font-size:0.72rem; color:#38bdf8; background:rgba(56,189,248,0.12); padding:5px 10px; border-radius:8px;">
             ${card.spell_timing || card.card_type}
           </div>
         `}
 
-        <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.35; max-height:60px; overflow-y:auto;">
+        <div style="position:relative; z-index:2; font-size:0.74rem; color:var(--text-secondary); line-height:1.35; max-height:58px; overflow-y:auto;">
           ${card.domain_victory_text ? `<b style="color:#fcd34d;">Domain Victory:</b> ${card.domain_victory_text}` : card.description}
         </div>
       </div>
@@ -133,29 +127,54 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
       overlay.innerHTML = `
         <div class="pack-stage-center">
           <div class="pack-header-hint">
-            <h2 class="font-display" style="color:#fcd34d;">BOOSTER PACK SUMMON</h2>
-            <p style="font-size:0.86rem; color:var(--text-secondary);">แตะหรือลากบริเวณขอบบนของซองการ์ดเพื่อฉีกเปิด</p>
+            <h2 class="font-display" style="color:var(--arcane-gold-light);">BOOSTER PACK SUMMON</h2>
+            <p style="font-size:0.84rem; color:var(--text-secondary);">ลากกรรไกรจากซ้ายไปขวาตามรอยปรุ หรือกดปุ่มด้านล่างเพื่อตัดเปิดซอง</p>
           </div>
 
-          <div class="pack-wrapper" id="pack-interactive-wrap">
-            <div class="pack-top-slice" id="pack-top-slice"></div>
-            ${renderPackArtHtml()}
+          <div class="pack-wrapper pro-pack-wrapper" id="pack-interactive-wrap">
+            <div class="pack-light-burst" id="pack-light-burst"></div>
+            <div class="pack-top-cap-piece" id="pack-top-cap"></div>
+            ${renderPackBodyHtml()}
+
+            <!-- แถบรอยปรุ + กรรไกรตัดซอง -->
+            <div class="pack-scissor-track" id="pack-scissor-track">
+              <div class="pack-cut-line"></div>
+              <div class="pack-cut-fill" id="pack-cut-fill"></div>
+              <div class="pack-scissor-sparks" id="pack-scissor-sparks"></div>
+              <div class="pack-scissor-handle" id="pack-scissor-handle">
+                ${iconHtml('scissors', 18)}
+              </div>
+              <span class="pack-cut-hint font-th">รูดกรรไกรตัดซอง &rsaquo;&rsaquo;</span>
+            </div>
           </div>
 
           <div style="display:flex; gap:10px; margin-top:18px; flex-wrap:wrap; justify-content:center;">
-            <button class="btn-gold" id="btn-rip-pack-now">${iconHtml('scissors', 17)} ฉีกซองการ์ดเลย!</button>
-            <button class="btn-ghost" id="btn-skip-to-summary">${iconHtml('fast-forward', 16)} เปิดทั้งหมดทันที</button>
+            <button class="btn-gold" id="btn-rip-pack-now">${iconHtml('scissors', 17)} ตัดซองเปิดเลย!</button>
+            <button class="btn-ghost" id="btn-skip-to-summary">${iconHtml('fast-forward', 16)} ข้ามไปดูผลทั้งหมด</button>
           </div>
         </div>
       `;
       refreshIcons();
 
-      const triggerRip = () => {
+      const wrap = document.getElementById('pack-interactive-wrap');
+      const track = document.getElementById('pack-scissor-track');
+      const handle = document.getElementById('pack-scissor-handle');
+      const fill = document.getElementById('pack-cut-fill');
+      const sparks = document.getElementById('pack-scissor-sparks');
+
+      const updateCutProgress = (pct) => {
+        const clamped = Math.max(0, Math.min(100, pct));
+        handle.style.left = `calc(${clamped}% - 18px)`;
+        fill.style.width = `${clamped}%`;
+        sparks.style.left = `${clamped}%`;
+        sparks.style.opacity = clamped > 4 && clamped < 98 ? '1' : '0';
+      };
+
+      const finishSlice = () => {
         if (stage !== 'sealed') return;
         stage = 'ripping';
-        const wrap = document.getElementById('pack-interactive-wrap');
-        wrap.classList.add('is-ripping');
-
+        updateCutProgress(100);
+        wrap.classList.add('is-sliced-open');
         setTimeout(() => {
           stage = 'stack';
           currentIdx = 0;
@@ -164,8 +183,47 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
         }, 950);
       };
 
-      document.getElementById('btn-rip-pack-now').onclick = triggerRip;
-      document.getElementById('pack-interactive-wrap').onclick = triggerRip;
+      const autoAnimateSlice = () => {
+        if (stage !== 'sealed') return;
+        let p = 0;
+        const timer = setInterval(() => {
+          p += 7;
+          updateCutProgress(p);
+          if (p >= 100) {
+            clearInterval(timer);
+            finishSlice();
+          }
+        }, 24);
+      };
+
+      // Drag Scissor Interaction
+      let draggingCut = false;
+      track.addEventListener('pointerdown', (e) => {
+        if (stage !== 'sealed') return;
+        draggingCut = true;
+        track.setPointerCapture(e.pointerId);
+        const rect = track.getBoundingClientRect();
+        updateCutProgress(((e.clientX - rect.left) / rect.width) * 100);
+      });
+      track.addEventListener('pointermove', (e) => {
+        if (!draggingCut || stage !== 'sealed') return;
+        const rect = track.getBoundingClientRect();
+        const pct = ((e.clientX - rect.left) / rect.width) * 100;
+        updateCutProgress(pct);
+        if (pct >= 84) {
+          draggingCut = false;
+          finishSlice();
+        }
+      });
+      const stopCutDrag = () => {
+        if (!draggingCut) return;
+        draggingCut = false;
+        if (stage === 'sealed') updateCutProgress(0);
+      };
+      track.addEventListener('pointerup', stopCutDrag);
+      track.addEventListener('pointercancel', stopCutDrag);
+
+      document.getElementById('btn-rip-pack-now').onclick = autoAnimateSlice;
       document.getElementById('btn-skip-to-summary').onclick = () => {
         stage = 'summary';
         renderStage();
@@ -175,7 +233,10 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
 
     if (stage === 'stack') {
       const card = cards[currentIdx];
+      const remCount = cards.length - currentIdx - 1;
       const artUrl = normalizeCardArtUrl(card.art_url);
+      const backUrl = normalizeCardArtUrl(CARD_BACK_IMAGE_URL);
+      const backFb = getCardArtFallbackUrl(CARD_BACK_IMAGE_URL);
 
       overlay.innerHTML = `
         <div class="pack-stage-center">
@@ -186,13 +247,15 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
             </button>
           </div>
 
-          <!-- กองการ์ด + ระบบแง้มดู + ปัดขึ้นเพื่อพลิก -->
-          <div class="stack-stage-box">
-            <!-- ชั้นซ่อนข้อมูลจริงด้านล่าง (ใช้สำหรับแง้มดูแสงสี/ขอบบนตอนลากขึ้นเบาๆ) -->
+          <div class="stack-stage-box pre-aura-${card.rarity}">
+            ${remCount >= 2 ? '<div class="stack-depth-card depth-2"></div>' : ''}
+            ${remCount >= 1 ? '<div class="stack-depth-card depth-1"></div>' : ''}
+
+            <!-- ชั้นแง้มดู -->
             <div class="stack-peek-underlayer tcg-color-${card.color} rarity-glow-${card.rarity}">
               <div class="peek-top-strip">
                 <span class="tcg-rarity-badge tcg-rarity-${card.rarity}">${card.rarity}</span>
-                <span style="font-size:0.72rem; color:var(--text-secondary);">ลากขึ้นอีกเพื่อเปิดการ์ด!</span>
+                <span style="font-size:0.72rem; color:var(--text-secondary);">ปัดขึ้นอีกเพื่อเปิด!</span>
               </div>
               <div class="peek-blur-body">
                 ${artUrl ? `<img src="${artUrl}" class="peek-blur-img" alt="" />` : ''}
@@ -200,15 +263,15 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
               </div>
             </div>
 
-            <!-- การ์ดใบปัจจุบัน (รองรับ 3D Flip + ลากแง้มขึ้น/ลง) -->
             <div class="stack-active-card ${isCurrentRevealed ? 'is-flipped' : ''}" id="active-stack-card">
-              <div class="card-face card-face-back" id="pack-card-cover" style="${normalizeCardArtUrl(CARD_BACK_IMAGE_URL) ? 'padding:0; border:2px solid #f59e0b;' : ''}">
-                ${normalizeCardArtUrl(CARD_BACK_IMAGE_URL) ? `
+              <div class="card-face card-face-back" id="pack-card-cover" style="${backUrl ? 'padding:0; border:2px solid #f59e0b;' : ''}">
+                ${backUrl ? `
                   <div style="position:relative; width:100%; height:100%;">
-                    <img src="${normalizeCardArtUrl(CARD_BACK_IMAGE_URL)}" alt="Card Back" referrerpolicy="no-referrer"
-                         style="width:100%; height:100%; object-fit:cover; display:block;" />
-                    <div style="position:absolute; left:10px; right:10px; bottom:10px; background:rgba(7,10,16,0.82); backdrop-filter:blur(6px); border:1px solid rgba(45,212,191,0.4); border-radius:10px; padding:6px 8px; font-size:0.72rem; color:#e2e8f0; text-align:center;">
-                      ${iconHtml('arrow-up', 13)} ลากขึ้นเพื่อแง้มดู · แตะเพื่อพลิกเปิด
+                    <img src="${backUrl}" data-fb="${backFb}" alt="Card Back" referrerpolicy="no-referrer"
+                         style="width:100%; height:100%; object-fit:cover; display:block;"
+                         onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />
+                    <div style="position:absolute; left:10px; right:10px; bottom:10px; background:rgba(7,10,16,0.85); backdrop-filter:blur(6px); border:1px solid rgba(45,212,191,0.45); border-radius:10px; padding:6px 8px; font-size:0.72rem; color:#e2e8f0; text-align:center;">
+                      ${iconHtml('arrow-up', 13)} ลากขึ้นเพื่อแง้ม · แตะเพื่อพลิกเปิด
                     </div>
                   </div>
                 ` : `
@@ -216,13 +279,13 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
                     <div class="card-back-ring">${iconHtml('compass', 40)}</div>
                     <div class="font-display" style="font-size:1.1rem; color:#fcd34d; letter-spacing:2px;">MATH TCG</div>
                     <div style="font-size:0.74rem; color:#94a3b8; margin-top:8px;">
-                      ${iconHtml('arrow-up', 14)} ลากขึ้นเบาๆ เพื่อแง้มดู<br>ปัดขึ้นแรงหรือแตะเพื่อพลิกเปิด
+                      ${iconHtml('arrow-up', 14)} ลากขึ้นเพื่อแง้ม · แตะเพื่อพลิกเปิด
                     </div>
                   </div>
                 `}
               </div>
               <div class="card-face card-face-front">
-                ${renderCardFrontHtml(card)}
+                ${renderCardFrontHtml(card, true)}
               </div>
             </div>
           </div>
@@ -274,7 +337,6 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
         document.getElementById('btn-next-card').onclick = nextCard;
       }
 
-      // ระบบ Touch/Mouse Drag สำหรับแง้มดูการ์ด (Peek) และปัดขึ้นเพื่อเปิด (Swipe Up)
       if (!isCurrentRevealed && cardCoverEl) {
         let startY = 0;
         let isDragging = false;
@@ -292,7 +354,6 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
           if (!isDragging) return;
           const dy = e.clientY - startY;
           movedDist = Math.abs(dy);
-          // อนุญาตให้ลากขึ้นเพื่อแง้มดู (และลากกลับลงมาซ่อนได้)
           const clampedUp = Math.max(-150, Math.min(10, dy));
           const tilt = Math.min(20, Math.max(0, -clampedUp * 0.14));
           activeCardEl.style.transform = `translateY(${clampedUp}px) rotateX(${tilt}deg)`;
@@ -303,17 +364,8 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
           isDragging = false;
           const dy = e.clientY - startY;
           activeCardEl.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1)';
-
-          if (dy <= -95) {
-            // ปัดขึ้นเกินเกณฑ์ -> พลิกเปิดการ์ด!
-            revealNow();
-          } else if (movedDist < 8) {
-            // แตะ/คลิกเฉยๆ -> พลิกเปิดการ์ด!
-            revealNow();
-          } else {
-            // ปล่อยมือตอนแง้มดู -> เด้งกลับลงมาซ่อนเหมือนเดิม
-            activeCardEl.style.transform = 'translateY(0px) rotateX(0deg)';
-          }
+          if (dy <= -95 || movedDist < 8) revealNow();
+          else activeCardEl.style.transform = 'translateY(0px) rotateX(0deg)';
         };
 
         cardCoverEl.addEventListener('pointerup', endDrag);
@@ -325,13 +377,19 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
     if (stage === 'summary') {
       const rarityRank = { UR: 5, SR: 4, R: 3, UC: 2, C: 1 };
       const sorted = [...cards].sort((a, b) => (rarityRank[b.rarity] || 0) - (rarityRank[a.rarity] || 0));
+      const countsByRarity = { UR: 0, SR: 0, R: 0, UC: 0, C: 0 };
+      sorted.forEach((c) => { if (countsByRarity[c.rarity] !== undefined) countsByRarity[c.rarity]++; });
 
       overlay.innerHTML = `
         <div class="pack-summary-container fade-in">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <div>
-              <h2 style="color:#fcd34d; font-size:1.3rem;">สรุปการ์ดทั้งหมดที่ได้รับ (${cards.length} ใบ)</h2>
-              <p style="font-size:0.8rem; color:var(--text-secondary);">คลิกที่การ์ดแต่ละใบเพื่อดูรายละเอียดเต็มๆ</p>
+              <h2 style="color:var(--arcane-gold-light); font-size:1.25rem;">สรุปการ์ดทั้งหมดที่ได้รับ (${cards.length} ใบ)</h2>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;" class="font-num">
+                ${Object.entries(countsByRarity).filter(([, n]) => n > 0).map(([r, n]) =>
+                  `<span class="tcg-rarity-badge tcg-rarity-${r}">${r}: ${n}</span>`
+                ).join('')}
+              </div>
             </div>
             <button class="btn-arcane" id="btn-close-pack-summary">${iconHtml('check', 16)} เก็บเข้าคลัง & กลับหน้าหลัก</button>
           </div>
@@ -342,22 +400,24 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
               const artFb = getCardArtFallbackUrl(c.art_url);
               const isDomain = c.card_type === 'Domain Character';
               const isUnit = c.card_type === 'Unit';
+              const hasHolo = ['R', 'SR', 'UR'].includes(c.rarity);
               return `
-                <div class="tcg-card-frame tcg-color-${c.color} rarity-glow-${c.rarity} summary-card-pop" style="animation-delay:${Math.min(idx * 45, 500)}ms; cursor:pointer;" data-inspect-idx="${idx}">
-                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div class="tcg-card-frame tcg-color-${c.color} rarity-glow-${c.rarity} ${hasHolo ? 'has-holo-foil' : ''} summary-card-pop" style="animation-delay:${Math.min(idx * 45, 500)}ms; cursor:pointer; overflow:hidden;" data-inspect-idx="${idx}">
+                  ${hasHolo ? '<div class="holo-foil-sweep"></div>' : ''}
+                  <div style="display:flex; justify-content:space-between; align-items:center; position:relative; z-index:2;">
                     <span class="tcg-rarity-badge tcg-rarity-${c.rarity}">${c.rarity}</span>
                     ${!isDomain ? `<span class="tcg-mana-orb">${c.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
                   </div>
-                  <div class="summary-mini-art">
+                  <div class="summary-mini-art is-full-contain" style="position:relative; z-index:2;">
                     ${artUrl
                       ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${c.name}"
                               onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
                          <div class="summary-mini-placeholder" style="display:none;">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 26)}</div>`
                       : `<div class="summary-mini-placeholder">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 26)}</div>`}
                   </div>
-                  <b style="color:#fff; font-size:0.84rem; line-height:1.2;">${c.name}</b>
-                  <div style="font-size:0.7rem; color:var(--text-secondary);">${c.card_type} &bull; ${c.color}</div>
-                  ${(isDomain || isUnit) ? `<div class="font-num" style="font-size:0.75rem; color:#fcd34d;">ATK ${cardStat(c.atk)} / HP ${cardStat(c.hp)}</div>` : ''}
+                  <b style="color:#fff; font-size:0.84rem; line-height:1.2; position:relative; z-index:2;">${c.name}</b>
+                  <div style="font-size:0.7rem; color:var(--text-secondary); position:relative; z-index:2;">${c.card_type} &bull; ${c.color}</div>
+                  ${(isDomain || isUnit) ? `<div class="font-num" style="font-size:0.75rem; color:#fcd34d; position:relative; z-index:2;">ATK ${Number(c.atk || 0)} / HP ${Number(c.hp || 0)}</div>` : ''}
                 </div>
               `;
             }).join('')}
@@ -370,7 +430,7 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
         el.onclick = () => {
           const c = sorted[Number(el.dataset.inspectIdx)];
           Swal.fire({
-            html: `<div style="max-width:290px; margin:0 auto;">${renderCardFrontHtml(c)}</div>`,
+            html: `<div style="max-width:290px; margin:0 auto;">${renderCardFrontHtml(c, true)}</div>`,
             showConfirmButton: true,
             confirmButtonText: 'ปิด',
             confirmButtonColor: '#2dd4bf',
@@ -387,8 +447,4 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
   };
 
   renderStage();
-}
-
-function cardStat(v) {
-  return Number(v || 0);
 }

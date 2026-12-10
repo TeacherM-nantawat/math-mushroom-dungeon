@@ -98,6 +98,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
 
   document.getElementById('btn-stu-refresh').onclick = reloadAll;
   document.getElementById('btn-student-logout').onclick = async () => {
+    document.body.classList.remove('tcg-immersive-mode');
     document.getElementById('quick-fab-root')?.remove();
     negativeCheckedThisSession = false;
     await logoutUser();
@@ -108,6 +109,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
 
   const switchStuTab = (tabName) => {
     activeStudentTab = tabName;
+    document.body.classList.toggle('tcg-immersive-mode', tabName === 'tcg');
     document.querySelectorAll('[data-stutab]').forEach((b) => b.classList.toggle('active', b.dataset.stutab === tabName));
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
@@ -119,7 +121,12 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
     else if (tabName === 'luck') renderStudentLuckTab(viewport, { profile, rpg: bundle.rpg, onReload: reloadAll });
     else if (tabName === 'rank') renderStudentRankTab(viewport, { profile });
     else if (tabName === 'tcg') {
-      renderMathTcgModule(viewport, { profile, rpg: bundle.rpg, onReload: reloadAll });
+      renderMathTcgModule(viewport, {
+        profile,
+        rpg: bundle.rpg,
+        onReload: reloadAll,
+        onExitTcg: () => switchStuTab('home')
+      });
     }
   };
 

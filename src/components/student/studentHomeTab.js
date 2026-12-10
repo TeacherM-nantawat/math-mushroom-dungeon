@@ -555,18 +555,40 @@ async function openUpgradeStatsModal(maxPts, onReload) {
     didOpen: () => {
       refreshIcons();
       const ids = fields.map((f) => f.id);
-      const recalc = () => {
-        const sum = ids.reduce((acc, id) => acc + Math.max(0, Number(document.getElementById(id).value) || 0), 0);
-        const rem = maxPts - sum;
+      const clampAndRecalc = (changedId = null) => {
+        if (changedId) {
+          const changedEl = document.getElementById(changedId);
+          let val = Math.floor(Number(changedEl.value) || 0);
+          if (val < 0) val = 0;
+          const othersSum = ids.reduce((acc, id) => {
+            if (id === changedId) return acc;
+            return acc + Math.max(0, Math.floor(Number(document.getElementById(id).value) || 0));
+          }, 0);
+          const maxForThis = Math.max(0, maxPts - othersSum);
+          if (val > maxForThis) val = maxForThis;
+          changedEl.value = String(val);
+        }
+
+        const sum = ids.reduce((acc, id) => acc + Math.max(0, Math.floor(Number(document.getElementById(id).value) || 0)), 0);
+        const rem = Math.max(0, maxPts - sum);
+
+        ids.forEach((id) => {
+          const inp = document.getElementById(id);
+          const cur = Math.max(0, Math.floor(Number(inp.value) || 0));
+          inp.max = String(cur + rem);
+        });
+
         const availEl = document.getElementById('upg-avail');
         const warnEl = document.getElementById('upg-warning');
         availEl.textContent = rem;
-        availEl.style.color = rem < 0 ? '#ef4444' : '#10b981';
-        warnEl.style.display = rem < 0 ? 'block' : 'none';
-        Swal.getConfirmButton().disabled = (rem < 0 || sum === 0);
+        availEl.style.color = rem === 0 ? '#f59e0b' : '#10b981';
+        warnEl.style.display = 'none';
+        Swal.getConfirmButton().disabled = sum <= 0 || sum > maxPts;
       };
-      ids.forEach((id) => document.getElementById(id).addEventListener('input', recalc));
-      recalc();
+
+      ids.forEach((id) => document.getElementById(id).addEventListener('input', () => clampAndRecalc(id)));
+      clampAndRecalc();
+      setTimeout(() => clampAndRecalc(), 30);
     },
     preConfirm: () => {
       const payload = {

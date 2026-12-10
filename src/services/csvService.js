@@ -90,9 +90,10 @@ export const CSV_TEMPLATES = {
     label: '10. ดันเจี้ยนไต่ระดับ (Math TCG Dungeons)',
     filename: 'sample_tcg_dungeons.csv',
     headers: ['floor', 'name', 'boss_name', 'boss_color', 'boss_hp', 'boss_atk', 'difficulty', 'reward_cash', 'reward_exp', 'reward_packs'],
+    exportHeaders: ['floor', 'name', 'boss_name', 'boss_color', 'boss_hp', 'boss_atk', 'difficulty', 'reward_cash', 'reward_exp', 'reward_packs', 'boss_art_url'],
     sampleRows: [
-      ['1', 'ชั้นที่ 1: โถงเห็ดเลขคณิต', 'สไลม์เศษส่วน', 'Yellow', '20', '2', 'ง่าย', '1000', '50', '1'],
-      ['2', 'ชั้นที่ 2: วิหารเรขาคณิต', 'โกเล็มพีระมิด', 'Red', '35', '3', 'ปานกลาง', '2500', '120', '2']
+      ['1', 'ชั้นที่ 1: โถงเห็ดเลขคณิต', 'สไลม์เศษส่วน', 'Yellow', '20', '2', 'ง่าย', '1000', '50', '1', ''],
+      ['2', 'ชั้นที่ 2: วิหารเรขาคณิต', 'โกเล็มพีระมิด', 'Red', '35', '3', 'ปานกลาง', '2500', '120', '2', '']
     ]
   }
 };
@@ -285,7 +286,8 @@ export async function importCsvRowsToSupabase(templateKey, rows, onProgress) {
           boss_color: r.boss_color.trim(), boss_hp: Number(r.boss_hp) || 20,
           boss_atk: Number(r.boss_atk) || 2, difficulty: r.difficulty.trim(),
           reward_cash: Number(r.reward_cash) || 1000, reward_exp: Number(r.reward_exp) || 50,
-          reward_packs: Number(r.reward_packs) || 1
+          reward_packs: Number(r.reward_packs) || 1,
+          boss_art_url: r.boss_art_url ? String(r.boss_art_url).trim() : ''
         };
       }
     } catch (parseErr) {
