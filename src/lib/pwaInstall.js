@@ -51,11 +51,11 @@ export async function promptAddToHomeScreen() {
     title: 'เพิ่มเว็บไว้บนหน้าจอหลัก',
     html: `
       <div style="text-align:center;">
-        <img src="/logo.png" alt="Math Dungeon Logo"
+        <img src="/logo.png" alt="wcMath Logo"
              style="width:76px; height:76px; border-radius:18px; border:2px solid #f59e0b; box-shadow:0 8px 20px rgba(0,0,0,0.45); margin-bottom:10px;"
              onerror="this.style.display='none';" />
         <p style="font-size:0.84rem; color:#cbd5e1; margin-bottom:12px;">
-          บันทึกลงหน้าจอเพื่อเข้าเรียนได้ทันทีด้วยไอคอน <b>Math Dungeon</b> โดยไม่ต้องจำลิงก์!
+          บันทึกลงหน้าจอเพื่อเข้าเรียนได้ทันทีด้วยไอคอน <b>wcMath</b> โดยไม่ต้องจำลิงก์!
         </p>
 
         <div style="text-align:left; background:rgba(7,10,16,0.75); border:1px solid rgba(45,212,191,0.3); border-radius:14px; padding:12px 14px; font-size:0.82rem; line-height:1.7;">

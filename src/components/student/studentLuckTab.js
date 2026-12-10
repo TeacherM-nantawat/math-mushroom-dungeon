@@ -4,6 +4,14 @@ import { getFateCardsList, drawWeeklyFateCard, getLottoBundle, buyLottoCart } fr
 
 let lottoCart = [];
 
+// กำหนดยอดเงินรางวัลต่อ 1 ใบ (ให้ตรงกับใน Supabase)
+const LOTTO_PRIZES = [
+  { label: 'รางวัลที่ 1 (ตรง 6 หลัก)', amount: 0, accent: '#fcd34d', highlight: true },
+  { label: 'เลขหน้า 3 ตัว (2 รางวัล)', amount: 0, accent: '#2dd4bf', highlight: false },
+  { label: 'เลขท้าย 3 ตัว (2 รางวัล)', amount: 0, accent: '#38bdf8', highlight: false },
+  { label: 'เลขท้าย 2 ตัว (1 รางวัล)', amount: 0, accent: '#c4b5fd', highlight: false }
+];
+
 function getFateDriveId(url) {
   if (!url) return '';
   const clean = String(url).trim().replace(/^["']|["']$/g, '');
@@ -194,8 +202,28 @@ async function loadLottoUI(paneEl, profile, rpg, onReload) {
           </div>
         `).join('');
 
+    const prizesBoardHtml = `
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:8px; margin-bottom:16px;">
+        ${LOTTO_PRIZES.map((p) => {
+          const net = Math.round(Number(p.amount || 0) * 0.995);
+          return `
+            <div style="background:rgba(7,10,16,0.68); border:1px solid ${p.highlight ? 'var(--border-gold)' : 'var(--border-subtle)'}; border-radius:12px; padding:10px 12px; text-align:center;">
+              <div style="font-size:0.74rem; color:var(--text-secondary);">${p.label}</div>
+              <div class="font-num" style="font-size:1.08rem; font-weight:700; color:${p.accent}; margin-top:2px;">
+                ฿${Number(p.amount || 0).toLocaleString('en-US')}
+              </div>
+              <div class="font-num" style="font-size:0.68rem; color:#94a3b8;">
+                รับสุทธิ ~฿${net.toLocaleString('en-US')} / ใบ
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
     paneEl.innerHTML = `
-      <h3 style="color:var(--spore-cyan); margin-bottom:14px; text-align:center;">สลากกินแบ่งห้องเรียน (หักภาษีรางวัล 0.5%)</h3>
+      <h3 style="color:var(--spore-cyan); margin-bottom:12px; text-align:center;">สลากกินแบ่งห้องเรียน (หักภาษีรางวัล 0.5%)</h3>
+      ${prizesBoardHtml}
       ${buySection}
       <div style="margin-top:22px; border-top:1px solid var(--border-subtle); padding-top:14px;">
         <h4 style="font-size:0.88rem; color:var(--text-secondary); margin-bottom:10px;">สลากล่าสุดของคุณ</h4>

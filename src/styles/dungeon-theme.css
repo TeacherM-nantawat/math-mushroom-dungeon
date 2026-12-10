@@ -1986,33 +1986,52 @@ body {
 .pack-summary-container {
   width: 100%;
   max-width: 960px;
-  max-height: 90vh;
+  max-height: 92vh;
+  margin: auto;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .pack-summary-grid {
   overflow-y: auto;
   padding: 6px;
+  flex: 1;
+  min-height: 0;
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+
+.pack-summary-grid .tcg-card-frame {
+  height: 100%;
+  min-height: fit-content;
+  justify-content: flex-start;
 }
 
 .summary-mini-art {
+  position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
   border-radius: 8px;
   overflow: hidden;
   background: rgba(7, 10, 16, 0.8);
 }
 
-.summary-mini-art img {
+.summary-mini-art img,
+.summary-mini-placeholder {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.summary-mini-art img {
   object-fit: cover;
+  display: block;
 }
 
 .summary-mini-placeholder {
-  width: 100%;
-  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3971,23 +3990,7 @@ body.tcg-immersive-mode .app-container {
   flex-direction: column;
 }
 
-/* บังคับเล่นแนวนอนอัตโนมัติบนมือถือแนวตั้ง (ทั้งจอเกม, SweetAlert2 และซองการ์ด) */
-@media (max-width: 900px) and (orientation: portrait) {
-  .tcg-immersive-shell,
-  body.tcg-immersive-mode .swal2-container,
-  body.tcg-immersive-mode #tcg-pack-overlay {
-    width: 100vh !important;
-    height: 100vw !important;
-    max-width: none !important;
-    max-height: none !important;
-    top: 0 !important;
-    left: 0 !important;
-    right: auto !important;
-    bottom: auto !important;
-    transform: rotate(90deg) translateY(-100%) !important;
-    transform-origin: top left !important;
-  }
-}
+/* รองรับทั้งแนวตั้งและแนวนอนโดยไม่หมุนหน้าจอทับ (Responsive Native Orientation) */
 
 .tcg-lobby-bg-decor {
   position: absolute;
@@ -5680,73 +5683,569 @@ body.tcg-immersive-mode .app-container {
 }
 
 /* ============================================================================
-   PACK OPENER FULL-FRAME 1:1 ARTWORK & RESPONSIVE STAGE (V4)
+   PACK OPENER FULL-FRAME 1:1 ARTWORK & RESPONSIVE STAGE (V4 + ALL SCREENS)
    ============================================================================ */
+.pack-overlay {
+  align-items: safe center;
+}
+
 .pack-stage-center {
-  max-width: min(94vw, 500px);
-  margin: 0 auto;
+  max-width: min(94vw, 520px);
+  margin: auto;
+}
+
+.pack-wrapper {
+  width: min(64vw, clamp(150px, 44vh, 240px));
+  height: auto !important;
+  aspect-ratio: 240 / 350;
 }
 
 .stack-stage-box {
-  width: 304px;
-  height: 485px;
+  width: min(82vw, clamp(178px, 45vh, 304px));
+  height: clamp(256px, 66vh, 475px);
   margin: 0 auto;
 }
 
 .reveal-card-front {
-  padding: 14px;
-  gap: 7px;
+  padding: clamp(8px, 1.5vh, 14px);
+  gap: clamp(4px, 0.9vh, 7px);
+}
+
+.reveal-card-front > *:not(.reveal-art-box) {
+  flex-shrink: 0;
 }
 
 .reveal-art-box,
 .reveal-art-box.is-full-contain {
+  position: relative;
   width: 100%;
-  height: auto !important;
-  aspect-ratio: 1 / 1;
+  flex: 1 1 0;
+  min-height: 85px;
   max-height: 268px;
   border-radius: 12px;
   overflow: hidden;
   background: rgba(7, 10, 16, 0.85) !important;
 }
 
-.reveal-art-box .reveal-art-img {
+.reveal-art-box .reveal-art-img,
+.reveal-art-box .reveal-art-placeholder {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.reveal-art-box .reveal-art-img {
   object-fit: cover !important;
   object-position: center !important;
   display: block;
 }
 
-.summary-mini-art,
-.summary-mini-art.is-full-contain,
 .tcg-art-box,
 .tcg-art-box.is-full-contain,
 .mulligan-art-box,
 .mulligan-art-box.is-full-contain {
+  position: relative;
+  width: 100%;
   aspect-ratio: 1 / 1;
+  flex-shrink: 0;
   height: auto !important;
 }
 
-.summary-mini-art.is-full-contain img,
-.tcg-art-box.is-full-contain img,
-.mulligan-art-box.is-full-contain img {
+.tcg-art-box img,
+.mulligan-art-box img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover !important;
 }
 
-/* ย่อสัดส่วนอัตโนมัติเฉพาะบนมือถือแนวนอนที่จอเตี้ย เพื่อไม่ให้ล้นจอ */
-@media (max-width: 900px), (max-height: 540px) {
-  .stack-stage-box {
-    width: 215px;
-    height: 315px;
+.summary-mini-art,
+.summary-mini-art.is-full-contain {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  height: auto !important;
+}
+
+.summary-mini-art.is-full-contain img {
+  object-fit: cover !important;
+}
+
+/* ปุ่มตา Inline ในแถบชื่อบอส + แถวเลือกชื่อเด็ค */
+.card-inspect-btn.is-inline-eye {
+  position: static;
+  flex-shrink: 0;
+}
+
+.deck-name-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+/* ============================================================================
+   ALL-SCREEN RESPONSIVE FIXES: LOBBY, ARENA & DECK BUILDER (PORTRAIT & LANDSCAPE)
+   ============================================================================ */
+
+/* 1) มือถือ / หน้าจอแคบ (แนวตั้ง หรือ จอกว้างไม่เกิน 767px) */
+@media (max-width: 767px) {
+  .tcg-shell-inner {
+    height: auto;
+    min-height: 100%;
+    padding: 8px 10px 24px;
   }
-  .reveal-card-front {
-    padding: 9px;
+
+  /* 1.1 Lobby แนวตั้ง */
+  .tcg-lobby-topbar {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .tcg-lobby-player-pill {
+    width: 100%;
+  }
+  .tcg-lobby-res-group {
+    width: 100%;
+    gap: 6px;
+  }
+  .tcg-res-chip {
+    padding: 4px 9px;
+    font-size: 0.74rem;
+  }
+  .tcg-lobby-main-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .tcg-hero-showcase {
+    max-width: 210px;
+    height: 190px;
+  }
+  .tcg-lobby-info-box {
+    max-width: 100%;
+    padding: 10px 12px;
+  }
+  .tcg-lobby-btn-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .tcg-menu-card {
+    padding: 10px;
+    gap: 8px;
+    border-radius: 14px;
+  }
+  .tcg-menu-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  .tcg-menu-text b {
+    font-size: 0.82rem;
+  }
+  .tcg-menu-text span {
+    font-size: 0.66rem;
+    white-space: normal;
+    line-height: 1.2;
+  }
+
+  /* 1.2 จัดเด็ค 40 ใบ แนวตั้ง (ไม่ตัดขอบ + ปุ่มอยู่ครบ) */
+  .tcg-submode-wrap {
+    height: auto;
+  }
+  .deck-workbench {
+    grid-template-columns: 1fr;
+    height: auto;
+    gap: 10px;
+  }
+  .deck-vault-pane,
+  .deck-sidebar-pane {
+    overflow: visible;
+    height: auto;
+    padding: 10px !important;
+  }
+  .deck-vault-grid {
+    grid-template-columns: repeat(auto-fill, minmax(134px, 1fr));
+    max-height: 52vh;
+  }
+  .deck-side-list {
+    max-height: 240px;
+  }
+
+  /* 1.3 สนามต่อสู้ แนวตั้ง (เรียงเป็นชั้น ไม่ทับซ้อนกัน) */
+  .arena-landscape-board {
+    flex: 1 0 auto;
+    overflow-y: auto;
+    padding: 8px;
+    gap: 8px;
+    justify-content: flex-start;
+  }
+  .arena-top-hud {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .arena-hud-box.is-player {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+  .arena-top-right-wrap {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .arena-hud-box.is-boss {
+    flex: 1;
+    max-width: none;
+    min-width: 0;
+  }
+  .opp-mini-hand-fan {
+    width: 100%;
+    order: 3;
+    padding: 2px 0;
+  }
+  .opp-mini-back {
+    width: 26px !important;
+    height: 36px !important;
+    margin-left: -8px !important;
+  }
+  .arena-center-stage {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+  .arena-battle-mat {
+    grid-column: 1 / -1;
+    order: 1;
+    height: auto;
+    gap: 6px;
+  }
+  .arena-mat-row {
+    grid-template-columns: 1fr 48px;
+    gap: 4px;
+    padding: 5px;
+  }
+  .arena-units-5 {
     gap: 4px;
   }
-  .reveal-art-box,
-  .reveal-art-box.is-full-contain {
-    aspect-ratio: 4 / 3;
-    max-height: 145px;
+  .arena-slot-empty,
+  .arena-unit-card,
+  .arena-field-slot {
+    height: 82px;
+    padding: 3px;
+  }
+  .arena-unit-art {
+    height: 32px;
+  }
+  .arena-unit-desc {
+    display: none;
+  }
+  .arena-side-left {
+    order: 2;
+    gap: 6px;
+  }
+  .arena-side-right {
+    order: 3;
+    gap: 6px;
+    justify-content: center;
+  }
+  .arena-bottom-hud {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .arena-bottom-left-col {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .arena-mana-widget {
+    flex: 0 0 112px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .arena-hud-box.is-player-bottom {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+  .arena-hand-fan-wrap {
+    width: 100%;
+    order: 2;
+    overflow: hidden;
+  }
+  .battle-hand-fan.is-compact {
+    width: 100%;
+    justify-content: flex-start;
+    min-height: 118px;
+    padding: 8px 4px 6px;
+    gap: 6px;
+  }
+  .battle-hand-fan.is-compact .battle-hand-fan-card {
+    width: 102px;
+    min-height: 116px;
+    margin-left: 0;
+    transform: none;
+  }
+  .battle-hand-fan.is-compact .battle-hand-fan-card:hover {
+    transform: translateY(-4px);
+    margin-left: 0;
+    margin-right: 0;
+  }
+  .hand-fan-art {
+    height: 36px;
+  }
+  .hand-fan-desc {
+    -webkit-line-clamp: 2;
+    font-size: 0.56rem;
+  }
+  .arena-hand-counter {
+    display: none;
+  }
+}
+
+@media (max-width: 390px) {
+  .tcg-lobby-btn-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 2) มือถือแนวนอน / หน้าจอเตี้ย (เช่น 844x390, 667x375) */
+@media (max-height: 540px) and (min-width: 520px) {
+  .tcg-shell-inner {
+    padding: 5px 10px;
+  }
+
+  /* 2.1 Lobby แนวนอน */
+  .tcg-game-lobby {
+    gap: 6px;
+  }
+  .tcg-lobby-topbar {
+    padding: 5px 10px;
+    gap: 6px;
+  }
+  .tcg-lobby-avatar {
+    width: 34px;
+    height: 34px;
+  }
+  .tcg-res-chip {
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+  .tcg-lobby-main-grid {
+    grid-template-columns: 0.85fr 1.35fr;
+    gap: 10px;
+  }
+  .tcg-hero-showcase {
+    height: clamp(118px, 34vh, 170px);
+    max-width: 210px;
+  }
+  .tcg-lobby-info-box {
+    padding: 6px 10px;
+  }
+  .tcg-menu-card {
+    padding: 7px 10px;
+    gap: 8px;
+  }
+  .tcg-menu-icon {
+    width: 32px;
+    height: 32px;
+  }
+  .tcg-menu-text b {
+    font-size: 0.8rem;
+  }
+  .tcg-menu-text span {
+    font-size: 0.64rem;
+  }
+
+  /* 2.2 จัดเด็ค 40 ใบ แนวนอน (ซ้าย-ขวาเลื่อนแยกอิสระ ปุ่มไม่หลุดขอบ) */
+  .tcg-submode-bar {
+    padding: 4px 10px;
+  }
+  .deck-workbench {
+    grid-template-columns: 1.32fr 1fr;
+    gap: 8px;
+  }
+  .deck-vault-pane,
+  .deck-sidebar-pane {
+    overflow-y: auto;
+    padding: 8px !important;
+  }
+  .deck-vault-toolbar {
+    margin-bottom: 6px;
+    padding-bottom: 6px;
+  }
+  .deck-vault-grid {
+    overflow: visible;
+    grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+    gap: 7px;
+  }
+  .deck-name-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .deck-domain-chip {
+    padding: 5px;
+    margin-bottom: 6px;
+  }
+  .deck-dom-thumb {
+    width: 34px;
+    height: 34px;
+  }
+  .deck-progress-box {
+    padding: 5px 8px;
+    margin-bottom: 6px;
+  }
+  .deck-side-list {
+    min-height: 105px;
+    flex: 1 0 auto;
+  }
+
+  /* 2.3 สนามต่อสู้ แนวนอน (ทุกแถวเว้นระยะพอดี ไม่ทับกัน) */
+  .arena-landscape-board {
+    padding: 5px 8px;
+    gap: 4px;
+    overflow-y: auto;
+  }
+  .arena-hud-box {
+    min-width: 150px;
+    padding: 4px 7px;
+  }
+  .arena-avatar-ring {
+    width: 34px;
+    height: 34px;
+  }
+  .arena-hp-bar {
+    height: 13px;
+    margin: 2px 0;
+  }
+  .arena-center-stage {
+    grid-template-columns: 98px 1fr 90px;
+    gap: 6px;
+  }
+  .arena-side-left {
+    gap: 4px;
+  }
+  .arena-phase-banner {
+    padding: 4px 5px;
+  }
+  .phase-sub {
+    display: none;
+  }
+  .arena-piles-col {
+    gap: 4px;
+  }
+  .arena-deck-pile-btn,
+  .arena-pile-box {
+    padding: 4px 3px;
+    gap: 2px;
+    font-size: 0.62rem;
+  }
+  .pile-card-stack-real {
+    width: 24px;
+    height: 34px;
+  }
+  .arena-left-log-btn {
+    padding: 4px 5px;
+    font-size: 0.64rem;
+  }
+  .arena-mat-row {
+    grid-template-columns: 1fr 48px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .arena-slot-empty,
+  .arena-unit-card,
+  .arena-field-slot {
+    height: 68px;
+    padding: 3px;
+  }
+  .arena-unit-art {
+    height: 26px;
+  }
+  .arena-unit-desc {
+    display: none;
+  }
+  .arena-bottom-hud {
+    gap: 6px;
+    align-items: flex-end;
+  }
+  .arena-bottom-left-col {
+    min-width: 155px;
+    max-width: 180px;
+    gap: 4px;
+  }
+  .arena-mana-widget {
+    padding: 4px 8px;
+  }
+  .mana-big-num {
+    font-size: 0.92rem;
+  }
+  .arena-hand-fan-wrap {
+    overflow: hidden;
+  }
+  .battle-hand-fan.is-compact {
+    width: 100%;
+    justify-content: flex-start;
+    min-height: 82px;
+    padding: 4px 6px 2px;
+    gap: 4px;
+  }
+  .battle-hand-fan.is-compact .battle-hand-fan-card {
+    width: 90px;
+    min-height: 82px;
+    margin-left: 0;
+    transform: none;
+    padding: 4px 5px;
+  }
+  .battle-hand-fan.is-compact .battle-hand-fan-card:hover {
+    transform: translateY(-4px);
+    margin-left: 0;
+    margin-right: 0;
+  }
+  .hand-fan-art {
+    height: 28px;
+  }
+  .hand-fan-desc {
+    display: none;
+  }
+  .hand-fan-sub {
+    font-size: 0.56rem;
+    padding: 1px 3px;
+  }
+  .arena-hand-counter {
+    padding: 6px 8px;
+    font-size: 0.76rem;
+  }
+}
+
+/* 3) เปิดแพ็คสรุป 5 ใบ: ปรับ Grid ให้สวยทุกหน้าจอ */
+@media (max-width: 640px) {
+  .pack-overlay {
+    padding: 12px 10px;
+  }
+  .pack-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .pack-summary-grid .tcg-card-frame {
+    padding: 9px;
+    gap: 6px;
+  }
+}
+
+@media (max-height: 540px) and (min-width: 600px) {
+  .pack-summary-grid {
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    gap: 8px;
+  }
+  .pack-summary-container .tcg-card-frame {
+    padding: 8px;
+    gap: 5px;
   }
 }
 

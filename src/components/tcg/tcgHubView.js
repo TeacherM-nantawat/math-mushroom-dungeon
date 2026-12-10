@@ -354,7 +354,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
               <div class="tcg-lobby-btn-grid">
                 <button type="button" class="tcg-menu-card card-crimson" data-tcgtab="dungeon">
                   <div class="tcg-menu-icon">${iconHtml('castle', 24)}</div>
-                  <div class="tcg-menu-text"><b>หอคอย 10 ชั้น</b><span>ด่านปัจจุบัน: ชั้น ${tcgProfile.dungeon_floor}/10</span></div>
+                  <div class="tcg-menu-text"><b>ดันเจี้ยน (Dungeon)</b><span>ด่านปัจจุบัน: ชั้น ${tcgProfile.dungeon_floor}/10</span></div>
                 </button>
                 <button type="button" class="tcg-menu-card card-violet" data-tcgtab="pvp">
                   <div class="tcg-menu-icon">${iconHtml('trophy', 24)}</div>
@@ -395,19 +395,51 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
 
       subView.querySelectorAll('[data-tcgtab]').forEach((b) => {
         b.onclick = () => {
-          requestLandscapeFullscreen();
           switchSub(b.dataset.tcgtab);
         };
       });
 
+      const starterInfoMap = {
+        Yellow: {
+          thName: 'สีเหลือง (Number & Algebra)',
+          domain: 'Arithos, Sovereign of Primes (ATK 3 / HP 30)',
+          style: 'สายบุกเร็ว ตีหนัก ปิดเกมไว (Aggro / Burst)',
+          detail: 'เน้น Unit พลังโจมตีสูงและเวทเร่งดาเมจ + ยิงหน้าศัตรูโดยตรง สะสม Domain Mark ทุกครั้งที่โจมตีทำดาเมจ >= 5 ในครั้งเดียว',
+          accent: '#fcd34d'
+        },
+        Red: {
+          thName: 'สีแดง (Geometry)',
+          domain: 'Geometra, Bastion of Polyhedra (ATK 2 / HP 35)',
+          style: 'สายตั้งรับ ถึกทน ยื้อเกมเก่ง (Tank / Sustain)',
+          detail: 'เน้น Unit เลือดเยอะและเวทฟื้นฟู HP ทั้งสนามและ Domain ตายยากมาก เหมาะกับการคุมสนามและไต่ดันเจี้ยน',
+          accent: '#fca5a5'
+        },
+        Blue: {
+          thName: 'สีน้ำเงิน (Statistics & Probability)',
+          domain: 'Probabilix, Oracle of Variance (ATK 2 / HP 28)',
+          style: 'สายจั่วไว คุมจังหวะ ปั่น Mark ชนะทางลัด (Control / Combo)',
+          detail: 'เน้นจั่วการ์ด เร่ง Mana และเวทกวาด Unit ศัตรู สะสม Domain Mark จากการร่าย Spell หรือจั่วการ์ดเพิ่ม (HP น้อย ต้องวางแผนป้องกัน)',
+          accent: '#7dd3fc'
+        }
+      };
+
       subView.querySelectorAll('[data-claim-starter]').forEach((btn) => {
         btn.onclick = async () => {
           const color = btn.dataset.claimStarter;
+          const info = starterInfoMap[color];
           const conf = await Swal.fire({
-            title: `ยืนยันรับ Starter Deck สี ${color}?`,
-            text: 'คุณจะได้รับ Domain Character 1 ใบ + การ์ด Main Deck 40 ใบฟรี (เลือกได้ 1 ครั้ง)',
+            title: `Starter Deck ${info.thName}`,
+            html: `
+              <div style="text-align:left; font-size:0.84rem; line-height:1.6; background:rgba(7,10,16,0.72); border:1px solid var(--border-arcane); border-radius:12px; padding:12px 14px;">
+                <div><b style="color:${info.accent};">Domain หลัก:</b> ${info.domain}</div>
+                <div style="margin-top:4px;"><b style="color:#2dd4bf;">รูปแบบการเล่น:</b> ${info.style}</div>
+                <div style="margin-top:4px; color:#cbd5e1;">${info.detail}</div>
+                <div style="margin-top:8px; font-size:0.76rem; color:#fde047;">* ได้รับ Domain Character 1 ใบ + Main Deck 40 ใบฟรี (เลือกได้เพียง 1 ครั้ง)</div>
+              </div>
+            `,
             showCancelButton: true,
-            confirmButtonText: 'รับเลย!',
+            confirmButtonText: 'เลือกเด็คสีนี้เลย!',
+            cancelButtonText: 'ขอดูสีอื่นก่อน',
             confirmButtonColor: '#2dd4bf'
           });
           if (!conf.isConfirmed) return;
@@ -457,7 +489,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
       else if (t === 'gacha') renderSubModeShell('สุ่มซองการ์ด Core Set 1.0', (el) => renderTcgGachaPane(el, { rpg, onReload }));
       else if (t === 'deck') renderSubModeShell('จัดเด็ค 40 ใบ & คลังการ์ด', (el) => renderTcgDeckAndVaultPane(el, { profile, bundle, onReload }));
       else if (t === 'market') renderSubModeShell('ตลาดซื้อขายการ์ดระหว่างผู้เล่น', (el) => renderTcgMarketPane(el, { profile, bundle, rpg, onReload }));
-      else if (t === 'dungeon') renderSubModeShell('หอคอยดันเจี้ยน PVE (10 ชั้น)', (el) => renderTcgDungeonPane(el, { bundle, rpg, profile, onReload }));
+      else if (t === 'dungeon') renderSubModeShell('ดันเจี้ยน (Dungeon) PVE', (el) => renderTcgDungeonPane(el, { bundle, rpg, profile, onReload }));
       else if (t === 'pvp') renderSubModeShell('ห้องท้าดวล PvP 1v1', (el) => renderTcgPvpPane(el, { profile, bundle, onReload }));
     };
 

@@ -276,7 +276,7 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
 
         <!-- ฝั่งขวา: เด็ค 40 ใบที่กำลังจัด -->
         <aside class="dungeon-panel dungeon-panel-gold deck-sidebar-pane">
-          <div style="display:grid; gap:6px; margin-bottom:8px;">
+          <div class="deck-name-row">
             <select id="db-deck-select" class="dungeon-input" style="padding:7px 10px; font-size:0.8rem;">
               ${decks.map((d) => `<option value="${d.id}" ${activeDeck?.id === d.id ? 'selected' : ''}>${d.deck_name} ${tcgProfile.active_deck_id === d.id ? '(ใช้งานอยู่)' : ''}</option>`).join('')}
               <option value="__new__" ${!activeDeck ? 'selected' : ''}>+ สร้างเด็คใหม่</option>

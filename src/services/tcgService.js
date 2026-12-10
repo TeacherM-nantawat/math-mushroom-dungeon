@@ -193,8 +193,11 @@ export async function cancelMarketListing(listingId) {
   return data;
 }
 
-export async function buyMarketListing(listingId) {
-  const { data, error } = await supabase.rpc('rpc_tcg_market_buy', { p_listing_id: listingId });
+export async function buyMarketListing(listingId, buyQty = null) {
+  const { data, error } = await supabase.rpc('rpc_tcg_market_buy', {
+    p_listing_id: listingId,
+    p_buy_qty: buyQty ? Number(buyQty) : null
+  });
   if (error) throw new Error(error.message);
   if (data.status !== 'success') throw new Error(data.message);
   return data;

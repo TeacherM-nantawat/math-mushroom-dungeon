@@ -99,15 +99,15 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
               <div class="market-cards-grid">
                 ${marketBuyList.map((l) => {
                   const c = cardMap[l.card_id];
-                  const totalCost = Number(l.quantity) * Number(l.price_per_card);
-                  const canAfford = Number(rpg.cash) >= totalCost;
+                  const unitPrice = Number(l.price_per_card);
+                  const canAffordOne = Number(rpg.cash) >= unitPrice;
                   const artUrl = normalizeCardArtUrl(c.art_url);
                   const artFb = getCardArtFallbackUrl(c.art_url);
                   return `
                     <div class="vault-card-tile tcg-color-${c.color}">
                       <div style="display:flex; justify-content:space-between; align-items:center;">
                         <span class="tcg-rarity-badge tcg-rarity-${c.rarity}" style="font-size:0.62rem;">${c.rarity}</span>
-                        <span class="badge-arcane badge-gold font-num" style="font-size:0.66rem;">x${l.quantity} ใบ</span>
+                        <span class="badge-arcane badge-gold font-num" style="font-size:0.66rem;">เหลือ ${l.quantity} ใบ</span>
                       </div>
                       <div class="vault-tile-art is-full-contain" data-mkt-inspect="${c.id}" style="cursor:pointer;">
                         ${artUrl
@@ -118,11 +118,11 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
                       <b style="color:#fff; font-size:0.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.name}</b>
                       <div style="font-size:0.68rem; color:var(--text-secondary);">ผู้ขาย: <b style="color:#cbd5e1;">${l.seller_name}</b></div>
                       <div class="font-num" style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.75); padding:5px 8px; border-radius:8px; margin-top:auto;">
-                        <span style="font-size:0.7rem; color:#94a3b8;">฿${fmt(l.price_per_card)}/ใบ</span>
-                        <b style="color:#fcd34d; font-size:0.86rem;">฿${fmt(totalCost)}</b>
+                        <span style="font-size:0.7rem; color:#94a3b8;">ราคาขาย</span>
+                        <b style="color:#fcd34d; font-size:0.84rem;">฿${fmt(unitPrice)} / ใบ</b>
                       </div>
-                      <button type="button" class="${canAfford ? 'btn-arcane' : 'btn-ghost'}" style="width:100%; padding:6px; font-size:0.76rem;" ${!canAfford ? 'disabled' : ''} data-mkt-buy="${l.id}">
-                        ${canAfford ? 'ซื้อเลย!' : 'เงินไม่พอ'}
+                      <button type="button" class="${canAffordOne ? 'btn-arcane' : 'btn-ghost'}" style="width:100%; padding:6px; font-size:0.76rem;" ${!canAffordOne ? 'disabled' : ''} data-mkt-buy="${l.id}">
+                        ${canAffordOne ? (l.quantity > 1 ? 'เลือกจำนวนซื้อ' : 'ซื้อเลย!') : 'เงินไม่พอ'}
                       </button>
                     </div>
                   `;
@@ -237,24 +237,66 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
         };
       });
 
-      // ซื้อจากผู้เล่น
+      // ซื้อจากผู้เล่น (เลือกจำนวนใบที่จะซื้อได้หากวางขายหลายใบ)
       containerEl.querySelectorAll('[data-mkt-buy]').forEach((b) => {
         b.onclick = async () => {
           const l = listings.find((x) => x.id === b.dataset.mktBuy);
           const c = cardMap[l?.card_id];
           if (!l || !c) return;
-          const total = Number(l.quantity) * Number(l.price_per_card);
+          const unitPrice = Number(l.price_per_card);
+          const maxCanBuy = Number(l.quantity);
+
           const conf = await Swal.fire({
-            title: `ยืนยันซื้อ ${c.name}?`,
-            html: `จำนวน <b>${l.quantity} ใบ</b> จากผู้เล่น <b>${l.seller_name}</b><br>ยอดชำระรวม: <b style="color:#2dd4bf;">฿${fmt(total)}</b>`,
+            title: `ซื้อการ์ด: ${c.name}`,
+            html: `
+              <div style="text-align:left; font-size:0.84rem; display:grid; gap:10px;">
+                <div>ผู้ขาย: <b>${l.seller_name}</b> &bull; ราคา: <b class="font-num" style="color:#fcd34d;">฿${fmt(unitPrice)} / ใบ</b> (วางขาย ${maxCanBuy} ใบ)</div>
+                ${maxCanBuy > 1 ? `
+                  <div>
+                    <label>เลือกจำนวนใบที่ต้องการซื้อ (1 - ${maxCanBuy} ใบ)</label>
+                    <input type="number" id="mb-qty" class="dungeon-input font-num" value="1" min="1" max="${maxCanBuy}" style="margin-top:4px;" />
+                  </div>
+                ` : `<input type="hidden" id="mb-qty" value="1" />`}
+                <div id="mb-preview" class="font-num" style="background:rgba(7,10,16,0.75); border:1px solid var(--border-arcane); border-radius:10px; padding:10px; text-align:center;">
+                  ยอดชำระรวม: <b style="color:#2dd4bf;">฿${fmt(unitPrice)}</b>
+                </div>
+              </div>
+            `,
             showCancelButton: true,
-            confirmButtonText: 'ซื้อเลย!',
-            confirmButtonColor: '#2dd4bf'
+            confirmButtonText: 'ยืนยันการซื้อ',
+            confirmButtonColor: '#2dd4bf',
+            didOpen: () => {
+              const qtyEl = document.getElementById('mb-qty');
+              const prevEl = document.getElementById('mb-preview');
+              const okBtn = Swal.getConfirmButton();
+              const updatePrev = () => {
+                const q = Math.floor(Number(qtyEl.value) || 0);
+                const total = q * unitPrice;
+                const validQ = q >= 1 && q <= maxCanBuy;
+                const enough = Number(rpg.cash) >= total;
+                if (!validQ) {
+                  prevEl.innerHTML = `<span style="color:#ef4444;">กรุณาระบุจำนวน 1 - ${maxCanBuy} ใบ</span>`;
+                } else if (!enough) {
+                  prevEl.innerHTML = `ซื้อ ${q} ใบ = <b style="color:#ef4444;">฿${fmt(total)}</b> (เงินสดไม่พอ)`;
+                } else {
+                  prevEl.innerHTML = `ซื้อ <b>${q} ใบ</b> &bull; ยอดชำระรวม: <b style="color:#2dd4bf;">฿${fmt(total)}</b>`;
+                }
+                okBtn.disabled = !(validQ && enough);
+              };
+              qtyEl.addEventListener('input', updatePrev);
+              qtyEl.addEventListener('change', updatePrev);
+              updatePrev();
+            },
+            preConfirm: () => {
+              const q = Math.floor(Number(document.getElementById('mb-qty').value) || 0);
+              if (q < 1 || q > maxCanBuy) { Swal.showValidationMessage(`ระบุจำนวน 1 - ${maxCanBuy} ใบ`); return false; }
+              return q;
+            }
           });
           if (!conf.isConfirmed) return;
           document.getElementById('global-loader').style.display = 'flex';
           try {
-            const res = await buyMarketListing(l.id);
+            const res = await buyMarketListing(l.id, conf.value);
             document.getElementById('global-loader').style.display = 'none';
             await Swal.fire('สำเร็จ', res.message, 'success');
             onReload();
@@ -265,30 +307,47 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
         };
       });
 
-      // ตั้งขายให้ผู้เล่น
+      // ตั้งขายให้ผู้เล่น (ระบุจำนวนใบ + ราคาต่อใบ + แสดงยอดรวมที่จะได้รับ)
       containerEl.querySelectorAll('[data-mkt-list]').forEach((b) => {
         b.onclick = async () => {
           const c = cardMap[b.dataset.mktList];
           const owned = ownedMap[c?.id] || 0;
           if (!c || owned <= 0) return;
+          const defaultPrice = Math.max(100, Number(c.sell_price || 100) * 2);
           const r = await Swal.fire({
             title: `ตั้งขาย: ${c.name}`,
             html: `
               <div style="text-align:left; font-size:0.82rem; display:grid; gap:10px;">
-                <div>คุณมีในคลัง: <b style="color:#2dd4bf;">${owned} ใบ</b> (การ์ดที่ตั้งขายจะถูกดึงออกจากคลังชั่วคราวจนกว่าจะขายออกหรือกดยกเลิก)</div>
+                <div>คุณมีในคลัง: <b style="color:#2dd4bf;">${owned} ใบ</b> (การ์ดที่ตั้งขายจะถูกแยกออกจากคลังจนกว่าจะขายออกหรือกดยกเลิก)</div>
                 <div>
                   <label>จำนวนที่ต้องการวางขาย (ใบ)</label>
                   <input type="number" id="ml-qty" class="dungeon-input font-num" value="1" min="1" max="${owned}" />
                 </div>
                 <div>
-                  <label>ตั้งราคาขายต่อใบ (฿ — ขั้นต่ำ ฿10)</label>
-                  <input type="number" id="ml-price" class="dungeon-input font-num" value="${Math.max(100, Number(c.sell_price || 100) * 2)}" min="10" />
+                  <label>ตั้งราคาขายใบละ (฿ / ใบ — ขั้นต่ำ ฿10)</label>
+                  <input type="number" id="ml-price" class="dungeon-input font-num" value="${defaultPrice}" min="10" />
+                </div>
+                <div id="ml-preview" class="font-num" style="background:rgba(7,10,16,0.75); border:1px solid var(--border-gold); border-radius:10px; padding:10px; text-align:center; color:#fde047;">
+                  วางขาย 1 ใบ • ใบละ ฿${fmt(defaultPrice)} • รวม ฿${fmt(defaultPrice)}
                 </div>
               </div>
             `,
             showCancelButton: true,
             confirmButtonText: 'ลงขายในตลาดเลย!',
             confirmButtonColor: '#f59e0b',
+            didOpen: () => {
+              const qEl = document.getElementById('ml-qty');
+              const pEl = document.getElementById('ml-price');
+              const pvEl = document.getElementById('ml-preview');
+              const updateSellPrev = () => {
+                const q = Math.max(0, Math.floor(Number(qEl.value) || 0));
+                const p = Math.max(0, Math.floor(Number(pEl.value) || 0));
+                pvEl.innerHTML = `วางขาย <b>${q} ใบ</b> &bull; ใบละ <b style="color:#2dd4bf;">฿${fmt(p)}</b><br>หากขายหมดจะได้รับรวม <b style="color:#10b981;">฿${fmt(q * p)}</b>`;
+              };
+              qEl.addEventListener('input', updateSellPrev);
+              pEl.addEventListener('input', updateSellPrev);
+              updateSellPrev();
+            },
             preConfirm: () => {
               const q = Math.floor(Number(document.getElementById('ml-qty').value) || 0);
               const p = Math.floor(Number(document.getElementById('ml-price').value) || 0);
