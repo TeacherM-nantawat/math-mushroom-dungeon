@@ -89,11 +89,12 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
 
       const r = await Swal.fire({
         title: 'มอบการ์ด / TCG EXP ให้นักเรียน',
+        width: 'min(94vw, 560px)',
         html: `
-          <div style="text-align:left; font-size:0.82rem; display:grid; gap:10px;">
+          <div class="tcg-modal-form-single">
             <div><label>ผู้รับรางวัล:</label><select id="gt-stu" class="dungeon-input">${stuOpts}</select></div>
             <div><label>เลือกการ์ดที่ต้องการมอบ:</label><select id="gt-card" class="dungeon-input">${cardOpts}</select></div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div class="tcg-modal-form-2col">
               <div><label>จำนวนการ์ด (ใบ):</label><input type="number" id="gt-qty" class="dungeon-input font-num" value="1" min="0" /></div>
               <div><label>TCG EXP ที่เพิ่ม:</label><input type="number" id="gt-exp" class="dungeon-input font-num" value="0" min="0" /></div>
             </div>
@@ -129,8 +130,9 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
     const openCardEditorModal = async (prefill = null) => {
       const r = await Swal.fire({
         title: prefill ? `แก้ไขการ์ด: ${prefill.card_code}` : 'เพิ่มการ์ดใหม่',
+        width: 'min(94vw, 580px)',
         html: `
-          <div style="text-align:left; font-size:0.78rem; display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="tcg-modal-form-2col" style="font-size:0.78rem;">
             <div><label>รหัสการ์ด (เช่น UN-Y10)</label><input type="text" id="ac-code" class="dungeon-input font-num" value="${prefill?.card_code || ''}" ${prefill ? 'readonly' : ''} /></div>
             <div><label>ชื่อการ์ด</label><input type="text" id="ac-name" class="dungeon-input" value="${prefill?.name || ''}" /></div>
             <div><label>ประเภท</label><select id="ac-type" class="dungeon-input">${['Unit', 'Spell', 'Field', 'Domain Character'].map((t) => `<option ${prefill?.card_type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>

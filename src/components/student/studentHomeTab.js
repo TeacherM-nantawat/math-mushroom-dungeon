@@ -542,11 +542,7 @@ async function openUpgradeStatsModal(maxPts, onReload) {
           ${fields.map((f) => `
             <div class="upgrade-stat-box" style="${f.gold ? 'border-color:rgba(245,158,11,0.45);' : ''}">
               <label style="${f.gold ? 'color:#fcd34d;' : ''}"><span style="color:${f.color};">${iconHtml(f.icon, 13)}</span> ${f.label}</label>
-              <div class="stepper-row">
-                <button type="button" class="stepper-btn" data-step-target="${f.id}" data-step="-1">-</button>
-                <input type="number" id="${f.id}" class="dungeon-input font-num stepper-input" min="0" value="0" />
-                <button type="button" class="stepper-btn" data-step-target="${f.id}" data-step="1">+</button>
-              </div>
+              <input type="number" id="${f.id}" class="dungeon-input font-num" min="0" value="0" />
             </div>
           `).join('')}
         </div>
@@ -570,14 +566,6 @@ async function openUpgradeStatsModal(maxPts, onReload) {
         Swal.getConfirmButton().disabled = (rem < 0 || sum === 0);
       };
       ids.forEach((id) => document.getElementById(id).addEventListener('input', recalc));
-      document.querySelectorAll('[data-step-target]').forEach((b) => {
-        b.onclick = () => {
-          const inp = document.getElementById(b.dataset.stepTarget);
-          const cur = Math.max(0, Number(inp.value) || 0);
-          inp.value = Math.max(0, cur + Number(b.dataset.step));
-          recalc();
-        };
-      });
       recalc();
     },
     preConfirm: () => {

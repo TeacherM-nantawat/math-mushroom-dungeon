@@ -65,10 +65,19 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
             <span>ฝากประจำรูปแบบเดียว (4%/wk): <b style="color:var(--arcane-gold-light);">฿${fmt(fixed)}</b></span>
           </div>
 
-          <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:10px;">
-            <button class="btn-arcane" id="btn-bank-deposit" style="padding:10px; font-size:0.84rem;">${iconHtml('arrow-down-left', 15)} ฝาก (1${iconHtml('zap', 13)})</button>
-            <button class="btn-gold" id="btn-bank-withdraw" style="padding:10px; font-size:0.84rem;">${iconHtml('arrow-up-right', 15)} ถอน (1${iconHtml('zap', 13)})</button>
-            <button class="btn-violet" id="btn-bank-transfer" style="padding:10px; font-size:0.84rem;">${iconHtml('send', 15)} โอน (2${iconHtml('zap', 13)})</button>
+          <div class="bank-action-grid">
+            <button class="btn-arcane bank-action-btn" id="btn-bank-deposit">
+              <span class="bank-btn-label">${iconHtml('arrow-down-left', 15)} ฝาก</span>
+              <span class="bank-btn-cost font-num">(1${iconHtml('zap', 12)})</span>
+            </button>
+            <button class="btn-gold bank-action-btn" id="btn-bank-withdraw">
+              <span class="bank-btn-label">${iconHtml('arrow-up-right', 15)} ถอน</span>
+              <span class="bank-btn-cost font-num">(1${iconHtml('zap', 12)})</span>
+            </button>
+            <button class="btn-violet bank-action-btn" id="btn-bank-transfer">
+              <span class="bank-btn-label">${iconHtml('send', 15)} โอน</span>
+              <span class="bank-btn-cost font-num">(2${iconHtml('zap', 12)})</span>
+            </button>
           </div>
         </div>
 
@@ -90,9 +99,15 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
             <h4 style="font-size:0.95rem; color:#fff; display:flex; align-items:center; gap:6px;">
               ${iconHtml('hand-coins', 17)} สินเชื่อและการค้ำประกัน
             </h4>
-            <div style="display:flex; gap:8px;">
-              <button class="btn-danger-outline" id="btn-pay-debt">${iconHtml('check-square', 14)} ปิดหนี้ (1${iconHtml('zap', 13)})</button>
-              <button class="btn-arcane" id="btn-req-loan" style="padding:8px 14px; font-size:0.8rem;">${iconHtml('file-plus', 14)} ขอกู้เงิน (3${iconHtml('zap', 13)})</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn-danger-outline" id="btn-pay-debt">
+                <span class="bank-btn-label">${iconHtml('check-square', 14)} ปิดหนี้</span>
+                <span class="bank-btn-cost font-num">(1${iconHtml('zap', 12)})</span>
+              </button>
+              <button class="btn-arcane" id="btn-req-loan" style="padding:8px 14px; font-size:0.8rem;">
+                <span class="bank-btn-label">${iconHtml('file-plus', 14)} ขอกู้เงิน</span>
+                <span class="bank-btn-cost font-num">(3${iconHtml('zap', 12)})</span>
+              </button>
             </div>
           </div>
 
