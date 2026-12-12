@@ -40,7 +40,7 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
         </h3>
         <div class="admin-ctrl-row" style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn-gold" style="padding:7px 14px; font-size:0.8rem;" id="btn-adm-welfare">
-            ${iconHtml('gift', 15)} กองทุนสวัสดิการ: ฿${fmt(bundle.settings.welfare_fund)} / ฿${fmt(bundle.settings.welfare_goal)}
+            ${iconHtml('gift', 15)} กองทุนสวัสดิการ: ${fmt(bundle.settings.welfare_fund)} MTB / ${fmt(bundle.settings.welfare_goal)} MTB
           </button>
           <button class="btn-ghost" style="padding:7px 12px; font-size:0.78rem;" id="btn-rep-acad">${iconHtml('file-text', 14)} รายงานคะแนน</button>
           <button class="btn-danger-outline" id="btn-rep-risk">${iconHtml('alert-triangle', 14)} สรุปกลุ่มเสี่ยง</button>
@@ -58,7 +58,7 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
       <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:18px;">
         <div class="stat-tile"><span class="stat-name">นักเรียนกลุ่มเสี่ยง (0, ร)</span><strong id="adm-cnt-risk" class="font-num" style="color:#ef4444;">0</strong></div>
         <div class="stat-tile"><span class="stat-name">พลังงานเฉลี่ย</span><strong id="adm-avg-eng" class="font-num" style="color:#f59e0b;">0</strong></div>
-        <div class="stat-tile"><span class="stat-name">ความมั่งคั่งเฉลี่ย (Net Worth)</span><strong id="adm-avg-nw" class="font-num" style="color:#10b981;">฿0</strong></div>
+        <div class="stat-tile"><span class="stat-name">ความมั่งคั่งเฉลี่ย (Net Worth)</span><strong id="adm-avg-nw" class="font-num" style="color:#10b981;">MTB0</strong></div>
       </div>
 
       <div style="overflow-x:auto;"><div style="height:320px; min-width:650px;"><canvas id="admDashChart"></canvas></div></div>
@@ -78,7 +78,7 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
 
     document.getElementById('adm-cnt-risk').textContent = risk;
     document.getElementById('adm-avg-eng').textContent = avgE.toFixed(1);
-    document.getElementById('adm-avg-nw').textContent = '฿' + fmt(Math.round(avgNW));
+    document.getElementById('adm-avg-nw').textContent = fmt(Math.round(avgNW)) + ' MTB';
 
     const labels = list.map((s) => s.full_name.split(' ')[0]);
     const datasets = cat === 'academic'
@@ -117,9 +117,9 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
     const r = await Swal.fire({
       title: 'ปลดล็อก & แจกสวัสดิการทุกคน',
       html: `
-        <div style="font-size:0.84rem; margin-bottom:10px;">ยอดกองทุนปัจจุบัน: <b style="color:#2dd4bf;">฿${fmt(bundle.settings.welfare_fund)}</b> (จะรีเซ็ตเป็น 0 หลังแจก)</div>
+        <div style="font-size:0.84rem; margin-bottom:10px;">ยอดกองทุนปัจจุบัน: <b style="color:#2dd4bf;">${fmt(bundle.settings.welfare_fund)} MTB</b> (จะรีเซ็ตเป็น 0 หลังแจก)</div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; text-align:left; font-size:0.8rem;">
-          <div><label>เงินสด (฿)</label><input type="number" id="wf-m" class="dungeon-input font-num" value="0" /></div>
+          <div><label>เงินสด (MTB)</label><input type="number" id="wf-m" class="dungeon-input font-num" value="0" /></div>
           <div><label>พลังงาน</label><input type="number" id="wf-e" class="dungeon-input font-num" value="0" /></div>
           <div><label>ความรู้</label><input type="number" id="wf-k" class="dungeon-input font-num" value="0" /></div>
           <div><label>ความสุข</label><input type="number" id="wf-h" class="dungeon-input font-num" value="0" /></div>
@@ -387,7 +387,7 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
         <td><b>${s.full_name}</b><br><span class="font-num" style="font-size:0.72rem; color:var(--spore-cyan);">${s.member_id}</span></td>
         <td>${s.class_name} ${s.room || ''}</td>
         <td class="font-num">${s.academic.grade || '-'}</td>
-        <td class="font-num" style="color:#10b981; font-weight:600;">฿${fmt(s.rpg.net_worth)}</td>
+        <td class="font-num" style="color:#10b981; font-weight:600;">${fmt(s.rpg.net_worth)} MTB</td>
         <td class="font-num" style="font-size:0.78rem;">${s.rpg.energy || 0} / ${s.rpg.knowledge || 0} / ${s.rpg.happiness || 0} / ${s.rpg.credit || 0} / ${s.rpg.luck || 0}</td>
         <td>
           <div style="display:flex; gap:5px;">
@@ -444,7 +444,7 @@ async function openGodModeModal(userIds, label, reloadAdmin) {
     title: `God Mode: ${label}`,
     html: `
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; text-align:left; font-size:0.8rem;">
-        <div><label>เงินสด (฿)</label><input type="number" id="gm-m" class="dungeon-input font-num" value="0" /></div>
+        <div><label>เงินสด (MTB)</label><input type="number" id="gm-m" class="dungeon-input font-num" value="0" /></div>
         <div><label>พอยต์สเตตัส</label><input type="number" id="gm-p" class="dungeon-input font-num" value="0" /></div>
         <div><label>พลังงาน</label><input type="number" id="gm-e" class="dungeon-input font-num" value="0" /></div>
         <div><label>ความรู้</label><input type="number" id="gm-k" class="dungeon-input font-num" value="0" /></div>
@@ -489,8 +489,8 @@ export function renderAdminBankTab(containerEl, bundle, reloadAdmin) {
                 <tr>
                   <td class="font-num">${l.ref_code}</td><td>${l.borrowerName}</td><td>${l.guarantorName}</td>
                   <td class="font-num">
-                    <b style="color:#fca5a5;">฿${fmt(l.amount)}</b>
-                    <div style="font-size:0.74rem; color:#cbd5e1;">${l.term_weeks || 4} สัปดาห์ · ฿${fmt(l.weekly_payment || 0)}/wk</div>
+                    <b style="color:#fca5a5;">${fmt(l.amount)} MTB</b>
+                    <div style="font-size:0.74rem; color:#cbd5e1;">${l.term_weeks || 4} สัปดาห์ · ${fmt(l.weekly_payment || 0)} MTB/wk</div>
                   </td>
                   <td>
                     <button class="btn-arcane" style="padding:5px 10px; font-size:0.75rem;" data-ln-ok="${l.id}">อนุมัติ</button>
@@ -563,7 +563,7 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
                   <td class="font-num" style="color:var(--spore-cyan);">${s.symbol}</td>
                   <td>${s.name}</td>
                   <td>${s.market_type} (${s.risk_level})</td>
-                  <td class="font-num"><b>฿${Number(s.current_price).toLocaleString()}</b></td>
+                  <td class="font-num"><b>${Number(s.current_price).toLocaleString()} MTB</b></td>
                   <td class="font-num" style="color:${Number(s.change_pct) >= 0 ? '#10b981' : '#ef4444'};">${s.change_pct}%</td>
                   <td><button class="btn-ghost" style="padding:4px 10px; font-size:0.75rem;" data-edit-stk="${s.symbol}" data-price="${s.current_price}">ตั้งราคาเอง</button></td>
                 </tr>
@@ -684,7 +684,7 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
                     : ''}
                   <div style="font-size:0.9rem; color:#e2e8f0; margin-bottom:12px; line-height:1.5;">${ev.description}</div>
                   <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap:8px; text-align:left;" class="font-num">
-                    <div class="stat-tile"><span>เงินสด</span><b style="color:${clr(ev.money)};">${fmtSigned(ev.money, '฿')}</b></div>
+                    <div class="stat-tile"><span>เงินสด</span><b style="color:${clr(ev.money)};">${fmtSigned(ev.money)} MTB</b></div>
                     <div class="stat-tile"><span style="display:inline-flex;align-items:center;gap:4px;"><span style="color:#f59e0b;">${iconHtml('zap', 13)}</span> พลังงาน</span><b style="color:${clr(ev.energy)};">${fmtSigned(ev.energy)}</b></div>
                     <div class="stat-tile"><span style="display:inline-flex;align-items:center;gap:4px;"><span style="color:#38bdf8;">${iconHtml('brain', 13)}</span> ความรู้</span><b style="color:${clr(ev.knowledge)};">${fmtSigned(ev.knowledge)}</b></div>
                     <div class="stat-tile"><span style="display:inline-flex;align-items:center;gap:4px;"><span style="color:#10b981;">${iconHtml('smile', 13)}</span> ความสุข</span><b style="color:${clr(ev.happiness)};">${fmtSigned(ev.happiness)}</b></div>
@@ -954,11 +954,11 @@ export function renderAdminWeeklyTab(containerEl, bundle, reloadAdmin) {
             ${bundle.students.map((s) => `
               <tr>
                 <td>${s.full_name}</td><td>${s.rpg.career_name || '-'}</td>
-                <td class="font-num" style="color:#10b981;">฿${fmt(Number(s.rpg.salary || 0) + Number(s.rpg.expenses || 0))}</td>
-                <td class="font-num">฿${fmt(s.rpg.cash)}</td>
-                <td class="font-num">฿${fmt(Number(s.rpg.bank_saving || 0) + Number(s.rpg.bank_fixed || 0))}</td>
-                <td class="font-num" style="color:#ef4444;">฿${fmt(s.rpg.debt)}</td>
-                <td class="font-num" style="color:var(--arcane-gold-light); font-weight:700;">฿${fmt(s.rpg.net_worth)}</td>
+                <td class="font-num" style="color:#10b981;">${fmt(Number(s.rpg.salary || 0) + Number(s.rpg.expenses || 0))} MTB</td>
+                <td class="font-num">${fmt(s.rpg.cash)} MTB</td>
+                <td class="font-num">${fmt(Number(s.rpg.bank_saving || 0) + Number(s.rpg.bank_fixed || 0))} MTB</td>
+                <td class="font-num" style="color:#ef4444;">${fmt(s.rpg.debt)} MTB</td>
+                <td class="font-num" style="color:var(--arcane-gold-light); font-weight:700;">${fmt(s.rpg.net_worth)} MTB</td>
                 <td class="font-num">#${s.rpg.weekly_rank || '-'}</td>
               </tr>
             `).join('')}

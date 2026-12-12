@@ -11,7 +11,8 @@ let activeMarketTab = 'buy'; // 'buy' | 'sell' | 'my'
 
 export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, onReload }) {
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
-  const { allCards, cardMap, ownedMap } = bundle;
+  const { allCards, cardMap, ownedMap, tcgProfile } = bundle;
+  const myMtc = Number(tcgProfile?.game_coins || 0);
 
   containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังเปิดตลาดซื้อขายการ์ด...</p></div>`;
 
@@ -63,7 +64,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
               </button>
             </div>
             <div class="font-num" style="display:flex; align-items:center; gap:10px;">
-              <span style="font-size:0.8rem; color:var(--text-secondary);">เงินสด: <b style="color:var(--spore-cyan); font-size:0.98rem;">฿${fmt(rpg.cash)}</b></span>
+              <span style="font-size:0.8rem; color:var(--text-secondary);">แมตคอยในเกม: <b style="color:var(--spore-cyan); font-size:0.98rem;">${fmt(myMtc)} MTC</b></span>
             </div>
           </div>
 
@@ -100,7 +101,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
                 ${marketBuyList.map((l) => {
                   const c = cardMap[l.card_id];
                   const unitPrice = Number(l.price_per_card);
-                  const canAffordOne = Number(rpg.cash) >= unitPrice;
+                  const canAffordOne = myMtc >= unitPrice;
                   const artUrl = normalizeCardArtUrl(c.art_url);
                   const artFb = getCardArtFallbackUrl(c.art_url);
                   return `
@@ -119,7 +120,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
                       <div style="font-size:0.68rem; color:var(--text-secondary);">ผู้ขาย: <b style="color:#cbd5e1;">${l.seller_name}</b></div>
                       <div class="font-num" style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.75); padding:5px 8px; border-radius:8px; margin-top:auto;">
                         <span style="font-size:0.7rem; color:#94a3b8;">ราคาขาย</span>
-                        <b style="color:#fcd34d; font-size:0.84rem;">฿${fmt(unitPrice)} / ใบ</b>
+                        <b style="color:#fcd34d; font-size:0.84rem;">${fmt(unitPrice)} MTC / ใบ</b>
                       </div>
                       <button type="button" class="${canAffordOne ? 'btn-arcane' : 'btn-ghost'}" style="width:100%; padding:6px; font-size:0.76rem;" ${!canAffordOne ? 'disabled' : ''} data-mkt-buy="${l.id}">
                         ${canAffordOne ? (l.quantity > 1 ? 'เลือกจำนวนซื้อ' : 'ซื้อเลย!') : 'เงินไม่พอ'}
@@ -153,7 +154,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
                           ${iconHtml('tag', 13)} ตั้งขายให้ผู้เล่น
                         </button>
                         <button type="button" class="btn-ghost" style="padding:5px; font-size:0.7rem;" data-mkt-npc="${c.id}">
-                          ขายคืนร้าน (฿${fmt(c.sell_price)})
+                          ขายคืนร้าน (${fmt(c.sell_price)} MTC)
                         </button>
                       </div>
                     </div>
@@ -172,7 +173,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
                       <div class="vault-card-tile tcg-color-${c.color}">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                           <span class="badge-arcane badge-gold font-num">x${l.quantity} ใบ</span>
-                          <span class="font-num" style="color:#fcd34d; font-size:0.78rem;"><b>฿${fmt(l.price_per_card)}</b>/ใบ</span>
+                          <span class="font-num" style="color:#fcd34d; font-size:0.78rem;"><b>${fmt(l.price_per_card)} MTC</b>/ใบ</span>
                         </div>
                         <div class="vault-tile-art is-full-contain">
                           ${artUrl ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" />` : iconHtml('shield', 24)}
@@ -197,7 +198,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
                       <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.65); padding:8px 12px; border-radius:10px; font-size:0.78rem;">
                         <span>${badge} <b>${c?.name || 'การ์ด'}</b> x${h.quantity}</span>
                         <span class="font-num" style="color:${isBuyer ? '#ef4444' : '#10b981'};">
-                          ${h.status === 'cancelled' ? 'คืนคลัง' : `${isBuyer ? '-' : '+'}฿${fmt(Number(h.quantity) * Number(h.price_per_card))}`}
+                          ${h.status === 'cancelled' ? 'คืนคลัง' : `${isBuyer ? '-' : '+'}${fmt(Number(h.quantity) * Number(h.price_per_card))} MTC`}
                         </span>
                       </div>
                     `;
@@ -250,7 +251,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
             title: `ซื้อการ์ด: ${c.name}`,
             html: `
               <div style="text-align:left; font-size:0.84rem; display:grid; gap:10px;">
-                <div>ผู้ขาย: <b>${l.seller_name}</b> &bull; ราคา: <b class="font-num" style="color:#fcd34d;">฿${fmt(unitPrice)} / ใบ</b> (วางขาย ${maxCanBuy} ใบ)</div>
+                <div>ผู้ขาย: <b>${l.seller_name}</b> &bull; ราคา: <b class="font-num" style="color:#fcd34d;">${fmt(unitPrice)} MTC / ใบ</b> (วางขาย ${maxCanBuy} ใบ)</div>
                 ${maxCanBuy > 1 ? `
                   <div>
                     <label>เลือกจำนวนใบที่ต้องการซื้อ (1 - ${maxCanBuy} ใบ)</label>
@@ -258,7 +259,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
                   </div>
                 ` : `<input type="hidden" id="mb-qty" value="1" />`}
                 <div id="mb-preview" class="font-num" style="background:rgba(7,10,16,0.75); border:1px solid var(--border-arcane); border-radius:10px; padding:10px; text-align:center;">
-                  ยอดชำระรวม: <b style="color:#2dd4bf;">฿${fmt(unitPrice)}</b>
+                  ยอดชำระรวม: <b style="color:#2dd4bf;">${fmt(unitPrice)} MTC</b>
                 </div>
               </div>
             `,
@@ -273,13 +274,13 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
                 const q = Math.floor(Number(qtyEl.value) || 0);
                 const total = q * unitPrice;
                 const validQ = q >= 1 && q <= maxCanBuy;
-                const enough = Number(rpg.cash) >= total;
+                const enough = myMtc >= total;
                 if (!validQ) {
                   prevEl.innerHTML = `<span style="color:#ef4444;">กรุณาระบุจำนวน 1 - ${maxCanBuy} ใบ</span>`;
                 } else if (!enough) {
-                  prevEl.innerHTML = `ซื้อ ${q} ใบ = <b style="color:#ef4444;">฿${fmt(total)}</b> (เงินสดไม่พอ)`;
+                  prevEl.innerHTML = `ซื้อ ${q} ใบ = <b style="color:#ef4444;">${fmt(total)} MTC</b> (MTC ไม่พอ)`;
                 } else {
-                  prevEl.innerHTML = `ซื้อ <b>${q} ใบ</b> &bull; ยอดชำระรวม: <b style="color:#2dd4bf;">฿${fmt(total)}</b>`;
+                  prevEl.innerHTML = `ซื้อ <b>${q} ใบ</b> &bull; ยอดชำระรวม: <b style="color:#2dd4bf;">${fmt(total)} MTC</b>`;
                 }
                 okBtn.disabled = !(validQ && enough);
               };
@@ -324,11 +325,11 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
                   <input type="number" id="ml-qty" class="dungeon-input font-num" value="1" min="1" max="${owned}" />
                 </div>
                 <div>
-                  <label>ตั้งราคาขายใบละ (฿ / ใบ — ขั้นต่ำ ฿10)</label>
+                  <label>ตั้งราคาขายใบละ (MTC / ใบ — ขั้นต่ำ 10 MTC)</label>
                   <input type="number" id="ml-price" class="dungeon-input font-num" value="${defaultPrice}" min="10" />
                 </div>
                 <div id="ml-preview" class="font-num" style="background:rgba(7,10,16,0.75); border:1px solid var(--border-gold); border-radius:10px; padding:10px; text-align:center; color:#fde047;">
-                  วางขาย 1 ใบ • ใบละ ฿${fmt(defaultPrice)} • รวม ฿${fmt(defaultPrice)}
+                  วางขาย 1 ใบ • ใบละ ${fmt(defaultPrice)} MTC • รวม ${fmt(defaultPrice)} MTC
                 </div>
               </div>
             `,
@@ -342,7 +343,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
               const updateSellPrev = () => {
                 const q = Math.max(0, Math.floor(Number(qEl.value) || 0));
                 const p = Math.max(0, Math.floor(Number(pEl.value) || 0));
-                pvEl.innerHTML = `วางขาย <b>${q} ใบ</b> &bull; ใบละ <b style="color:#2dd4bf;">฿${fmt(p)}</b><br>หากขายหมดจะได้รับรวม <b style="color:#10b981;">฿${fmt(q * p)}</b>`;
+                pvEl.innerHTML = `วางขาย <b>${q} ใบ</b> &bull; ใบละ <b style="color:#2dd4bf;">${fmt(p)} MTC</b><br>หากขายหมดจะได้รับรวม <b style="color:#10b981;">${fmt(q * p)} MTC</b>`;
               };
               qEl.addEventListener('input', updateSellPrev);
               pEl.addEventListener('input', updateSellPrev);
@@ -352,7 +353,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
               const q = Math.floor(Number(document.getElementById('ml-qty').value) || 0);
               const p = Math.floor(Number(document.getElementById('ml-price').value) || 0);
               if (q < 1 || q > owned) { Swal.showValidationMessage(`ระบุจำนวนระหว่าง 1 - ${owned} ใบ`); return false; }
-              if (p < 10) { Swal.showValidationMessage('ราคาต่อใบต้องอย่างน้อย ฿10'); return false; }
+              if (p < 10) { Swal.showValidationMessage('ราคาต่อใบต้องอย่างน้อย 10 MTC'); return false; }
               return { q, p };
             }
           });
@@ -375,7 +376,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
         b.onclick = async () => {
           const c = cardMap[b.dataset.mktNpc];
           if (!c) return;
-          const conf = await Swal.fire({ title: `ขาย ${c.name} 1 ใบคืนร้านกลาง?`, text: `รับเงินสดทันที ฿${fmt(c.sell_price)}`, showCancelButton: true, confirmButtonText: 'ขายเลย' });
+          const conf = await Swal.fire({ title: `ขาย ${c.name} 1 ใบคืนร้านกลาง?`, text: `รับทันที ${fmt(c.sell_price)} MTC (+โบนัสคลาสถ้ามี)`, showCancelButton: true, confirmButtonText: 'ขายเลย' });
           if (!conf.isConfirmed) return;
           document.getElementById('global-loader').style.display = 'flex';
           try {
@@ -394,7 +395,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
       document.getElementById('btn-mkt-sell-excess')?.addEventListener('click', async () => {
         const c = await Swal.fire({
           title: 'ขายการ์ดส่วนเกินทั้งหมดคืนร้าน?',
-          text: 'ระบบจะเก็บการ์ดไว้ให้ชื่อละ 3 ใบ (และ Domain 1 ใบ) แล้วขายใบที่เกินทั้งหมดเป็นเงินสดทันที',
+          text: 'ระบบจะเก็บการ์ดไว้ให้ชื่อละ 3 ใบ (และ Domain 1 ใบ) แล้วขายใบที่เกินทั้งหมดเป็นแมตคอย (MTC) ทันที',
           showCancelButton: true,
           confirmButtonText: 'ขายเลย!',
           confirmButtonColor: '#f59e0b'

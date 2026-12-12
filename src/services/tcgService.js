@@ -1,18 +1,26 @@
 import { supabase } from '../lib/supabaseClient.js';
 
 export async function getTcgBundle(userId) {
-  let [profRes, cardsRes, ownRes, decksRes, dunRes] = await Promise.all([
+  try { await supabase.rpc('rpc_mw_refresh_stamina'); } catch (e) {}
+
+  let [profRes, cardsRes, ownRes, decksRes, dunRes, clsRes] = await Promise.all([
     supabase.from('tcg_player_profiles').select('*').eq('user_id', userId).maybeSingle(),
     supabase.from('tcg_cards').select('*').order('color', { ascending: true }).order('card_type', { ascending: true }).order('mana_cost', { ascending: true }),
     supabase.from('tcg_user_cards').select('*').eq('user_id', userId).gt('quantity', 0),
     supabase.from('tcg_decks').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
-    supabase.from('tcg_dungeons').select('*').order('floor', { ascending: true })
+    supabase.from('tcg_dungeons').select('*').order('floor', { ascending: true }),
+    supabase.from('math_world_classes').select('*').order('tier', { ascending: true }).order('base_group', { ascending: true })
   ]);
 
   let tcgProfile = profRes.data;
   if (!tcgProfile) {
-    const { data: created } = await supabase.from('tcg_player_profiles').insert({ user_id: userId }).select().single();
-    tcgProfile = created || { user_id: userId, tcg_level: 1, tcg_exp: 0, title_tcg: 'ผู้ถือสำรับฝึกหัด', wins: 0, losses: 0, dungeon_floor: 1, active_deck_id: null, starter_claimed: false };
+    const { data: created } = await supabase.from('tcg_player_profiles').insert({ user_id: userId, game_coins: 1000, game_stamina: 20 }).select().single();
+    tcgProfile = created || {
+      user_id: userId, tcg_level: 1, tcg_exp: 0, title_tcg: 'ผู้ถือสำรับฝึกหัด',
+      wins: 0, losses: 0, dungeon_floor: 1, active_deck_id: null, starter_claimed: false,
+      game_coins: 1000, class_code: 'SWORD_1', class_selected: false, game_stamina: 20,
+      weekly_topup_spent: 0, weekly_topup_week: 1, first_topup_claimed: false
+    };
   }
 
   const allCards = cardsRes.data || [];
@@ -22,14 +30,42 @@ export async function getTcgBundle(userId) {
   const ownedMap = {};
   (ownRes.data || []).forEach((o) => { ownedMap[o.card_id] = o.quantity; });
 
+  const classes = clsRes.data || [];
+  const classMap = {};
+  classes.forEach((cl) => { classMap[cl.code] = cl; });
+  const playerClass = classMap[tcgProfile.class_code] || classes[0] || null;
+
   return {
     tcgProfile,
     allCards,
     cardMap,
     ownedMap,
     decks: decksRes.data || [],
-    dungeons: dunRes.data || []
+    dungeons: dunRes.data || [],
+    classes,
+    classMap,
+    playerClass
   };
+}
+
+export async function selectMathWorldClass(classCode) {
+  const { data, error } = await supabase.rpc('rpc_mw_select_class', { p_class_code: classCode });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function topupMathCoins(packAmount) {
+  const { data, error } = await supabase.rpc('rpc_mw_topup_mtc', { p_pack_amount: Number(packAmount) });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function claimPvpMatchReward(roomId) {
+  const { data, error } = await supabase.rpc('rpc_mw_claim_pvp_match_reward', { p_room_id: roomId });
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 export async function claimStarterDeck(color) {

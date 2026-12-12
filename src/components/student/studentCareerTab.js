@@ -84,7 +84,7 @@ export async function renderStudentCareerTab(containerEl, { rpg, onReload }) {
                 <span class="badge-arcane badge-violet font-num">${job.code} &bull; ขั้นที่ ${tier}</span>
                 <h4 style="font-size:1.08rem; color:#fff; margin:6px 0 2px;">${job.name}</h4>
                 <div class="font-num" style="font-size:0.85rem; color:var(--spore-cyan);">
-                  รายได้: <b>฿${Number(job.salary).toLocaleString()}</b> / สัปดาห์
+                  รายได้: <b>${Number(job.salary).toLocaleString()} MTB</b> / สัปดาห์
                   ${!isNew ? ` &bull; โอกาสสำเร็จ: <b style="color:var(--arcane-gold-light);">${fmtPct(chance)}%</b>` : ''}
                 </div>
                 <div style="margin-top:5px;">${formatCareerBonusBadge(job.bonus_type)}</div>
@@ -96,7 +96,7 @@ export async function renderStudentCareerTab(containerEl, { rpg, onReload }) {
           <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; margin:12px 0; font-size:0.78rem;" class="font-num">
             <div class="req-pill ${okK ? 'ok' : 'fail'}">ความรู้ ${job.req_knowledge}</div>
             <div class="req-pill ${okC ? 'ok' : 'fail'}">เครดิต ${job.req_credit}</div>
-            <div class="req-pill ${okM ? 'ok' : 'fail'}">เงิน ฿${Number(job.req_money).toLocaleString()}</div>
+            <div class="req-pill ${okM ? 'ok' : 'fail'}">เงิน ${Number(job.req_money).toLocaleString()} MTB</div>
           </div>
 
           <button class="${canDo ? 'btn-arcane' : 'btn-ghost'}" style="width:100%;" ${!canDo ? 'disabled' : ''}
@@ -133,7 +133,7 @@ export async function renderStudentCareerTab(containerEl, { rpg, onReload }) {
               <div style="font-size:0.75rem; color:var(--text-secondary); letter-spacing:1.5px; text-transform:uppercase;">Current Position</div>
               <h2 style="font-size:1.5rem; color:#fff; margin:6px 0;">${rpg.career_name}</h2>
               <div class="badge-arcane badge-cyan font-num" style="font-size:0.95rem; padding:6px 16px;">
-                รายได้: ฿${Number(rpg.salary || 0).toLocaleString()} / สัปดาห์ &bull; รหัส ${curCode}
+                รายได้: ${Number(rpg.salary || 0).toLocaleString()} MTB / สัปดาห์ &bull; รหัส ${curCode}
               </div>
             </div>
             <h4 style="color:var(--arcane-gold-light); margin-bottom:10px; font-size:0.95rem;">โอกาสเลื่อนขั้นถัดไป (ใช้พลังงานสูงขึ้นตามระดับขั้น)</h4>
@@ -245,14 +245,14 @@ function bindCareerButtons(scopeEl, onReload) {
         <div id="wheel-pension-box" style="margin-top:12px; text-align:left; background:rgba(7,10,16,0.65); padding:10px 12px; border-radius:12px; border:1px solid var(--border-subtle);">
           <label style="font-size:0.8rem; color:#fcd34d; display:block;">เลือกสัดส่วนหักสะสมบำนาญรายสัปดาห์ (%):</label>
           <select id="career-pension-pct" class="dungeon-input font-num" style="margin-top:6px;">
-            ${Array.from({ length: 28 }, (_, i) => `<option value="${i + 3}">${i + 3}% (หัก ฿${Math.round((Number(d.salary) * (i + 3)) / 100).toLocaleString()}/สัปดาห์)</option>`).join('')}
+            ${Array.from({ length: 28 }, (_, i) => `<option value="${i + 3}">${i + 3}% (หัก ${Math.round((Number(d.salary) * (i + 3)) / 100).toLocaleString()} MTB/สัปดาห์)</option>`).join('')}
           </select>
         </div>` : '';
 
       if (d.careerAct === 'new') {
         Swal.fire({
           title: `สมัครอาชีพ: ${d.name}`,
-          html: `ค่าดำเนินการ: <b>฿${Number(d.money).toLocaleString()}</b> &bull; ใช้พลังงาน: <b style="color:#f59e0b;">${d.ecost}</b>${pensionSelect}`,
+          html: `ค่าดำเนินการ: <b>${Number(d.money).toLocaleString()} MTB</b> &bull; ใช้พลังงาน: <b style="color:#f59e0b;">${d.ecost}</b>${pensionSelect}`,
           showCancelButton: true,
           confirmButtonText: 'ยืนยันสมัคร',
           confirmButtonColor: '#2dd4bf',
@@ -295,7 +295,7 @@ function bindCareerButtons(scopeEl, onReload) {
                 <span style="color:#ef4444;">พลาด: <b>${fmtPct(failPctNum)}%</b></span>
               </div>
               <div style="margin-top:4px; font-size:0.76rem; color:var(--text-secondary); display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap;">
-                <span>ค่าดำเนินการ: <b style="color:#fcd34d;">฿${Number(d.money).toLocaleString()}</b></span>
+                <span>ค่าดำเนินการ: <b style="color:#fcd34d;">${Number(d.money).toLocaleString()} MTB</b></span>
                 <span>&bull;</span>
                 <span style="display:inline-flex; align-items:center; gap:3px;">ใช้พลังงาน: <b style="color:#f59e0b; display:inline-flex; align-items:center; gap:2px;">${d.ecost} ${iconHtml('zap', 13)}</b></span>
               </div>
@@ -410,14 +410,14 @@ function bindCareerButtons(scopeEl, onReload) {
                         <div style="flex:1;">
                           <span class="badge-arcane badge-gold font-num">${jobInfo.code || d.code}</span>
                           <div style="font-weight:700; color:#fff; font-size:0.98rem; margin-top:2px;">${jobInfo.name || d.name}</div>
-                          <div class="font-num" style="font-size:0.78rem; color:#10b981;">เงินเดือนใหม่: <b>฿${newSalary.toLocaleString()}</b>/สัปดาห์</div>
+                          <div class="font-num" style="font-size:0.78rem; color:#10b981;">เงินเดือนใหม่: <b>${newSalary.toLocaleString()} MTB</b>/สัปดาห์</div>
                         </div>
                       </div>
                       <div class="font-num" style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; font-size:0.76rem; text-align:left;">
-                        <div class="stat-tile" style="padding:7px;"><span>รับสุทธิ/สัปดาห์</span><b style="color:#2dd4bf; font-size:0.9rem;">฿${netWeekly.toLocaleString()}</b></div>
+                        <div class="stat-tile" style="padding:7px;"><span>รับสุทธิ/สัปดาห์</span><b style="color:#2dd4bf; font-size:0.9rem;">${netWeekly.toLocaleString()} MTB</b></div>
                         <div class="stat-tile" style="padding:7px;"><span>ภาษีสถานะ/สัปดาห์</span><b style="color:#cbd5e1; font-size:0.8rem; display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:center;"><span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#f59e0b;">${iconHtml('zap', 12)}</span>${jobInfo.tax_energy ?? 0}</span><span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#38bdf8;">${iconHtml('brain', 12)}</span>${jobInfo.tax_knowledge ?? 0}</span><span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#10b981;">${iconHtml('smile', 12)}</span>${jobInfo.tax_happiness ?? 0}</span><span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#a78bfa;">${iconHtml('briefcase', 12)}</span>${jobInfo.tax_credit ?? 0}</span></b></div>
                       </div>
-                      ${Number(res.pension_deduct || 0) > 0 ? `<div class="font-num" style="margin-top:6px; font-size:0.76rem; color:#fcd34d;">สะสมบำนาญ/กองทุน: ฿${Number(res.pension_deduct).toLocaleString()}/สัปดาห์</div>` : ''}
+                      ${Number(res.pension_deduct || 0) > 0 ? `<div class="font-num" style="margin-top:6px; font-size:0.76rem; color:#fcd34d;">สะสมบำนาญ/กองทุน: ${Number(res.pension_deduct).toLocaleString()} MTB/สัปดาห์</div>` : ''}
                     </div>
                   `;
                 } else {
@@ -433,7 +433,7 @@ function bindCareerButtons(scopeEl, onReload) {
                       <div class="font-num" style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:0.78rem; text-align:left;">
                         <div class="stat-tile" style="padding:8px; border-color:rgba(239,68,68,0.35);">
                           <span>เสียค่าดำเนินการ</span>
-                          <b style="color:#ef4444; font-size:0.95rem;">-฿${Number(d.money).toLocaleString()}</b>
+                          <b style="color:#ef4444; font-size:0.95rem;">-${Number(d.money).toLocaleString()} MTB</b>
                         </div>
                         <div class="stat-tile" style="padding:8px; border-color:rgba(239,68,68,0.35);">
                           <span>เสียพลังงาน</span>
@@ -441,7 +441,7 @@ function bindCareerButtons(scopeEl, onReload) {
                         </div>
                       </div>
                       <div style="margin-top:10px; background:rgba(7,10,16,0.7); padding:8px 10px; border-radius:10px; font-size:0.78rem; color:var(--text-secondary);">
-                        ตำแหน่งปัจจุบันยังคงเดิม: <b style="color:#fff;">${d.curname || '-'}</b> (฿${Number(d.cursalary || 0).toLocaleString()}/สัปดาห์)<br>
+                        ตำแหน่งปัจจุบันยังคงเดิม: <b style="color:#fff;">${d.curname || '-'}</b> (${Number(d.cursalary || 0).toLocaleString()} MTB/สัปดาห์)<br>
                         <span style="color:#fcd34d;">แนะนำ: เพิ่มค่าโชค (Luck) เพื่อดันโอกาสสำเร็จก่อนลองใหม่อีกครั้ง!</span>
                       </div>
                     </div>
@@ -497,15 +497,15 @@ function openCareerFlowchartModal(careers) {
         </div>
         <span class="badge-arcane badge-violet font-num">${c.code}</span>
         <div style="font-weight:700; color:#fff; margin:6px 0 4px; font-size:0.92rem;">${c.name}</div>
-        <div class="font-num" style="font-size:0.78rem; color:var(--spore-cyan);">รายได้: ฿${Number(c.salary).toLocaleString()}</div>
+        <div class="font-num" style="font-size:0.78rem; color:var(--spore-cyan);">รายได้: ${Number(c.salary).toLocaleString()} MTB</div>
         <div style="margin:5px 0;">${formatCareerBonusBadge(c.bonus_type)}</div>
-        <div class="font-num" style="font-size:0.72rem; color:var(--text-secondary); margin-top:4px;">เงื่อนไข: ความรู้ ${c.req_knowledge} | เครดิต ${c.req_credit} | ฿${Number(c.req_money).toLocaleString()}</div>
+        <div class="font-num" style="font-size:0.72rem; color:var(--text-secondary); margin-top:4px;">เงื่อนไข: ความรู้ ${c.req_knowledge} | เครดิต ${c.req_credit} | ${Number(c.req_money).toLocaleString()} MTB</div>
         <div class="font-num" style="font-size:0.72rem; color:#fca5a5; margin-top:4px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
           <span>ภาษี/สัปดาห์:</span>
           <span style="display:inline-flex; align-items:center; gap:2px;"><span style="color:#f59e0b;">${iconHtml('zap', 12)}</span>${c.tax_energy}</span>
           <span style="display:inline-flex; align-items:center; gap:2px;"><span style="color:#38bdf8;">${iconHtml('brain', 12)}</span>${c.tax_knowledge}</span>
           <span style="display:inline-flex; align-items:center; gap:2px;"><span style="color:#10b981;">${iconHtml('smile', 12)}</span>${c.tax_happiness}</span>
-          <span>฿${Number(c.tax_money).toLocaleString()}</span>
+          <span>${Number(c.tax_money).toLocaleString()} MTB</span>
         </div>
       </div>
     `;

@@ -15,9 +15,9 @@ let bizCart = [];
 
 function formatShortBaht(n) {
   const v = Number(n || 0);
-  if (v >= 1000000) return '฿' + (v / 1000000).toFixed(v % 1000000 === 0 ? 0 : 1) + 'M';
-  if (v >= 1000) return '฿' + (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + 'k';
-  return '฿' + v.toLocaleString('en-US');
+  if (v >= 1000000) return (v / 1000000).toFixed(v % 1000000 === 0 ? 0 : 1) + 'M MTB';
+  if (v >= 1000) return (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + 'K MTB';
+  return v.toLocaleString('en-US') + ' MTB';
 }
 
 function getDriveFileId(url) {
@@ -71,7 +71,7 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
             </div>
             <div style="font-size:0.72rem; color:var(--text-secondary);">${s.symbol} &bull; ${s.sector} &bull; เสี่ยง: ${s.risk_level}</div>
           </td>
-          <td class="font-num" style="font-weight:700; color:#fff;">฿${fmtDec(s.current_price)}</td>
+          <td class="font-num" style="font-weight:700; color:#fff;">${fmtDec(s.current_price)} MTB</td>
           <td class="font-num" style="font-weight:600; color:${up ? '#10b981' : '#ef4444'};">${up ? '+' : ''}${ch}%</td>
           <td style="text-align:right;">
             <button class="btn-arcane" style="padding:6px 12px; font-size:0.78rem;" data-trade-sym="${s.symbol}">TRADE</button>
@@ -95,14 +95,14 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
                 <span class="badge-arcane badge-cyan font-num" style="font-size:0.68rem;">${s.symbol}</span>
               </div>
               <div class="font-num" style="font-size:0.75rem; color:var(--text-secondary); margin-top:3px;">
-                ถือครอง: <b style="color:#fff;">${fmtDec(h.shares)}</b> หน่วย &bull; ทุน: ฿${fmt(h.principal)} &bull; ราคาตลาด: ฿${fmtDec(s.current_price)}
+                ถือครอง: <b style="color:#fff;">${fmtDec(h.shares)}</b> หน่วย &bull; ทุน: ${fmt(h.principal)} MTB &bull; ราคาตลาด: ${fmtDec(s.current_price)} MTB
               </div>
             </div>
             <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-left:auto;">
               <div class="font-num" style="text-align:right;">
-                <div style="font-weight:700; color:var(--arcane-gold-light);">฿${fmtDec(val)}</div>
+                <div style="font-weight:700; color:var(--arcane-gold-light);">${fmtDec(val)} MTB</div>
                 <div style="font-size:0.78rem; color:${pl >= 0 ? '#10b981' : '#ef4444'};">
-                  ${pl >= 0 ? '+' : ''}฿${fmtDec(pl)} (${pl >= 0 ? '+' : ''}${plPct.toFixed(1)}%)
+                  ${pl >= 0 ? '+' : ''}${fmtDec(pl)} MTB (${pl >= 0 ? '+' : ''}${plPct.toFixed(1)}%)
                 </div>
               </div>
               <div style="display:flex; gap:6px;">
@@ -255,14 +255,14 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
             <p style="font-size:0.78rem; color:var(--text-secondary); margin:4px 0 8px;">${b.description || '-'}</p>
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
               <div class="font-num" style="font-size:0.8rem;">
-                <span style="color:#10b981;">รับ +฿${fmt(b.weekly_income)}/wk</span> &bull; <span style="color:#fcd34d;">คืนทุน ~${roi} wk</span>
+                <span style="color:#10b981;">รับ +${fmt(b.weekly_income)} MTB/wk</span> &bull; <span style="color:#fcd34d;">คืนทุน ~${roi} wk</span>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button class="btn-ghost" style="padding:6px 11px; font-size:0.76rem;" ${isMax ? 'disabled' : ''} data-add-cart-biz="${b.code}">
                   ${iconHtml('shopping-cart', 13)} + ตะกร้า
                 </button>
                 <button class="btn-gold" style="padding:6px 14px; font-size:0.78rem;" ${!canBuy ? 'disabled' : ''} data-buy-biz="${b.code}">
-                  ลงทุน ฿${fmt(b.price)} (3${iconHtml('zap', 13)})
+                  ลงทุน ${fmt(b.price)} MTB (3${iconHtml('zap', 13)})
                 </button>
               </div>
             </div>
@@ -284,11 +284,11 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
               ${renderBizThumb(b, bizImg, bizFallback, 60)}
               <div>
                 <b style="color:#fff;">${b.name} (${cnt} สาขา)</b>
-                <div class="font-num" style="font-size:0.78rem; color:#10b981;">รายได้รวม +฿${fmt(cnt * Number(b.weekly_income))} / สัปดาห์</div>
+                <div class="font-num" style="font-size:0.78rem; color:#10b981;">รายได้รวม +${fmt(cnt * Number(b.weekly_income))} MTB / สัปดาห์</div>
               </div>
             </div>
             <button class="btn-danger-outline" data-sell-biz="${b.code}">
-              เซ้งกิจการ (+฿${fmt(sellVal)}/สาขา | 1${iconHtml('zap', 13)})
+              เซ้งกิจการ (+${fmt(sellVal)} MTB/สาขา | 1${iconHtml('zap', 13)})
             </button>
           </div>
         `;
@@ -308,7 +308,7 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
               <div style="font-size:0.78rem; color:var(--text-secondary);">เงินสดพร้อมลงทุน &bull; ราคาหุ้นปรับอัตโนมัติทุก <b>วันพุธ & วันอาทิตย์</b></div>
               <div style="font-size:0.75rem; color:#fcd34d;">เทรดซื้อ/ขายใช้ 2 พลังงาน &bull; ขายมีกำไรหักภาษี 5% เข้ากองทุนห้อง</div>
             </div>
-            <div class="font-num" style="font-size:1.35rem; font-weight:700; color:var(--spore-cyan);">฿${fmt(rpg.cash)}</div>
+            <div class="font-num" style="font-size:1.35rem; font-weight:700; color:var(--spore-cyan);">${fmt(rpg.cash)} MTB</div>
           </div>
 
           <div class="dungeon-panel" style="margin-bottom:16px;">
@@ -334,11 +334,11 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
           <div class="dungeon-panel dungeon-panel-gold" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div>
               <div style="font-size:0.75rem; color:var(--text-secondary);">รายได้ Passive ทุกวันศุกร์ 17:00 น.</div>
-              <div class="font-num" style="font-size:1.35rem; font-weight:700; color:#10b981;">+฿${fmt(totalPassive)} / สัปดาห์</div>
+              <div class="font-num" style="font-size:1.35rem; font-weight:700; color:#10b981;">+${fmt(totalPassive)} MTB / สัปดาห์</div>
             </div>
             <div class="font-num" style="text-align:right;">
               <div style="font-size:0.75rem; color:var(--text-secondary);">เงินสดพร้อมลงทุน &bull; พลังงาน ${rpg.energy}</div>
-              <b style="color:var(--spore-cyan); font-size:1.1rem;">฿${fmt(rpg.cash)}</b>
+              <b style="color:var(--spore-cyan); font-size:1.1rem;">${fmt(rpg.cash)} MTB</b>
             </div>
           </div>
 
@@ -534,7 +534,7 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:rgba(7,10,16,0.7); padding:8px 12px; border-radius:10px;">
             <div>
               <b style="color:#fff; font-size:0.86rem;">${b.name}</b>
-              <div class="font-num" style="font-size:0.74rem; color:var(--text-secondary);">฿${fmt(subCost)} &bull; +฿${fmt(Number(b.weekly_income) * item.qty)}/wk</div>
+              <div class="font-num" style="font-size:0.74rem; color:var(--text-secondary);">${fmt(subCost)} MTB &bull; +${fmt(Number(b.weekly_income) * item.qty)} MTB/wk</div>
             </div>
             <div style="display:flex; align-items:center; gap:6px;">
               <button class="btn-ghost" style="padding:3px 9px;" data-cart-dec="${idx}">-</button>
@@ -559,8 +559,8 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
         </div>
         <div style="display:grid; gap:6px; margin-bottom:12px;">${rowsHtml}</div>
         <div class="font-num" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:0.84rem; margin-bottom:10px;">
-          <span>รวมจ่าย: <b style="color:${enoughCash ? '#2dd4bf' : '#ef4444'};">฿${fmt(totalCost)}</b> &bull; ใช้พลังงาน: <b style="color:${enoughEnergy ? '#f59e0b' : '#ef4444'};">${totalEnergy}</b></span>
-          <span style="color:#10b981;">รายได้เพิ่ม: <b>+฿${fmt(totalWeeklyGain)}/wk</b></span>
+          <span>รวมจ่าย: <b style="color:${enoughCash ? '#2dd4bf' : '#ef4444'};">${fmt(totalCost)} MTB</b> &bull; ใช้พลังงาน: <b style="color:${enoughEnergy ? '#f59e0b' : '#ef4444'};">${totalEnergy}</b></span>
+          <span style="color:#10b981;">รายได้เพิ่ม: <b>+${fmt(totalWeeklyGain)} MTB/wk</b></span>
         </div>
         <button class="btn-gold" id="btn-biz-cart-checkout" style="width:100%;" ${(!enoughCash || !enoughEnergy) ? 'disabled' : ''}>
           ${iconHtml('check-circle-2', 16)} ${!enoughCash ? 'เงินสดไม่พอสำหรับตะกร้านี้' : (!enoughEnergy ? 'พลังงานไม่พอสำหรับตะกร้านี้' : `ยืนยันลงทุนทั้งหมด (${totalBranches} สาขา)`)}
@@ -593,7 +593,7 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
       document.getElementById('btn-biz-cart-checkout').onclick = async () => {
         const conf = await Swal.fire({
           title: `ยืนยันลงทุน ${totalBranches} สาขา?`,
-          html: `หักเงินสดรวม <b style="color:#2dd4bf;">฿${fmt(totalCost)}</b> และใช้พลังงาน <b style="color:#f59e0b;">${totalEnergy}</b> หน่วย`,
+          html: `หักเงินสดรวม <b style="color:#2dd4bf;">${fmt(totalCost)} MTB</b> และใช้พลังงาน <b style="color:#f59e0b;">${totalEnergy}</b> หน่วย`,
           showCancelButton: true,
           confirmButtonText: 'ลงทุนทั้งหมดเลย!',
           confirmButtonColor: '#f59e0b'
@@ -661,11 +661,11 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
             <p style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:10px;">${b.description || '-'}</p>
 
             <div class="font-num" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; text-align:left; font-size:0.8rem;">
-              <div class="stat-tile" style="padding:8px;"><span>ราคา/สาขา</span><b style="color:#fcd34d; font-size:0.95rem;">฿${fmt(unitPrice)}</b></div>
-              <div class="stat-tile" style="padding:8px;"><span>รายได้/สัปดาห์</span><b style="color:#10b981; font-size:0.95rem;">+฿${fmt(b.weekly_income)}</b></div>
+              <div class="stat-tile" style="padding:8px;"><span>ราคา/สาขา</span><b style="color:#fcd34d; font-size:0.95rem;">${fmt(unitPrice)} MTB</b></div>
+              <div class="stat-tile" style="padding:8px;"><span>รายได้/สัปดาห์</span><b style="color:#10b981; font-size:0.95rem;">+${fmt(b.weekly_income)} MTB</b></div>
             </div>
             <div class="font-num" style="font-size:0.75rem; color:var(--text-secondary); margin-bottom:12px;">
-              ระยะคืนทุน ~<b>${roi}</b> สัปดาห์ &bull; เงินสดของคุณ: <b style="color:var(--spore-cyan);">฿${fmt(rpg.cash)}</b> &bull; พลังงาน: <b style="color:#f59e0b;">${rpg.energy}</b>
+              ระยะคืนทุน ~<b>${roi}</b> สัปดาห์ &bull; เงินสดของคุณ: <b style="color:var(--spore-cyan);">${fmt(rpg.cash)} MTB</b> &bull; พลังงาน: <b style="color:#f59e0b;">${rpg.energy}</b>
             </div>
 
             ${rem > 0 ? `
@@ -682,7 +682,7 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
 
             ${owned > 0 ? `
               <div style="background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.35); border-radius:12px; padding:10px 12px; text-align:left;">
-                <label style="font-size:0.78rem; color:#fca5a5; display:block; margin-bottom:6px;">เซ้งกิจการคืน (รับ ฿${fmt(unitSell)}/สาขา | ใช้ 1 พลังงาน/สาขา):</label>
+                <label style="font-size:0.78rem; color:#fca5a5; display:block; margin-bottom:6px;">เซ้งกิจการคืน (รับ ${fmt(unitSell)} MTB/สาขา | ใช้ 1 พลังงาน/สาขา):</label>
                 <div style="display:flex; gap:8px; align-items:center;">
                   <input type="number" id="modal-biz-sell-qty" class="dungeon-input font-num" value="1" min="1" max="${owned}" style="width:140px;" />
                   <button type="button" class="btn-danger-outline" id="btn-modal-sell-now" style="flex:1; padding:9px 10px;">เซ้งกิจการ</button>
@@ -707,7 +707,7 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
               const eng = q * 3;
               const okCash = Number(rpg.cash) >= cost;
               const okEng = Number(rpg.energy) >= eng;
-              buyPrev.innerHTML = `รวมจ่าย <b style="color:${okCash ? '#2dd4bf' : '#ef4444'};">฿${fmt(cost)}</b> &bull; พลังงาน <b style="color:${okEng ? '#f59e0b' : '#ef4444'};">${eng}</b>`;
+              buyPrev.innerHTML = `รวมจ่าย <b style="color:${okCash ? '#2dd4bf' : '#ef4444'};">${fmt(cost)} MTB</b> &bull; พลังงาน <b style="color:${okEng ? '#f59e0b' : '#ef4444'};">${eng}</b>`;
               buyBtn.disabled = !(okCash && okEng && q >= 1 && q <= rem);
             };
             buyInp.addEventListener('input', syncBuy);
@@ -732,7 +732,7 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
             const syncSell = () => {
               const q = Math.max(1, Math.min(owned, Number(sellInp.value) || 1));
               sellBtn.disabled = Number(rpg.energy) < q;
-              sellBtn.textContent = `เซ้ง ${q} สาขา (+฿${fmt(q * unitSell)})`;
+              sellBtn.textContent = `เซ้ง ${q} สาขา (+${fmt(q * unitSell)} MTB)`;
             };
             sellInp.addEventListener('input', syncSell);
             syncSell();
@@ -952,7 +952,7 @@ function createProStockPlugin(candles, currentPrice, prevPrice, isCandleMode) {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        const tagText = `฿${currentPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const tagText = `${currentPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MTB`;
         ctx.font = '600 10px Poppins, sans-serif';
         const tw = ctx.measureText(tagText).width + 10;
         const boxX = chartArea.right + 2;
@@ -1039,9 +1039,9 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
                 <span class="badge-arcane badge-violet" style="font-size:0.68rem;">${stk.market_type} · เสี่ยง${stk.risk_level}</span>
               </div>
               <div class="font-num" style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-top:4px;">
-                <span style="font-size:1.55rem; font-weight:800; color:#fff;">฿${curP.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                <span style="font-size:1.55rem; font-weight:800; color:#fff;">${curP.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MTB</span>
                 <span style="font-size:0.88rem; font-weight:700; color:${trendClr};">
-                  ${isUp ? '+' : ''}฿${diff.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${isUp ? '+' : ''}${chPct.toFixed(2)}%)
+                  ${isUp ? '+' : ''}${diff.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MTB (${isUp ? '+' : ''}${chPct.toFixed(2)}%)
                 </span>
               </div>
             `}
@@ -1063,11 +1063,11 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
 
         ${viewMode !== 'all' ? `
           <div class="stock-ohlc-bar font-num">
-            <span>เปิด (O): <b>฿${lastC.open.toLocaleString()}</b></span>
-            <span>สูงสุด (H): <b style="color:#10b981;">฿${lastC.high.toLocaleString()}</b></span>
-            <span>ต่ำสุด (L): <b style="color:#ef4444;">฿${lastC.low.toLocaleString()}</b></span>
-            <span>ปิด (C): <b style="color:#fff;">฿${lastC.close.toLocaleString()}</b></span>
-            <span>MA(3): <b style="color:#f59e0b;">฿${lastC.ma.toLocaleString()}</b></span>
+            <span>เปิด (O): <b>${lastC.open.toLocaleString()} MTB</b></span>
+            <span>สูงสุด (H): <b style="color:#10b981;">${lastC.high.toLocaleString()} MTB</b></span>
+            <span>ต่ำสุด (L): <b style="color:#ef4444;">${lastC.low.toLocaleString()} MTB</b></span>
+            <span>ปิด (C): <b style="color:#fff;">${lastC.close.toLocaleString()} MTB</b></span>
+            <span>MA(3): <b style="color:#f59e0b;">${lastC.ma.toLocaleString()} MTB</b></span>
           </div>
         ` : ''}
 
@@ -1142,13 +1142,13 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
                     if (context.datasetIndex === 0) {
                       const c = candles[context.dataIndex];
                       return [
-                        `เปิด (O): ฿${c.open.toLocaleString()}`,
-                        `สูงสุด (H): ฿${c.high.toLocaleString()}`,
-                        `ต่ำสุด (L): ฿${c.low.toLocaleString()}`,
-                        `ปิด (C): ฿${c.close.toLocaleString()}`
+                        `เปิด (O): ${c.open.toLocaleString()} MTB`,
+                        `สูงสุด (H): ${c.high.toLocaleString()} MTB`,
+                        `ต่ำสุด (L): ${c.low.toLocaleString()} MTB`,
+                        `ปิด (C): ${c.close.toLocaleString()} MTB`
                       ];
                     }
-                    return `MA(3): ฿${Number(context.parsed.y).toLocaleString()}`;
+                    return `MA(3): ${Number(context.parsed.y).toLocaleString()} MTB`;
                   }
                 }
               }
@@ -1159,7 +1159,7 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
                 position: 'right',
                 suggestedMin: Math.max(0, minLow - pad),
                 suggestedMax: maxHigh + pad,
-                ticks: { color: '#cbd5e1', font: { size: 10 }, callback: (v) => `฿${Number(v).toLocaleString()}` },
+                ticks: { color: '#cbd5e1', font: { size: 10 }, callback: (v) => `${Number(v).toLocaleString()} MTB` },
                 grid: { color: 'rgba(255,255,255,0.06)' }
               }
             }
@@ -1200,7 +1200,7 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
                 position: 'right',
                 suggestedMin: Math.max(0, minLow - pad),
                 suggestedMax: maxHigh + pad,
-                ticks: { color: '#cbd5e1', font: { size: 10 }, callback: (v) => `฿${Number(v).toLocaleString()}` },
+                ticks: { color: '#cbd5e1', font: { size: 10 }, callback: (v) => `${Number(v).toLocaleString()} MTB` },
                 grid: { color: 'rgba(255,255,255,0.06)' }
               }
             }
@@ -1286,13 +1286,13 @@ async function openStockTradeModal(stk, hold, cash, onReload, defaultAction = 'b
   const r = await Swal.fire({
     title: `ซื้อ-ขาย: ${stk.name} (${stk.symbol})`,
     html: `
-      <div style="font-size:0.85rem; margin-bottom:10px;">ราคาปัจจุบัน: <b class="font-num" style="color:#2dd4bf;">฿${price.toLocaleString()}</b> | มีในพอร์ต: <b class="font-num" style="color:#fcd34d;">${sharesOwned.toFixed(4)} หน่วย</b></div>
+      <div style="font-size:0.85rem; margin-bottom:10px;">ราคาปัจจุบัน: <b class="font-num" style="color:#2dd4bf;">${price.toLocaleString()} MTB</b> | มีในพอร์ต: <b class="font-num" style="color:#fcd34d;">${sharesOwned.toFixed(4)} หน่วย</b></div>
       <select id="tr-act" class="dungeon-input" style="margin-bottom:10px;">
         <option value="buy" ${initAct === 'buy' ? 'selected' : ''}>ซื้อ (BUY)</option>
         <option value="sell" ${sharesOwned <= 0 ? 'disabled' : ''} ${initAct === 'sell' ? 'selected' : ''}>ขาย (SELL)</option>
       </select>
       <select id="tr-mode" class="dungeon-input" style="margin-bottom:10px;">
-        <option value="money" ${initAct === 'buy' ? 'selected' : ''}>ระบุเป็นจำนวนเงิน (฿)</option>
+        <option value="money" ${initAct === 'buy' ? 'selected' : ''}>ระบุเป็นจำนวนเงิน (MTB)</option>
         <option value="shares" ${initAct === 'sell' ? 'selected' : ''}>ระบุเป็นจำนวนหน่วย</option>
       </select>
       <input type="number" id="tr-val" class="dungeon-input font-num" placeholder="ระบุจำนวน..." step="any" />
@@ -1317,14 +1317,14 @@ async function openStockTradeModal(stk, hold, cash, onReload, defaultAction = 'b
         const v = Number(valEl.value) || 0;
         if (v <= 0) { prevEl.innerHTML = ''; return; }
         if (actEl.value === 'buy') {
-          if (modeEl.value === 'money') prevEl.innerHTML = `จะได้ประมาณ <b>${(v / price).toFixed(4)} หน่วย</b> (เงินสดมี ฿${Number(cash).toLocaleString()})`;
-          else prevEl.innerHTML = `ต้องชำระ <b>฿${(v * price).toLocaleString()}</b>`;
+          if (modeEl.value === 'money') prevEl.innerHTML = `จะได้ประมาณ <b>${(v / price).toFixed(4)} หน่วย</b> (เงินสดมี ${Number(cash).toLocaleString()} MTB)`;
+          else prevEl.innerHTML = `ต้องชำระ <b>${(v * price).toLocaleString()} MTB</b>`;
         } else {
           const sh = modeEl.value === 'shares' ? v : v / price;
           const gross = sh * price;
           const profit = gross - (sh * avgCost);
           const tax = profit > 0 ? profit * 0.05 : 0;
-          prevEl.innerHTML = `ขาย ${sh.toFixed(4)} หน่วย ➔ รับสุทธิ <b>฿${(gross - tax).toLocaleString()}</b> ${tax > 0 ? `(หักภาษีกำไร 5% = ฿${tax.toFixed(2)})` : ''}`;
+          prevEl.innerHTML = `ขาย ${sh.toFixed(4)} หน่วย ➔ รับสุทธิ <b>${(gross - tax).toLocaleString()} MTB</b> ${tax > 0 ? `(หักภาษีกำไร 5% = ${tax.toFixed(2)} MTB)` : ''}`;
         }
       };
 

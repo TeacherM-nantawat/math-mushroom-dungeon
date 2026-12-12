@@ -126,9 +126,10 @@ function openBossInspectModal(dungeon, G) {
 }
 
 export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onReload }) {
-  const { dungeons, tcgProfile, decks, cardMap, allCards } = bundle;
+  const { dungeons, tcgProfile, decks, cardMap, allCards, playerClass } = bundle;
   const activeDeck = decks.find((d) => d.id === tcgProfile.active_deck_id) || decks[0] || null;
   const playerDisplayName = profile?.full_name || 'ผู้เล่น';
+  const curStamina = Number(tcgProfile.game_stamina ?? 20);
 
   const renderTowerList = () => {
     const hasDeck = activeDeck && activeDeck.is_valid;
@@ -137,13 +138,16 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         <div class="dungeon-panel" style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:14px 18px;">
           <div>
             <h3 style="color:var(--arcane-gold-light); font-size:1rem; display:flex; align-items:center; gap:8px;">
-              ${iconHtml('castle', 18)} ดันเจี้ยนคณิตศาสตร์ (Dungeon)
+              ${iconHtml('castle', 18)} ดันเจี้ยนคณิตศาสตร์ (Dungeon PvE)
             </h3>
             <p style="font-size:0.78rem; color:var(--text-secondary);">
-              ปลดล็อกถึง: <b style="color:var(--spore-cyan);">ชั้นที่ ${tcgProfile.dungeon_floor}/10</b> &bull; ใช้ 2 พลังงานต่อการท้าทาย
+              ปลดล็อกถึง: <b style="color:var(--spore-cyan);">ชั้นที่ ${tcgProfile.dungeon_floor}/10</b> &bull; ใช้ <b>4 Stamina</b> (+1 พลังงานโลกจริงหากมี) &bull; จบแมตช์ฟื้น <b>+2 ความสุข</b> (2 ครั้ง/วัน)
             </p>
           </div>
-          <span class="badge-arcane badge-cyan font-num">พลังงานคงเหลือ: ${rpg.energy}</span>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;" class="font-num">
+            <span class="badge-arcane badge-gold">Stamina: ${curStamina}/20</span>
+            <span class="badge-arcane badge-cyan">คลาส: ${tcgProfile.class_selected && playerClass ? playerClass.name : 'ยังไม่เลือก'}</span>
+          </div>
         </div>
 
         ${!hasDeck ? `
@@ -155,7 +159,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap:10px;">
           ${dungeons.map((d) => {
             const unlocked = d.floor <= tcgProfile.dungeon_floor;
-            const canFight = unlocked && hasDeck && Number(rpg.energy) >= 2;
+            const canFight = unlocked && hasDeck && curStamina >= 4;
             return `
               <div class="dungeon-panel tcg-color-${d.boss_color}" style="padding:14px; opacity:${unlocked ? 1 : 0.5};">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
@@ -173,10 +177,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
                   </div>
                 </div>
                 <div class="font-num" style="font-size:0.72rem; color:#10b981; margin-bottom:8px;">
-                  รางวัล: +฿${Number(d.reward_cash).toLocaleString()} | +${d.reward_exp} EXP | +${d.reward_packs * 2} การ์ด
+                  รางวัล: +${Number(d.reward_cash).toLocaleString()} MTC | +${d.reward_exp} EXP | +${d.reward_packs * 2} การ์ด
                 </div>
                 <button class="${canFight ? 'btn-arcane' : 'btn-ghost'}" style="width:100%; padding:7px; font-size:0.78rem;" ${!canFight ? 'disabled' : ''} data-fight-floor="${d.floor}">
-                  ${unlocked ? (hasDeck ? `ท้าทายบอส (2${iconHtml('zap', 12)})` : 'ต้องจัดเด็ค 40 ใบ') : 'ยังไม่ปลดล็อก'}
+                  ${unlocked ? (hasDeck ? (curStamina >= 4 ? `ท้าทายบอส (4 Stamina)` : 'Stamina ไม่พอ') : 'ต้องจัดเด็ค 40 ใบ') : 'ยังไม่ปลดล็อก'}
                 </button>
               </div>
             `;
@@ -248,10 +252,16 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         reactionPrompt: '',
         reactionResolve: null
       },
-      logs: ['เตรียมเข้าสู่สนามประลอง! สุ่มสิทธิ์เริ่มก่อนเรียบร้อย'],
+      logs: [
+        'เตรียมเข้าสู่สนามประลอง! สุ่มสิทธิ์เริ่มก่อนเรียบร้อย',
+        ...(tcgProfile.class_selected && playerClass ? [`เปิดใช้งานคลาส ${playerClass.name}: ${playerClass.pve_summary}`] : [])
+      ],
       p: {
-        hp: Number(pDomain.hp), maxHp: Number(pDomain.hp), atk: Number(pDomain.atk),
-        domain: pDomain, domainAttacked: false, marks: 0, mana: 0,
+        hp: Number(pDomain.hp) + (tcgProfile.class_selected ? Number(playerClass?.bonus_hp || 0) : 0),
+        maxHp: Number(pDomain.hp) + (tcgProfile.class_selected ? Number(playerClass?.bonus_hp || 0) : 0),
+        atk: Number(pDomain.atk) + (tcgProfile.class_selected ? Number(playerClass?.bonus_atk || 0) : 0),
+        domain: pDomain, domainAttacked: false, marks: 0,
+        mana: tcgProfile.class_selected ? Number(playerClass?.bonus_start_mana || 0) : 0,
         deck: pDeck, hand: pDeck.splice(0, 5), field: [], fieldCard: null, graveyard: []
       },
       b: {
@@ -361,15 +371,19 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             }).filter(Boolean)
           : [];
 
+        const relaxTxt = Number(fin.relax_bonus || 0) > 0
+          ? `<div style="margin-top:6px; color:#5eead4;">พักผ่อนคลายเครียด: <b>+${fin.relax_bonus} ความสุขในโลกจริง!</b></div>`
+          : '';
         if (won) {
           await Swal.fire({
             icon: 'success',
             title: 'ชัยชนะในดันเจี้ยน!',
             html: `<p style="margin-bottom:10px;">${reason}</p>
               <div style="background:rgba(16,185,129,0.12); border:1px solid #10b981; padding:12px; border-radius:10px;" class="font-num">
-                เงินรางวัล: <b>+฿${Number(fin.reward_cash).toLocaleString()}</b><br>
+                แมตคอยรางวัล: <b>+${Number(fin.reward_mtc ?? fin.reward_cash ?? 0).toLocaleString()} MTC</b><br>
                 TCG EXP: <b>+${fin.reward_exp}</b> (Lv.${fin.new_level})<br>
                 โบนัสการ์ด: <b>${rewardCards.length || fin.reward_cards?.length || 0} ใบ</b>
+                ${relaxTxt}
               </div>`,
             confirmButtonText: rewardCards.length > 0 ? 'ดูหน้าการ์ดรางวัลเลย!' : 'ตกลง',
             confirmButtonColor: '#2dd4bf'
@@ -382,7 +396,11 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             return;
           }
         } else {
-          await Swal.fire({ icon: 'error', title: 'พ่ายแพ้!', text: reason || fin.message });
+          await Swal.fire({
+            icon: 'info',
+            title: 'พ่ายแพ้!',
+            html: `<p>${reason || fin.message}</p>${relaxTxt}`
+          });
         }
         onReload();
       } catch (err) {
@@ -435,6 +453,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       G.p.domainAttacked = false;
       G.p.field.forEach((u) => { u.summonedThisTurn = false; u.attacked = false; });
 
+      if (G.turn === 1 && G.firstPlayer === 'boss' && tcgProfile.class_selected && playerClass?.extra_draw_second) {
+        drawCard('player', 1, false);
+        addLog(`${playerClass.name}: เริ่มหลังจั่วเพิ่ม +1 ใบ!`);
+      }
       const skipT1Draw = G.turn === 1 && G.firstPlayer === 'player';
       if (skipT1Draw || G.p.deck.length === 0) {
         G.phase = 'Main';
@@ -635,7 +657,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       G.p.hand.splice(handIdx, 1);
 
       if (isUnitSummon) {
-        const fieldAtk = G.p.fieldCard?.effect_type === 'field_atk_boost' ? Number(G.p.fieldCard.effect_data?.atk || 1) : 0;
+        const clsUnitAtk = tcgProfile.class_selected ? Number(playerClass?.bonus_unit_atk || 0) : 0;
+        const fieldAtk = (G.p.fieldCard?.effect_type === 'field_atk_boost' ? Number(G.p.fieldCard.effect_data?.atk || 1) : 0) + clsUnitAtk;
         const fieldHp = G.p.fieldCard?.effect_type === 'field_hp_boost' ? Number(G.p.fieldCard.effect_data?.hp || 3) : 0;
         const unit = {
           ...card,
@@ -668,7 +691,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             addLog('Geometra Effect: เพิ่ม HP ให้ Unit รับ +1 Domain Mark!');
           }
         } else if (eff === 'damage_enemy_unit' && G.b.field[targetIdx]) {
-          const val = d.damage || 4;
+          const val = (d.damage || 4) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0);
           const targetName = G.b.field[targetIdx].name;
           G.b.field[targetIdx].curHp -= val;
           G.b.field = G.b.field.filter((u) => u.curHp > 0);
@@ -719,8 +742,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
         if (eff === 'draw') drawCard('player', d.count || 2, true, false);
         else if (eff === 'gain_mana') G.p.mana = Math.min(15, G.p.mana + (d.mana || 3));
-        else if (eff === 'direct_damage_enemy') G.b.hp -= (d.damage || 5);
-        else if (eff === 'heal_domain') G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 5));
+        else if (eff === 'direct_damage_enemy') G.b.hp -= ((d.damage || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
+        else if (eff === 'heal_domain') G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
         else if (eff === 'buff_all_atk') G.p.field.forEach((u) => { u.curAtk += (d.atk || 2); });
         else if (eff === 'buff_all_hp') {
           G.p.field.forEach((u) => { u.curHp += (d.hp || 3); });
@@ -770,7 +793,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         }
         G.p.mana -= card.mana_cost;
         G.p.hand.splice(handIdx, 1);
-        const fieldAtk = G.p.fieldCard?.effect_type === 'field_atk_boost' ? Number(G.p.fieldCard.effect_data?.atk || 1) : 0;
+        const clsUnitAtk = tcgProfile.class_selected ? Number(playerClass?.bonus_unit_atk || 0) : 0;
+        const fieldAtk = (G.p.fieldCard?.effect_type === 'field_atk_boost' ? Number(G.p.fieldCard.effect_data?.atk || 1) : 0) + clsUnitAtk;
         const fieldHp = G.p.fieldCard?.effect_type === 'field_hp_boost' ? Number(G.p.fieldCard.effect_data?.hp || 3) : 0;
         const unit = {
           ...card,
@@ -828,8 +852,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
         if (eff === 'draw') drawCard('player', d.count || 2, true, false);
         else if (eff === 'gain_mana') G.p.mana = Math.min(15, G.p.mana + (d.mana || 3));
-        else if (eff === 'direct_damage_enemy') G.b.hp -= (d.damage || 5);
-        else if (eff === 'heal_domain') G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 5));
+        else if (eff === 'direct_damage_enemy') G.b.hp -= ((d.damage || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
+        else if (eff === 'heal_domain') G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
         else if (eff === 'buff_all_atk') G.p.field.forEach((u) => { u.curAtk += (d.atk || 2); });
         else if (eff === 'buff_all_hp') {
           G.p.field.forEach((u) => { u.curHp += (d.hp || 3); });

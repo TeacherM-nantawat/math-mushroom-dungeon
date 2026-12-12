@@ -1,4 +1,5 @@
 import { iconHtml, refreshIcons } from '../lib/icons.js';
+import { setAmbientWorldMode } from '../main.js';
 import { logoutUser } from '../services/authService.js';
 import { checkAutoSchedules, getStudentDashboardBundle } from '../services/rpgService.js';
 import { renderStudentHomeTab } from './student/studentHomeTab.js';
@@ -64,7 +65,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
         <button class="nav-pill-btn" data-stutab="invest">${iconHtml('trending-up', 15)} หุ้น & ธุรกิจ</button>
         <button class="nav-pill-btn" data-stutab="luck">${iconHtml('sparkles', 15)} เสี่ยงโชค</button>
         <button class="nav-pill-btn" data-stutab="rank">${iconHtml('trophy', 15)} จัดอันดับ</button>
-        <button class="nav-pill-btn" data-stutab="tcg" style="border-color:rgba(245,158,11,0.45); color:var(--arcane-gold-light);">${iconHtml('swords', 15)} Math TCG</button>
+        <button class="nav-pill-btn" data-stutab="tcg" style="border-color:rgba(245,158,11,0.45); color:var(--arcane-gold-light);">${iconHtml('gamepad-2', 15)} Math World</button>
       </nav>
 
       <!-- Main Tab Viewport -->
@@ -81,7 +82,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
       <button data-stutab="invest">${iconHtml('trending-up', 18)}<span>ลงทุน</span></button>
       <button data-stutab="luck">${iconHtml('sparkles', 18)}<span>เสี่ยงโชค</span></button>
       <button data-stutab="rank">${iconHtml('trophy', 18)}<span>อันดับ</span></button>
-      <button data-stutab="tcg" style="color:var(--arcane-gold-light);">${iconHtml('swords', 18)}<span>TCG</span></button>
+      <button data-stutab="tcg" style="color:var(--arcane-gold-light);">${iconHtml('gamepad-2', 18)}<span>Math World</span></button>
     </nav>
   `;
 
@@ -99,6 +100,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
   document.getElementById('btn-stu-refresh').onclick = reloadAll;
   document.getElementById('btn-student-logout').onclick = async () => {
     document.body.classList.remove('tcg-immersive-mode');
+    setAmbientWorldMode('real');
     document.getElementById('quick-fab-root')?.remove();
     negativeCheckedThisSession = false;
     await logoutUser();
@@ -110,6 +112,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
   const switchStuTab = (tabName) => {
     activeStudentTab = tabName;
     document.body.classList.toggle('tcg-immersive-mode', tabName === 'tcg');
+    setAmbientWorldMode(tabName === 'tcg' ? 'mathworld' : 'real');
     document.querySelectorAll('[data-stutab]').forEach((b) => b.classList.toggle('active', b.dataset.stutab === tabName));
     window.scrollTo({ top: 0, behavior: 'smooth' });
 

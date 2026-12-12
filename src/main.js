@@ -10,21 +10,67 @@ import { renderStudentShell } from './components/studentShell.js';
 
 const rootEl = document.getElementById('app-root');
 
-function spawnMushroomSpores() {
+let currentAmbientMode = null;
+
+export function setAmbientWorldMode(mode = 'real') {
   const layer = document.getElementById('spore-layer');
-  if (!layer || layer.children.length > 0) return;
-  const colors = ['#2dd4bf', '#8b5cf6', '#f59e0b', '#10b981'];
-  for (let i = 0; i < 24; i++) {
-    const dot = document.createElement('div');
-    dot.className = 'spore-particle';
-    const size = 3 + Math.random() * 5;
-    dot.style.width = `${size}px`;
-    dot.style.height = `${size}px`;
-    dot.style.left = `${Math.random() * 100}vw`;
-    dot.style.backgroundColor = colors[i % colors.length];
-    dot.style.animationDuration = `${9 + Math.random() * 12}s`;
-    dot.style.animationDelay = `${Math.random() * 8}s`;
-    layer.appendChild(dot);
+  if (!layer) return;
+  if (currentAmbientMode === mode && layer.children.length > 0) return;
+  currentAmbientMode = mode;
+  layer.innerHTML = '';
+
+  if (mode === 'mathworld') {
+    const glyphs = ['π', '∞', '∑', '∫', '√', 'Δ', '✦', '◈'];
+    const colors = ['#38bdf8', '#c084fc', '#fcd34d', '#2dd4bf'];
+    for (let i = 0; i < 22; i++) {
+      const el = document.createElement('div');
+      const isGlyph = i % 2 === 0;
+      el.className = isGlyph ? 'mw-rune-particle font-display' : 'mw-shard-particle';
+      const clr = colors[i % colors.length];
+      el.style.left = `${Math.random() * 96}vw`;
+      el.style.color = clr;
+      el.style.animationDuration = `${6 + Math.random() * 8}s`;
+      el.style.animationDelay = `${Math.random() * 6}s`;
+      if (isGlyph) {
+        el.textContent = glyphs[i % glyphs.length];
+        el.style.fontSize = `${13 + Math.random() * 12}px`;
+      } else {
+        const size = 4 + Math.random() * 6;
+        el.style.width = `${size}px`;
+        el.style.height = `${size}px`;
+        el.style.backgroundColor = clr;
+      }
+      layer.appendChild(el);
+    }
+    return;
+  }
+
+  // โซนโลกจริง: ละอองสปอร์เห็ดเรืองแสง + สัญลักษณ์เศรษฐกิจนุ่มนวล
+  const realSymbols = ['MTB', '%', 'π', '∑'];
+  const colors = ['#2dd4bf', '#10b981', '#f59e0b', '#38bdf8'];
+  for (let i = 0; i < 22; i++) {
+    const clr = colors[i % colors.length];
+    if (i % 5 === 0) {
+      const sym = document.createElement('div');
+      sym.className = 'real-float-glyph font-num';
+      sym.textContent = realSymbols[(i / 5) % realSymbols.length];
+      sym.style.left = `${6 + Math.random() * 88}vw`;
+      sym.style.color = clr;
+      sym.style.animationDuration = `${12 + Math.random() * 10}s`;
+      sym.style.animationDelay = `${Math.random() * 8}s`;
+      layer.appendChild(sym);
+    } else {
+      const dot = document.createElement('div');
+      dot.className = 'spore-particle';
+      const size = 3 + Math.random() * 5;
+      dot.style.width = `${size}px`;
+      dot.style.height = `${size}px`;
+      dot.style.left = `${Math.random() * 100}vw`;
+      dot.style.backgroundColor = clr;
+      dot.style.animationDuration = `${9 + Math.random() * 12}s`;
+      dot.style.animationDelay = `${Math.random() * 8}s`;
+      layer.appendChild(dot);
+    }
   }
 }
 
@@ -65,7 +111,7 @@ function showLogin() {
 }
 
 async function bootstrap() {
-  spawnMushroomSpores();
+  setAmbientWorldMode('real');
   initGlobalCustomSelects();
   initPwaInstall();
   const { data } = await supabase.auth.getSession();

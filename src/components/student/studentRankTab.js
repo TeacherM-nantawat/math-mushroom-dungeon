@@ -11,7 +11,7 @@ export async function renderStudentRankTab(containerEl, { profile }) {
   try {
     const lb = await getLeaderboardBundle(profile.id);
 
-    const buildCard = (title, iconName, color, dataObj, prefix = '') => {
+    const buildCard = (title, iconName, color, dataObj, suffix = '') => {
       const rows = dataObj.top5.length === 0
         ? '<p style="font-size:0.8rem; color:var(--text-muted); text-align:center;">ยังไม่มีข้อมูล</p>'
         : dataObj.top5.map((s, i) => `
@@ -23,7 +23,7 @@ export async function renderStudentRankTab(containerEl, { profile }) {
                 <div style="font-weight:600; color:#fff; font-size:0.88rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${s.name}</div>
                 <div style="font-size:0.72rem; color:var(--text-secondary);">${s.classLabel}</div>
               </div>
-              <div class="font-num" style="font-weight:700; color:${color};">${prefix}${fmt(s.val)}</div>
+              <div class="font-num" style="font-weight:700; color:${color}; white-space:nowrap;">${fmt(s.val)}${suffix}</div>
             </div>
           `).join('');
 
@@ -33,9 +33,9 @@ export async function renderStudentRankTab(containerEl, { profile }) {
             <span style="color:${color};">${iconHtml(iconName, 18)}</span> ${title}
           </h4>
           ${rows}
-          <div style="margin-top:10px; background:rgba(45,212,191,0.1); border:1px solid var(--border-arcane); border-radius:10px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;" class="font-num">
+          <div style="margin-top:10px; background:rgba(45,212,191,0.1); border:1px solid var(--border-arcane); border-radius:10px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;" class="font-num">
             <span style="font-size:0.8rem;">อันดับของคุณ: <b style="color:var(--spore-cyan); font-size:1rem;">#${dataObj.myRank}</b></span>
-            <b style="color:#fff;">${prefix}${fmt(dataObj.myVal)}</b>
+            <b style="color:#fff; white-space:nowrap;">${fmt(dataObj.myVal)}${suffix}</b>
           </div>
         </div>
       `;
@@ -43,10 +43,10 @@ export async function renderStudentRankTab(containerEl, { profile }) {
 
     containerEl.innerHTML = `
       <div class="fade-in">
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:14px;">
-          ${buildCard('1. เศรษฐีเงินฝากธนาคาร', 'landmark', '#38bdf8', lb.bank, '฿')}
-          ${buildCard('2. นักลงทุนมือทอง', 'trending-up', '#ec4899', lb.invest, '฿')}
-          ${buildCard('3. มหาเศรษฐีความมั่งคั่งสุทธิ (Net Worth)', 'gem', '#10b981', lb.netWorth, '฿')}
+        <div class="rank-cards-grid">
+          ${buildCard('1. เศรษฐีเงินฝากธนาคาร', 'landmark', '#38bdf8', lb.bank, ' MTB')}
+          ${buildCard('2. นักลงทุนมือทอง', 'trending-up', '#ec4899', lb.invest, ' MTB')}
+          ${buildCard('3. มหาเศรษฐีความมั่งคั่งสุทธิ (Net Worth)', 'gem', '#10b981', lb.netWorth, ' MTB')}
           ${buildCard('4. อัจฉริยะประจำห้อง (ความรู้)', 'brain', '#60a5fa', lb.knowledge)}
           ${buildCard('5. ผู้เปี่ยมสุข (ความสุข)', 'smile', '#fcd34d', lb.happiness)}
           ${buildCard('6. ผู้ทรงอิทธิพล (เครดิต)', 'briefcase', '#a78bfa', lb.credit)}

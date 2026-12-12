@@ -182,7 +182,7 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
             <div><label>Mana Cost</label><input type="number" id="ac-mana" class="dungeon-input font-num" value="${prefill?.mana_cost ?? 2}" /></div>
             <div><label>ATK</label><input type="number" id="ac-atk" class="dungeon-input font-num" value="${prefill?.atk ?? 3}" /></div>
             <div><label>HP</label><input type="number" id="ac-hp" class="dungeon-input font-num" value="${prefill?.hp ?? 3}" /></div>
-            <div style="grid-column:1/-1;"><label style="color:#10b981;">ราคาขายคืนส่วนกลาง (฿)</label><input type="number" id="ac-sell" class="dungeon-input font-num" min="0" value="${prefill?.sell_price ?? 100}" /></div>
+            <div style="grid-column:1/-1;"><label style="color:#10b981;">ราคาขายคืนส่วนกลาง (MTC)</label><input type="number" id="ac-sell" class="dungeon-input font-num" min="0" value="${prefill?.sell_price ?? 100}" /></div>
             <div style="grid-column:1/-1;"><label style="color:#fcd34d;">ลิงก์รูปภาพการ์ด (URL หรือ ลิงก์ Google Drive ทั้ง 2 แบบ)</label><input type="text" id="ac-art" class="dungeon-input font-num" value="${prefill?.art_url || ''}" placeholder="https://..." /></div>
             <div style="grid-column:1/-1;"><label>คำอธิบายการ์ด</label><input type="text" id="ac-desc" class="dungeon-input" value="${prefill?.description || ''}" /></div>
           </div>
@@ -241,7 +241,7 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
             <div><label>ธาตุ / สีของบอส</label><select id="ad-color" class="dungeon-input">${['Yellow', 'Red', 'Blue', 'Multicolor'].map((cl) => `<option ${prefill?.boss_color === cl ? 'selected' : ''}>${cl}</option>`).join('')}</select></div>
             <div><label>ATK บอส</label><input type="number" id="ad-atk" class="dungeon-input font-num" value="${prefill?.boss_atk ?? 3}" /></div>
             <div><label>HP บอส</label><input type="number" id="ad-hp" class="dungeon-input font-num" value="${prefill?.boss_hp ?? 30}" /></div>
-            <div><label>รางวัลเงินสด (฿)</label><input type="number" id="ad-cash" class="dungeon-input font-num" value="${prefill?.reward_cash ?? 1000}" /></div>
+            <div><label>รางวัลแมตคอย (MTC)</label><input type="number" id="ad-cash" class="dungeon-input font-num" value="${prefill?.reward_cash ?? 1000}" /></div>
             <div><label>รางวัล TCG EXP</label><input type="number" id="ad-exp" class="dungeon-input font-num" value="${prefill?.reward_exp ?? 50}" /></div>
             <div style="grid-column:1/-1;"><label>จำนวนซองการ์ดโบนัส</label><input type="number" id="ad-packs" class="dungeon-input font-num" value="${prefill?.reward_packs ?? 1}" /></div>
             <div style="grid-column:1/-1;"><label style="color:#fcd34d;">ลิงก์รูปภาพบอส (URL หรือ Google Drive)</label><input type="text" id="ad-art" class="dungeon-input font-num" value="${prefill?.boss_art_url || ''}" placeholder="https://..." /></div>

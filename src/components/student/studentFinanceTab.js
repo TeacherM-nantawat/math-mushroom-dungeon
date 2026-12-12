@@ -48,8 +48,8 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
             <div style="width:${wPct}%; height:100%; background:linear-gradient(90deg, #38bdf8, #2dd4bf);"></div>
           </div>
           <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-secondary);" class="font-num">
-            <span>สะสม: <b style="color:#fff;">฿${fmt(b.welfareFund)}</b></span>
-            <span>เป้าหมาย: <b>฿${fmt(b.welfareGoal)}</b></span>
+            <span>สะสม: <b style="color:#fff;">${fmt(b.welfareFund)} MTB</b></span>
+            <span>เป้าหมาย: <b>${fmt(b.welfareGoal)} MTB</b></span>
           </div>
         </div>
 
@@ -58,11 +58,11 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
           <div style="font-size:0.75rem; color:var(--text-secondary); letter-spacing:1.2px; text-transform:uppercase; display:flex; align-items:center; gap:6px;">
             ${iconHtml('landmark', 15)} ยอดเงินฝากธนาคารรวม (สัปดาห์ที่ ${b.week})
           </div>
-          <div class="font-num" style="font-size:2rem; font-weight:700; color:#fff; margin:6px 0;">฿${fmt(totalBank)}</div>
+          <div class="font-num" style="font-size:2rem; font-weight:700; color:#fff; margin:6px 0;">${fmt(totalBank)} MTB</div>
 
           <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:0.85rem; border-top:1px solid rgba(255,255,255,0.15); padding-top:10px; margin-bottom:14px;" class="font-num">
-            <span>ออมทรัพย์ (1.5%/wk): <b style="color:var(--spore-cyan);">฿${fmt(saving)}</b></span>
-            <span>ฝากประจำรูปแบบเดียว (4%/wk): <b style="color:var(--arcane-gold-light);">฿${fmt(fixed)}</b></span>
+            <span>ออมทรัพย์ (1.5%/wk): <b style="color:var(--spore-cyan);">${fmt(saving)} MTB</b></span>
+            <span>ฝากประจำรูปแบบเดียว (4%/wk): <b style="color:var(--arcane-gold-light);">${fmt(fixed)} MTB</b></span>
           </div>
 
           <div class="bank-action-grid">
@@ -118,7 +118,7 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
                 <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.65); border:1px solid rgba(245,158,11,0.35); border-radius:10px; padding:10px 12px;">
                   <div>
                     <b style="color:#fff;">${r.borrowerName}</b> <span class="font-num" style="font-size:0.75rem; color:var(--text-secondary);">(${r.ref_code})</span>
-                    <div class="font-num" style="color:#fca5a5; font-weight:700;">ขอกู้ ฿${fmt(r.amount)} <span style="font-weight:400; font-size:0.74rem; color:#cbd5e1;">(${r.term_weeks || 4} สัปดาห์ · งวดละ ฿${fmt(r.weekly_payment || 0)})</span></div>
+                    <div class="font-num" style="color:#fca5a5; font-weight:700;">ขอกู้ ${fmt(r.amount)} MTB <span style="font-weight:400; font-size:0.74rem; color:#cbd5e1;">(${r.term_weeks || 4} สัปดาห์ · งวดละ ${fmt(r.weekly_payment || 0)} MTB)</span></div>
                   </div>
                   <div style="display:flex; gap:6px;">
                     <button class="btn-arcane" style="padding:6px 12px; font-size:0.78rem;" data-gua-id="${r.id}" data-gua-act="true">อนุมัติ</button>
@@ -134,7 +134,7 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
               b.myLoans.map((l) => `
                 <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px;">
                   <div>
-                    <b class="font-num" style="color:#fff;">฿${fmt(l.amount)}</b> <span style="font-size:0.75rem; color:var(--text-secondary);">(${l.ref_code} · ${l.term_weeks || 4} สัปดาห์ · ฿${fmt(l.weekly_payment || 0)}/wk)</span>
+                    <b class="font-num" style="color:#fff;">${fmt(l.amount)} MTB</b> <span style="font-size:0.75rem; color:var(--text-secondary);">(${l.ref_code} · ${l.term_weeks || 4} สัปดาห์ · ${fmt(l.weekly_payment || 0)} MTB/wk)</span>
                     <div style="font-size:0.75rem; color:var(--text-secondary);">ผู้ค้ำ: ${l.guarantorName}</div>
                   </div>
                   <span class="badge-arcane ${l.status.includes('ไม่อนุมัติ') ? 'badge-danger' : (l.status === 'ธนาคารอนุมัติ' ? 'badge-cyan' : 'badge-gold')}">${l.status}</span>
@@ -152,12 +152,12 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
       const r = await Swal.fire({
         title: 'ฝากเงินธนาคาร (ใช้ 1 พลังงาน)',
         html: `
-          <div style="font-size:0.84rem; margin-bottom:10px;">เงินสดพร้อมฝาก: <b style="color:#2dd4bf;">฿${fmt(rpg.cash)}</b></div>
+          <div style="font-size:0.84rem; margin-bottom:10px;">เงินสดพร้อมฝาก: <b style="color:#2dd4bf;">${fmt(rpg.cash)} MTB</b></div>
           <select id="dp-type" class="dungeon-input" style="margin-bottom:10px;">
             <option value="saving">บัญชีออมทรัพย์ (ถอนได้ตลอด ดอกเบี้ย 1.5%)</option>
             <option value="fixed">บัญชีฝากประจำแบบเดียว (ดอกเบี้ย 4% + ตั้งหักอัตโนมัติ)</option>
           </select>
-          <input type="text" inputmode="numeric" id="dp-amt" class="dungeon-input font-num" placeholder="ระบุจำนวนเงิน (฿)" />
+          <input type="text" inputmode="numeric" id="dp-amt" class="dungeon-input font-num" placeholder="ระบุจำนวนเงิน (MTB)" />
         `,
         showCancelButton: true,
         confirmButtonText: 'ยืนยันฝากเงิน',
@@ -181,10 +181,10 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
         title: 'ถอนเงินธนาคาร (ใช้ 1 พลังงาน)',
         html: `
           <select id="wd-type" class="dungeon-input" style="margin-bottom:10px;">
-            <option value="saving">ออมทรัพย์ (มี ฿${fmt(saving)})</option>
-            <option value="fixed">ฝากประจำ (มี ฿${fmt(fixed)} — ปลดล็อกสัปดาห์ที่ 12)</option>
+            <option value="saving">ออมทรัพย์ (มี ${fmt(saving)} MTB)</option>
+            <option value="fixed">ฝากประจำ (มี ${fmt(fixed)} MTB — ปลดล็อกสัปดาห์ที่ 12)</option>
           </select>
-          <input type="text" inputmode="numeric" id="wd-amt" class="dungeon-input font-num" placeholder="ระบุจำนวนเงินถอน (฿)" />
+          <input type="text" inputmode="numeric" id="wd-amt" class="dungeon-input font-num" placeholder="ระบุจำนวนเงินถอน (MTB)" />
         `,
         showCancelButton: true,
         confirmButtonText: 'ยืนยันถอนเงิน',
@@ -222,14 +222,14 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
         title: 'โอนเงิน (ใช้ 2 พลังงาน + ค่าธรรมเนียม 2%)',
         html: `
           <select id="tf-src" class="dungeon-input" style="margin-bottom:10px;">
-            <option value="cash">เงินสด (มี ฿${fmt(rpg.cash)})</option>
-            <option value="saving">ออมทรัพย์ (มี ฿${fmt(saving)})</option>
+            <option value="cash">เงินสด (มี ${fmt(rpg.cash)} MTB)</option>
+            <option value="saving">ออมทรัพย์ (มี ${fmt(saving)} MTB)</option>
           </select>
           <input type="text" id="tf-rec-search" class="dungeon-input" placeholder="ค้นหาผู้รับโอน (ชื่อ / รหัสสมาชิก / ชั้น)..." style="margin-bottom:8px;" />
           <select id="tf-rec" class="dungeon-input" style="margin-bottom:10px;">
             ${renderPeerOpts('')}
           </select>
-          <input type="text" inputmode="numeric" id="tf-amt" class="dungeon-input font-num" placeholder="จำนวนเงินที่ต้องการโอน (฿)" />
+          <input type="text" inputmode="numeric" id="tf-amt" class="dungeon-input font-num" placeholder="จำนวนเงินที่ต้องการโอน (MTB)" />
           <div id="tf-fee-preview" style="font-size:0.8rem; color:#fcd34d; margin-top:8px;"></div>
         `,
         showCancelButton: true,
@@ -244,7 +244,7 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
           amtEl.addEventListener('input', () => {
             const v = parseCommaNum(amtEl.value);
             const fee = Math.ceil(v * 0.02);
-            document.getElementById('tf-fee-preview').innerHTML = v > 0 ? `ค่าธรรมเนียม 2%: ฿${fmt(fee)} | หักรวม: <b>฿${fmt(v + fee)}</b>` : '';
+            document.getElementById('tf-fee-preview').innerHTML = v > 0 ? `ค่าธรรมเนียม 2%: ${fmt(fee)} MTB | หักรวม: <b>${fmt(v + fee)} MTB</b>` : '';
           });
 
           searchEl.addEventListener('input', () => {
@@ -287,7 +287,7 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
         html: `
           <div style="text-align:left; font-size:0.82rem; display:grid; gap:8px;">
             <div>
-              <label style="color:var(--text-secondary);">จำนวนเงินที่ขอกู้ (฿)</label>
+              <label style="color:var(--text-secondary);">จำนวนเงินที่ขอกู้ (MTB)</label>
               <input type="text" inputmode="numeric" id="ln-amt" class="dungeon-input font-num" placeholder="ระบุจำนวนเงิน เช่น 10,000" style="margin-top:4px;" />
             </div>
             <div>
@@ -330,9 +330,9 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
             const firstPrin = Math.max(0, pmt - firstInt);
             const totalPay = pmt * n;
             prevEl.innerHTML = `
-              <div>หักอัตโนมัติทุกวันศุกร์ 17:00 น.: <b style="color:#fcd34d; font-size:0.95rem;">฿${fmt(pmt)} / สัปดาห์</b></div>
-              <div style="margin-top:3px;">งวดแรก: <span style="color:#2dd4bf;">หักเงินต้น ฿${fmt(firstPrin)}</span> + <span style="color:#fca5a5;">ดอกเบี้ย 7% ฿${fmt(firstInt)}</span></div>
-              <div style="margin-top:2px; color:#94a3b8;">รวมชำระตลอด ${n} สัปดาห์ ~฿${fmt(totalPay)} (ดอกเบี้ยรวม ~฿${fmt(Math.max(0, totalPay - P))})</div>
+              <div>หักอัตโนมัติทุกวันศุกร์ 17:00 น.: <b style="color:#fcd34d; font-size:0.95rem;">${fmt(pmt)} MTB / สัปดาห์</b></div>
+              <div style="margin-top:3px;">งวดแรก: <span style="color:#2dd4bf;">หักเงินต้น ${fmt(firstPrin)} MTB</span> + <span style="color:#fca5a5;">ดอกเบี้ย 7% ${fmt(firstInt)} MTB</span></div>
+              <div style="margin-top:2px; color:#94a3b8;">รวมชำระตลอด ${n} สัปดาห์ ~${fmt(totalPay)} MTB (ดอกเบี้ยรวม ~${fmt(Math.max(0, totalPay - P))} MTB)</div>
             `;
           };
 
@@ -361,7 +361,7 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
       if (Number(rpg.debt) <= 0) return Swal.fire('ไม่มีหนี้สิน', 'คุณไม่มีหนี้สินค้างชำระในขณะนี้', 'info');
       const r = await Swal.fire({
         title: 'ชำระหนี้ธนาคาร (ใช้ 1 พลังงาน)',
-        html: `<div style="margin-bottom:10px;">หนี้คงค้าง: <b style="color:#ef4444;">฿${fmt(rpg.debt)}</b> | เงินสด: <b style="color:#2dd4bf;">฿${fmt(rpg.cash)}</b></div>
+        html: `<div style="margin-bottom:10px;">หนี้คงค้าง: <b style="color:#ef4444;">${fmt(rpg.debt)} MTB</b> | เงินสด: <b style="color:#2dd4bf;">${fmt(rpg.cash)} MTB</b></div>
                <input type="text" inputmode="numeric" id="pd-amt" class="dungeon-input font-num" value="${Math.min(Number(rpg.debt), Math.max(0, Number(rpg.cash)))}" />`,
         showCancelButton: true,
         confirmButtonText: 'ชำระหนี้เลย',

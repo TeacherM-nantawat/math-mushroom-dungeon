@@ -79,27 +79,27 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
         <div class="wealth-grid" style="margin-bottom:12px;">
           <div class="wealth-card wealth-highlight">
             <div class="wealth-label">${iconHtml('gem', 14)} ความมั่งคั่งสุทธิ (Net Worth)</div>
-            <div class="wealth-val font-num" style="color:var(--arcane-gold-light);">฿${fmt(rpg.net_worth)}</div>
+            <div class="wealth-val font-num" style="color:var(--arcane-gold-light);">${fmt(rpg.net_worth)} MTB</div>
           </div>
           <div class="wealth-card">
             <div class="wealth-label">${iconHtml('coins', 14)} เงินสด (Cash)</div>
-            <div class="wealth-val font-num" style="color:var(--spore-cyan);">฿${fmt(rpg.cash)}</div>
+            <div class="wealth-val font-num" style="color:var(--spore-cyan);">${fmt(rpg.cash)} MTB</div>
           </div>
           <div class="wealth-card">
             <div class="wealth-label">${iconHtml('landmark', 14)} เงินฝากธนาคาร (Saving + Fixed)</div>
-            <div class="wealth-val font-num">฿${fmt(Number(rpg.bank_saving || 0) + Number(rpg.bank_fixed || 0))}</div>
+            <div class="wealth-val font-num">${fmt(Number(rpg.bank_saving || 0) + Number(rpg.bank_fixed || 0))} MTB</div>
           </div>
           <div class="wealth-card">
             <div class="wealth-label">${iconHtml('trending-up', 14)} มูลค่าการลงทุน (Invest)</div>
-            <div class="wealth-val font-num" style="color:#38bdf8;">฿${fmt(rpg.invest_value)}</div>
+            <div class="wealth-val font-num" style="color:#38bdf8;">${fmt(rpg.invest_value)} MTB</div>
           </div>
           <div class="wealth-card">
             <div class="wealth-label">${iconHtml('file-warning', 14)} หนี้สินคงค้าง (Debt)</div>
-            <div class="wealth-val font-num" style="color:var(--crimson-danger);">฿${fmt(rpg.debt)}</div>
+            <div class="wealth-val font-num" style="color:var(--crimson-danger);">${fmt(rpg.debt)} MTB</div>
           </div>
           <div class="wealth-card">
             <div class="wealth-label">${iconHtml('piggy-bank', 14)} กองทุนบำนาญสะสม (Week 20)</div>
-            <div class="wealth-val font-num" style="color:#a78bfa;">฿${fmt(rpg.pension_total)}</div>
+            <div class="wealth-val font-num" style="color:#a78bfa;">${fmt(rpg.pension_total)} MTB</div>
           </div>
         </div>
 
@@ -116,14 +116,14 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
             const prinPart = Math.max(0, Math.round((actualPay - intPart) * 100) / 100);
             return `
               <div style="display:flex; justify-content:space-around; flex-wrap:wrap; gap:8px; font-size:0.84rem;" class="font-num">
-                <span>ฝากประจำ: <b style="color:#fca5a5;">฿${fmt(Math.abs(rpg.deduct_fixed || 0))}</b></span>
+                <span>ฝากประจำ: <b style="color:#fca5a5;">${fmt(Math.abs(rpg.deduct_fixed || 0))} MTB</b></span>
                 <span>
-                  หักหนี้: <b style="color:#fca5a5;">฿${fmt(dedDebt)}</b>
+                  หักหนี้: <b style="color:#fca5a5;">${fmt(dedDebt)} MTB</b>
                   ${debtVal > 0 && dedDebt > 0
-                    ? `<span style="font-size:0.74rem; color:#cbd5e1;"> (ต้น ฿${fmt(prinPart)} + ดอก ฿${fmt(intPart)})</span>`
+                    ? `<span style="font-size:0.74rem; color:#cbd5e1;"> (ต้น ${fmt(prinPart)} MTB + ดอก ${fmt(intPart)} MTB)</span>`
                     : ''}
                 </span>
-                <span>บำนาญ: <b style="color:#fca5a5;">฿${fmt(Math.abs(rpg.deduct_pension || 0))}</b></span>
+                <span>บำนาญ: <b style="color:#fca5a5;">${fmt(Math.abs(rpg.deduct_pension || 0))} MTB</b></span>
               </div>
             `;
           })()}
@@ -140,7 +140,7 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
   const formatEventSummary = (ev) => {
     const parts = [];
     const sign = (v) => (Number(v) > 0 ? `+${v}` : `${v}`);
-    if (Number(ev.money)) parts.push(`${Number(ev.money) > 0 ? '+' : '-'}฿${fmt(Math.abs(ev.money))}`);
+    if (Number(ev.money)) parts.push(`${Number(ev.money) > 0 ? '+' : '-'}${fmt(Math.abs(ev.money))} MTB`);
     if (Number(ev.energy)) parts.push(`พลังงาน${sign(ev.energy)}`);
     if (Number(ev.knowledge)) parts.push(`ความรู้${sign(ev.knowledge)}`);
     if (Number(ev.happiness)) parts.push(`ความสุข${sign(ev.happiness)}`);
@@ -178,7 +178,7 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
         const pct = getStockPct(s);
         const clr = pct > 0 ? '#10b981' : (pct < 0 ? '#ef4444' : '#94a3b8');
         const pctStr = `${pct > 0 ? '+' : ''}${pct}%`;
-        return `<b>${s.symbol}</b> ฿${Number(s.current_price).toLocaleString()} (<b style="color:${clr};">${pctStr}</b>)`;
+        return `<b>${s.symbol}</b> ${Number(s.current_price).toLocaleString()} MTB (<b style="color:${clr};">${pctStr}</b>)`;
       }).join(' &bull; ');
       return `<span class="badge-arcane badge-cyan" style="padding:2px 8px; font-size:0.68rem; margin-right:6px;">${label}</span><span class="font-num">${txt}</span>`;
     };
@@ -238,7 +238,7 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
               return `
                 <tr>
                   <td><b>${s.symbol}</b><br><span style="font-size:0.72rem; color:var(--text-secondary);">${s.name}</span></td>
-                  <td class="font-num">฿${Number(s.current_price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                  <td class="font-num">${Number(s.current_price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MTB</td>
                   <td class="font-num" style="color:${clr}; font-weight:700;">${pct > 0 ? '+' : ''}${pct}%</td>
                 </tr>
               `;
@@ -335,7 +335,7 @@ async function openTitlesModal(onReload) {
           <div style="flex:1; text-align:left;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
               <b style="color:${isUnlocked ? '#fff' : '#94a3b8'}; font-size:0.9rem;">${showName}</b>
-              ${isUnlocked ? `<span class="badge-arcane badge-gold font-num">฿${Number(t.rewardCash || 0).toLocaleString()}</span>` : ''}
+              ${isUnlocked ? `<span class="badge-arcane badge-gold font-num">${Number(t.rewardCash || 0).toLocaleString()} MTB</span>` : ''}
             </div>
             <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;">${showDesc}</div>
             <div style="font-size:0.72rem; margin-top:4px; color:${isEquipped ? '#10b981' : (isUnlocked ? '#38bdf8' : '#ef4444')};">
@@ -527,7 +527,7 @@ async function openUpgradeStatsModal(maxPts, onReload) {
     { id: 'upg-happiness', label: 'ความสุข (+1)', icon: 'smile', color: '#10b981' },
     { id: 'upg-credit', label: 'เครดิต (+1)', icon: 'briefcase', color: '#a78bfa' },
     { id: 'upg-luck', label: 'โชค (+1)', icon: 'clover', color: '#2dd4bf' },
-    { id: 'upg-money', label: 'แลกเงิน (1:1,000฿)', icon: 'coins', color: '#fcd34d', gold: true }
+    { id: 'upg-money', label: 'แลกเงิน (1:1,000 MTB)', icon: 'coins', color: '#fcd34d', gold: true }
   ];
 
   const res = await Swal.fire({

@@ -6,7 +6,7 @@ import {
   subscribePvpRoom, subscribeLobbyRooms
 } from '../../services/pvpService.js';
 import { CARD_BACK_IMAGE_URL, normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
-import { recordTcgMatch } from '../../services/tcgService.js';
+import { recordTcgMatch, claimPvpMatchReward } from '../../services/tcgService.js';
 
 let activeRoomUnsub = null;
 let activeLobbyUnsub = null;
@@ -116,7 +116,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
               ${iconHtml('swords', 20)} สนามประลองท้าดวล PvP (1v1 Real-time)
             </h3>
             <p style="font-size:0.8rem; color:var(--text-secondary);">
-              ผู้ชนะรับ <b>+฿2,500 & +100 TCG EXP</b> | ผู้แพ้รับปลอบใจ <b>+฿500 & +30 TCG EXP</b>
+              ใช้เด็คสู้กันตรงๆ (ไม่มีบัฟคลาส) &bull; ผู้ชนะรับ <b>+2,500 MTC & +100 EXP</b> | ผู้แพ้รับ <b>+500 MTC & +30 EXP</b> (+2 ความสุข)
             </p>
           </div>
           <button class="btn-gold" id="btn-pvp-create" ${!hasValidDeck ? 'disabled' : ''}>
@@ -246,12 +246,17 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
         return;
       }
 
-      // 2. จบเกมแล้ว -> บันทึกประวัติละเอียดและแสดงผลลัพธ์
+      // 2. จบเกมแล้ว -> รับ MTC + ความสุข + บันทึกประวัติ
       if (room.status === 'finished') {
         cleanupSubscriptions();
         const iWon = room.winner_id === profile.id;
+        let relaxBonus = 0;
         if (!savedPvpMatchIds.has(room.id) && room.game_state?.players) {
           savedPvpMatchIds.add(room.id);
+          try {
+            const pvpRes = await claimPvpMatchReward(room.id);
+            relaxBonus = Number(pvpRes?.relax_bonus || 0);
+          } catch (e) {}
           const stFin = room.game_state;
           const mRole = room.host_id === profile.id ? 'host' : 'guest';
           const oRole = mRole === 'host' ? 'guest' : 'host';
@@ -273,12 +278,13 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
             logs: stFin.logs || []
           });
         }
+        const relaxTxt = relaxBonus > 0 ? `<div style="margin-top:6px; color:#5eead4;">พักผ่อนคลายเครียด: <b>+${relaxBonus} ความสุขในโลกจริง!</b></div>` : '';
         await Swal.fire({
           icon: iWon ? 'success' : 'info',
           title: iWon ? 'ชัยชนะในการดวล PvP!' : 'จบการดวล PvP',
-          html: iWon
-            ? `<p>คุณเอาชนะคู่ต่อสู้สำเร็จ!</p><div style="margin-top:10px; color:#10b981; font-weight:700;">ได้รับ +฿2,500 และ +100 TCG EXP</div>`
-            : `<p>คุณพ่ายแพ้ในการดวลครั้งนี้</p><div style="margin-top:10px; color:#fcd34d; font-weight:700;">ได้รับรางวัลปลอบใจ +฿500 และ +30 TCG EXP</div>`,
+          html: (iWon
+            ? `<p>คุณเอาชนะคู่ต่อสู้สำเร็จ!</p><div style="margin-top:10px; color:#10b981; font-weight:700;">ได้รับ +2,500 MTC และ +100 EXP</div>`
+            : `<p>คุณพ่ายแพ้ในการดวลครั้งนี้</p><div style="margin-top:10px; color:#fcd34d; font-weight:700;">ได้รับรางวัลปลอบใจ +500 MTC และ +30 EXP</div>`) + relaxTxt,
           confirmButtonText: 'กลับสู่ล็อบบี้',
           confirmButtonColor: '#2dd4bf'
         });

@@ -43,8 +43,13 @@ export function renderCardMiniHtml(card, extraFooter = '') {
   `;
 }
 
-export function renderTcgGachaPane(containerEl, { rpg, onReload }) {
+export function renderTcgGachaPane(containerEl, { rpg, tcgProfile = {}, classInfo = null, onReload }) {
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+  const coins = Number(tcgProfile.game_coins || 0);
+  const discPct = Number(classInfo?.pack_discount_pct || 0);
+  const luckBoost = Number(classInfo?.bonus_luck_pct || 0);
+  const p1Price = Math.round(1000 * (1 - discPct / 100));
+  const p5Price = Math.round(4500 * (1 - discPct / 100));
 
   containerEl.innerHTML = `
     <div class="dungeon-panel fade-in" style="text-align:center;">
@@ -53,22 +58,23 @@ export function renderTcgGachaPane(containerEl, { rpg, onReload }) {
       </div>
       <h3 style="color:#fff; font-size:1.25rem; margin-bottom:4px;">สุ่มซองการ์ด Core Set 1.0</h3>
       <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:14px;">
-        1 ซอง บรรจุการ์ด 5 ใบ (ใบที่ 5 การันตีระดับ R ขึ้นไปเสมอ!) &bull; เงินสดของคุณ: <b class="font-num" style="color:var(--spore-cyan);">฿${fmt(rpg.cash)}</b>
+        1 ซอง บรรจุการ์ด 5 ใบ (ใบที่ 5 การันตีระดับ R ขึ้นไปเสมอ!) &bull; แมตคอยของคุณ: <b class="font-num" style="color:var(--spore-cyan);">${fmt(coins)} MTC</b>
+        ${discPct > 0 ? `<br><span class="badge-arcane badge-gold" style="margin-top:4px;">ส่วนลดคลาส ${classInfo.name}: ลด ${discPct}%</span>` : ''}
       </p>
 
       <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap; max-width:480px; margin:0 auto 18px;">
-        <button class="btn-arcane" id="btn-tcg-pack-1" style="flex:1; min-width:170px;" ${Number(rpg.cash) < 1000 ? 'disabled' : ''}>
-          ${iconHtml('sparkles', 16)} เปิด 1 ซอง (฿1,000)
+        <button class="btn-arcane" id="btn-tcg-pack-1" style="flex:1; min-width:170px;" ${coins < p1Price ? 'disabled' : ''}>
+          ${iconHtml('sparkles', 16)} เปิด 1 ซอง (${fmt(p1Price)} MTC)
         </button>
-        <button class="btn-gold" id="btn-tcg-pack-5" style="flex:1; min-width:170px;" ${Number(rpg.cash) < 4500 ? 'disabled' : ''}>
-          ${iconHtml('flame', 16)} เปิด 5 ซอง (฿4,500)
+        <button class="btn-gold" id="btn-tcg-pack-5" style="flex:1; min-width:170px;" ${coins < p5Price ? 'disabled' : ''}>
+          ${iconHtml('flame', 16)} เปิด 5 ซอง (${fmt(p5Price)} MTC)
         </button>
       </div>
 
-      <div style="max-width:440px; margin:0 auto; text-align:left; background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; font-size:0.78rem; color:var(--text-secondary);">
-        <b style="color:var(--arcane-gold-light); display:block; margin-bottom:4px;">อัตราการดรอปการ์ด (บวกโบนัสจากค่าโชค: ${rpg.luck || 0})</b>
+      <div style="max-width:460px; margin:0 auto; text-align:left; background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; font-size:0.78rem; color:var(--text-secondary);">
+        <b style="color:var(--arcane-gold-light); display:block; margin-bottom:4px;">อัตราการดรอปการ์ด (โชคโลกจริง: ${rpg.luck || 0} | โบนัสคลาส: +${luckBoost}%)</b>
         <div>ใบที่ 1–4: C (58%), UC (30%), R (9.5%), SR (2.1%), UR (0.4%)</div>
-        <div>ใบที่ 5 (การันตี): R (82%), SR (15%), UR (3%) + โบนัสจากค่าโชค</div>
+        <div>ใบที่ 5 (การันตี): R (82%), SR (15%), UR (3%) + โบนัสโชค & คลาส</div>
       </div>
     </div>
   `;

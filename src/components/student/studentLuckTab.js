@@ -146,7 +146,7 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
                             onerror="if(!this.dataset.fb && this.dataset.fallback){this.dataset.fb='1';this.src=this.dataset.fallback;}else{this.style.display='none';}" />`
                     : ''}
                   <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; text-align:left;" class="font-num">
-                    <div class="stat-tile"><span>เงินสด</span><b style="color:${statColor(card.money)};">${card.money >= 0 ? '+' : ''}฿${fmt(card.money)}</b></div>
+                    <div class="stat-tile"><span>เงินสด</span><b style="color:${statColor(card.money)};">${card.money >= 0 ? '+' : ''}${fmt(card.money)} MTB</b></div>
                     <div class="stat-tile"><span>พลังงาน</span><b style="color:${statColor(card.energy)};">${card.energy >= 0 ? '+' : ''}${card.energy}</b></div>
                     <div class="stat-tile"><span>ความรู้</span><b style="color:${statColor(card.knowledge)};">${card.knowledge >= 0 ? '+' : ''}${card.knowledge}</b></div>
                     <div class="stat-tile"><span>ความสุข</span><b style="color:${statColor(card.happiness)};">${card.happiness >= 0 ? '+' : ''}${card.happiness}</b></div>
@@ -188,7 +188,7 @@ async function loadLottoUI(paneEl, profile, rpg, onReload) {
           </select>
           <input type="text" id="lt-num" class="dungeon-input font-num" maxlength="6" placeholder="000000" style="text-align:center; font-size:1.7rem; letter-spacing:8px; margin-bottom:10px;" />
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <span style="font-size:0.85rem; color:var(--text-secondary);">จำนวน (ใบละ ฿80):</span>
+            <span style="font-size:0.85rem; color:var(--text-secondary);">จำนวน (ใบละ 80 MTB):</span>
             <input type="number" id="lt-qty" class="dungeon-input font-num" value="1" min="1" style="width:90px; text-align:center;" />
           </div>
           <div style="display:flex; gap:10px;">
@@ -247,14 +247,14 @@ async function loadLottoUI(paneEl, profile, rpg, onReload) {
               หากถูกจะได้รับสุทธิ${qty > 1 ? ` (${qty} ใบ)` : ' (หักภาษี 0.5%)'}
             </div>
             <div class="font-num" style="font-size:1.12rem; font-weight:700; color:${p.accent}; margin:2px 0;">
-              ฿${totalNet.toLocaleString('en-US')}
+              ${totalNet.toLocaleString('en-US')} MTB
             </div>
             <div class="font-num" style="font-size:0.72rem; color:#cbd5e1;">
-              มูลค่ารางวัลเต็ม: <b style="color:#fff;">฿${totalFull.toLocaleString('en-US')}</b>
+              มูลค่ารางวัลเต็ม: <b style="color:#fff;">${totalFull.toLocaleString('en-US')} MTB</b>
             </div>
             ${qty > 1 ? `
               <div class="font-num" style="font-size:0.65rem; color:var(--text-muted); margin-top:3px;">
-                ต่อ 1 ใบ: เต็ม ฿${unitFull.toLocaleString('en-US')} / รับ ฿${unitNet.toLocaleString('en-US')}
+                ต่อ 1 ใบ: เต็ม ${unitFull.toLocaleString('en-US')} / รับ ${unitNet.toLocaleString('en-US')} MTB
               </div>
             ` : ''}
           </div>
@@ -299,7 +299,7 @@ async function loadLottoUI(paneEl, profile, rpg, onReload) {
         const eCost = totalQty > 3 ? 3 : 1;
         box.innerHTML = `
           ${rows}
-          <div style="margin:10px 0; font-size:0.88rem;">รวม ${totalQty} ใบ = <b class="font-num" style="color:var(--arcane-gold-light);">฿${cost.toLocaleString()}</b> (ใช้ ${eCost} พลังงาน)</div>
+          <div style="margin:10px 0; font-size:0.88rem;">รวม ${totalQty} ใบ = <b class="font-num" style="color:var(--arcane-gold-light);">${cost.toLocaleString()} MTB</b> (ใช้ ${eCost} พลังงาน)</div>
           <button class="btn-gold" id="btn-lt-checkout" style="width:100%;">ยืนยันซื้อสลากทั้งหมด</button>
         `;
         box.querySelectorAll('[data-rm-lt]').forEach((b) => {

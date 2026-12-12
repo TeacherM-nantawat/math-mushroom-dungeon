@@ -67,7 +67,7 @@ export async function checkAndHealNegativeStats(onReload) {
       await Swal.fire({
         icon: 'warning',
         title: 'แจ้งเตือนสถานะติดลบ!',
-        html: `ระบบได้หัก <b>พอยต์ (${res.pts_used})</b> และ <b>เงินสด (฿${Number(res.money_paid).toLocaleString()})</b> เพื่อรักษาสถานะให้กลับมาปกติเรียบร้อยแล้ว`,
+        html: `ระบบได้หัก <b>พอยต์ (${res.pts_used})</b> และ <b>เงินสด (${Number(res.money_paid).toLocaleString()} MTB)</b> เพื่อรักษาสถานะให้กลับมาปกติเรียบร้อยแล้ว`,
         confirmButtonColor: '#2dd4bf'
       });
       onReload();
@@ -75,7 +75,7 @@ export async function checkAndHealNegativeStats(onReload) {
       await Swal.fire({
         icon: 'error',
         title: 'เงินและพอยต์ไม่พอรักษา!',
-        html: `ระบบดึงพอยต์ (${res.pts_used}) และเงินสด (฿${Number(res.money_paid).toLocaleString()}) ไปแล้ว แต่สถานะยังติดลบอยู่ <b>${res.remaining_deficit} หน่วย</b><br>กรุณาส่งงานพิเศษผ่านเมนูด่วนเพื่อรับพอยต์มาฟื้นฟูครับ`,
+        html: `ระบบดึงพอยต์ (${res.pts_used}) และเงินสด (${Number(res.money_paid).toLocaleString()} MTB) ไปแล้ว แต่สถานะยังติดลบอยู่ <b>${res.remaining_deficit} หน่วย</b><br>กรุณาส่งงานพิเศษผ่านเมนูด่วนเพื่อรับพอยต์มาฟื้นฟูครับ`,
         confirmButtonColor: '#ef4444'
       });
     }
@@ -117,7 +117,7 @@ export async function openCheckinModal(checkin, onReload) {
   const r = await Swal.fire({
     title: 'เช็คอินรายวัน 30 วัน',
     html: `
-      <p style="font-size:0.8rem; margin-bottom:10px;">วันที่ 5, 10, 15, 20, 25 แจกเงินสด + พอยต์สเตตัส! วันที่ 30 แจกแจ็กพอต ฿15,000 + โชค +5 + พอยต์ +3</p>
+      <p style="font-size:0.8rem; margin-bottom:10px;">วันที่ 5, 10, 15, 20, 25 แจกเงินสด + พอยต์สเตตัส! วันที่ 30 แจกแจ็กพอต 15,000 MTB + โชค +5 + พอยต์ +3</p>
       ${gridHtml}
     `,
     showCancelButton: true,
@@ -202,7 +202,7 @@ export async function openShopModal(profile, rpg, onReload) {
             </div>
           </div>
           <div style="text-align:right; flex-shrink:0;">
-            <div class="font-num" style="color:var(--arcane-gold-light); font-weight:700; margin-bottom:4px;">฿${Number(it.price).toLocaleString()}</div>
+            <div class="font-num" style="color:var(--arcane-gold-light); font-weight:700; margin-bottom:4px;">${Number(it.price).toLocaleString()} MTB</div>
             <button class="btn-arcane" style="padding:6px 12px; font-size:0.78rem;" ${!canBuy ? 'disabled' : ''}
               data-buy-item="${it.code}" data-name="${safeName}" data-price="${it.price}" data-rem="${it.remains}"
               data-pic="${imgUrl}" data-fb="${fbUrl}">ซื้อ</button>
@@ -214,7 +214,7 @@ export async function openShopModal(profile, rpg, onReload) {
     await Swal.fire({
       title: 'ร้านค้าสหกรณ์ดันเจี้ยน',
       html: `
-        <div style="margin-bottom:12px; font-size:0.88rem;">เงินสดของคุณ: <b class="font-num" style="color:var(--spore-cyan);">฿${Number(rpg.cash).toLocaleString()}</b></div>
+        <div style="margin-bottom:12px; font-size:0.88rem;">เงินสดของคุณ: <b class="font-num" style="color:var(--spore-cyan);">${Number(rpg.cash).toLocaleString()} MTB</b></div>
         <div style="max-height:52vh; overflow-y:auto; padding-right:4px;">${itemsHtml || '<p style="color:var(--text-muted);">ยังไม่มีสินค้าในร้านค้า (ครูสามารถนำเข้าผ่าน CSV ได้)</p>'}</div>
       `,
       showConfirmButton: false,
@@ -243,7 +243,7 @@ export async function openShopModal(profile, rpg, onReload) {
                             onerror="if(!this.dataset.fb && this.dataset.fallback){this.dataset.fb='1';this.src=this.dataset.fallback;}else{this.style.display='none';}" />`
                     : ''}
                   <div style="font-size:0.84rem; margin-bottom:10px;">
-                    ราคาชิ้นละ <b class="font-num" style="color:var(--arcane-gold-light);">฿${price.toLocaleString()}</b> &bull; ซื้อได้อีก <b class="font-num" style="color:var(--spore-cyan);">${rem}</b> ชิ้น
+                    ราคาชิ้นละ <b class="font-num" style="color:var(--arcane-gold-light);">${price.toLocaleString()} MTB</b> &bull; ซื้อได้อีก <b class="font-num" style="color:var(--spore-cyan);">${rem}</b> ชิ้น
                   </div>
                   <div style="max-width:220px; margin:0 auto;">
                     <input type="number" id="shop-buy-qty" class="dungeon-input font-num" value="1" min="1" max="${rem}" />
@@ -267,9 +267,9 @@ export async function openShopModal(profile, rpg, onReload) {
                   if (!okQty) {
                     prevEl.innerHTML = `<span style="color:#ef4444;">ระบุจำนวนระหว่าง 1 ถึง ${rem} ชิ้น</span>`;
                   } else if (!okCash) {
-                    prevEl.innerHTML = `รวม <b style="color:#ef4444;">฿${total.toLocaleString()}</b> (เงินสดไม่เพียงพอ)`;
+                    prevEl.innerHTML = `รวม <b style="color:#ef4444;">${total.toLocaleString()} MTB</b> (เงินสดไม่เพียงพอ)`;
                   } else {
-                    prevEl.innerHTML = `รวมจ่าย: <b style="color:#10b981;">฿${total.toLocaleString()}</b>`;
+                    prevEl.innerHTML = `รวมจ่าย: <b style="color:#10b981;">${total.toLocaleString()} MTB</b>`;
                   }
                   confirmBtn.disabled = !(okQty && okCash);
                 };
@@ -412,13 +412,22 @@ export async function openHistoryModal(profile) {
 
       const isTcg =
         cat.includes('tcg') ||
+        cat.includes('math world') ||
         det.includes('tcg') ||
+        det.includes('math world') ||
+        det.includes('mtc') ||
+        det.includes('คลาส') ||
         det.includes('ดันเจี้ยน') ||
         det.includes('การ์ด') ||
         det.includes('ซองการ์ด') ||
         det.includes('pvp') ||
         det.includes('เด็ค') ||
         det.includes('บอส');
+
+      const isMtcEntry =
+        det.includes('mtc') ||
+        (cat.includes('math world') && !det.includes('mtb')) ||
+        (cat.includes('tcg') && !det.includes('mtb') && !det.includes('฿'));
 
       let unitType = 'other';
       if (l._forcedType === 'energy') {
@@ -429,16 +438,19 @@ export async function openHistoryModal(profile) {
         unitType = 'energy';
       } else if (
         explicitStatCat ||
-        (!explicitMoneyCat && mentionsRpgStat && !det.includes('฿') && !det.includes('บาท') && absAmt < 200)
+        (!explicitMoneyCat && mentionsRpgStat && !det.includes('฿') && !det.includes('บาท') && !det.includes('mtb') && !det.includes('mtc') && absAmt < 200)
       ) {
         unitType = 'stat';
-      } else if (explicitMoneyCat || det.includes('฿') || det.includes('บาท') || absAmt >= 50) {
+      } else if (isMtcEntry) {
+        unitType = 'mtc';
+      } else if (explicitMoneyCat || det.includes('mtb') || det.includes('฿') || det.includes('บาท') || absAmt >= 50) {
         unitType = 'money';
       }
 
       return {
         unitType,
         isMoney: unitType === 'money',
+        isMtc: unitType === 'mtc',
         isEnergy: unitType === 'energy',
         isRpgStat: unitType === 'stat',
         isTcg
@@ -451,17 +463,17 @@ export async function openHistoryModal(profile) {
       const abs = Math.abs(n);
       const sign = n > 0 ? '+' : '-';
 
-      if (unitType === 'energy') {
-        return `${sign}${abs.toLocaleString('en-US')} พลังงาน`;
-      }
+      if (unitType === 'energy') return `${sign}${abs.toLocaleString('en-US')} พลังงาน`;
 
-      const unit = unitType === 'money' ? '฿' : '';
       let numTxt = '';
       if (abs >= 1e9) numTxt = `${(abs / 1e9).toFixed(2).replace(/\.?0+$/, '')}B`;
       else if (abs >= 1e6) numTxt = `${(abs / 1e6).toFixed(2).replace(/\.?0+$/, '')}M`;
       else if (abs >= 1e3) numTxt = `${(abs / 1e3).toFixed(1).replace(/\.0$/, '')}K`;
       else numTxt = abs.toLocaleString('en-US');
-      return `${sign}${unit}${numTxt}`;
+
+      if (unitType === 'money') return `${sign}${numTxt} MTB`;
+      if (unitType === 'mtc') return `${sign}${numTxt} MTC`;
+      return `${sign}${numTxt}`;
     };
 
     const formatShortDate = (iso) =>
@@ -475,10 +487,10 @@ export async function openHistoryModal(profile) {
 
     const filters = [
       { key: 'all', label: 'โดยรวม', match: () => true },
-      { key: 'money', label: 'การเงิน (฿)', match: (m) => m.isMoney },
+      { key: 'money', label: 'การเงิน (MTB)', match: (m) => m.isMoney },
       { key: 'energy', label: 'พลังงาน', match: (m) => m.isEnergy },
       { key: 'rpg', label: 'สถานะ RPG', match: (m) => m.isRpgStat },
-      { key: 'tcg', label: 'Math TCG', match: (m) => m.isTcg }
+      { key: 'tcg', label: 'Math World / TCG', match: (m) => m.isTcg }
     ];
 
     const annotatedLogs = logs.map((l) => ({ ...l, _meta: analyzeLog(l) }));
@@ -500,7 +512,8 @@ export async function openHistoryModal(profile) {
         const amt = Number(l.amount || 0);
         const m = l._meta;
         const badgeCls = m.isEnergy ? 'badge-gold' : (m.isTcg ? 'badge-violet' : (m.isMoney || m.isRpgStat ? 'badge-cyan' : 'badge-violet'));
-        const fullExact = `${amt > 0 ? '+' : ''}${m.isMoney ? '฿' : ''}${amt.toLocaleString('en-US')}${m.isEnergy ? ' พลังงาน' : ''}`;
+        const suffix = m.isMoney ? ' MTB' : (m.isMtc ? ' MTC' : (m.isEnergy ? ' พลังงาน' : ''));
+        const fullExact = `${amt > 0 ? '+' : ''}${amt.toLocaleString('en-US')}${suffix}`;
         const compactTxt = formatCompactAmt(amt, m.unitType);
         return `
           <div class="activity-log-item">
@@ -522,8 +535,9 @@ export async function openHistoryModal(profile) {
     Swal.fire({
       title: 'บันทึกประวัติกิจกรรม',
       width: 'min(95vw, 720px)',
+      customClass: { popup: 'swal-history-modal' },
       html: `
-        <div style="text-align:left;">
+        <div style="text-align:left; width:100%; max-width:100%; min-width:0;">
           <div style="font-size:0.72rem; color:var(--text-secondary); text-align:center; margin-bottom:10px;">
             แสดงข้อมูลย้อนหลัง 3 เดือนล่าสุด (ระบบตัดข้อมูลเก่ากว่า 3 เดือนอัตโนมัติ)
           </div>
@@ -543,6 +557,11 @@ export async function openHistoryModal(profile) {
               barEl.innerHTML = buildFilterTabsHtml();
               listEl.innerHTML = buildRowsHtml();
               bindTabs();
+              barEl.querySelector(`[data-log-filter="${activeFilter}"]`)?.scrollIntoView({
+                behavior: 'smooth',
+                inline: 'center',
+                block: 'nearest'
+              });
             };
           });
         };
@@ -563,11 +582,11 @@ export async function openDungeonManualModal(rpg, onReload) {
       html: `
         <p style="font-size:0.88rem; line-height:1.6;">
           ปลดล็อกคู่มือลับประจำดันเจี้ยนเห็ดคณิตศาสตร์ฉบับสมบูรณ์ (v1.0.0) รวมกติกาธนาคารแบบใหม่, ตลาดหุ้น 8 ตัว, ระบบพลังงานขั้นบันได, การตัดรอบศุกร์ 17:00 น. และพื้นฐาน Math TCG<br>
-          <b style="color:#fcd34d;">ซื้อครั้งเดียว อ่านได้ตลอดไป (ราคา ฿500)</b>
+          <b style="color:#fcd34d;">ซื้อครั้งเดียว อ่านได้ตลอดไป (ราคา 500 MTB)</b>
         </p>
       `,
       showCancelButton: true,
-      confirmButtonText: 'จ่าย ฿500 เพื่อปลดล็อก',
+      confirmButtonText: 'จ่าย 500 MTB เพื่อปลดล็อก',
       confirmButtonColor: '#10b981'
     });
     if (!buy.isConfirmed) return;
@@ -602,10 +621,10 @@ export async function openDungeonManualModal(rpg, onReload) {
         <p style="margin-bottom:10px;">มีหุ้นไทย, หุ้นโลก, กองทุน ETF และคริปโต รวม 8 ตัว ราคาจะปรับผันผวนอัตโนมัติทุกวันพุธและวันอาทิตย์ เทรดซื้อ/ขายใช้ 2 พลังงาน และหักภาษีกำไร 5% เข้ากองทุนห้องเรียน</p>
 
         <h4 style="color:#2dd4bf; margin-bottom:4px;">6. ธุรกิจส่วนตัว & งานพิเศษ</h4>
-        <p style="margin-bottom:10px;">ซื้อแฟรนไชส์ใช้ 3 พลังงาน (เซ้งคืนได้ 80% ใช้ 1 พลังงาน) หากสเตตัสติดลบ ระบบจะดึงพอยต์และเงินสดมาฟื้นฟูอัตโนมัติ และหากไม่พอต้องส่งงานพิเศษเพื่อรับพอยต์ (1 พอยต์ แลกเงินสดได้ ฿1,000)</p>
+        <p style="margin-bottom:10px;">ซื้อแฟรนไชส์ใช้ 3 พลังงาน (เซ้งคืนได้ 80% ใช้ 1 พลังงาน) หากสเตตัสติดลบ ระบบจะดึงพอยต์และเงินสดมาฟื้นฟูอัตโนมัติ และหากไม่พอต้องส่งงานพิเศษเพื่อรับพอยต์ (1 พอยต์ แลกเงินสดได้ 1,000 MTB)</p>
 
-        <h4 style="color:#fcd34d; margin-bottom:4px;">7. กิจกรรมหลัก: Math TCG (Core Set 1.0)</h4>
-        <p>สร้างเด็ค 40 ใบ + Domain Character 1 ใบ ดวลกับเพื่อนหรือลุยดันเจี้ยน (Dungeon) เพื่อฟาร์มการ์ดและรางวัล</p>
+        <h4 style="color:#fcd34d; margin-bottom:4px;">7. โลกเกมพักผ่อน: Math World & Math TCG</h4>
+        <p>แยกสกุลเงินเป็น <b>MTC (แมตคอย)</b> สามารถเติมเงิน MTB เข้าเกมได้ (มีกฎกันล้มละลาย) เลือกคลาสตัวละคร และเล่น Math TCG เพื่อคลายเครียด (ฟื้น +2 ความสุขในโลกจริงสูงสุดวันละ 2 ครั้ง)</p>
       </div>
     `,
     customClass: { popup: 'swal-wide' },
