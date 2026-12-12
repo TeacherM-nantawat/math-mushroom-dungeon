@@ -1,5 +1,6 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
+import { normalizeDriveImageUrl, getDriveFallbackUrl } from '../../lib/driveUtils.js';
 import { isAppInstalled, promptAddToHomeScreen } from '../../lib/pwaInstall.js';
 import {
   performDailyCheckin,
@@ -141,28 +142,8 @@ export async function openCheckinModal(checkin, onReload) {
   }
 }
 
-function getShopDriveId(url) {
-  if (!url) return '';
-  const clean = String(url).trim().replace(/^["']|["']$/g, '');
-  if (clean.includes('/folders/')) return '';
-  const match = clean.match(/\/d\/([a-zA-Z0-9_-]+)/) || clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  return match && match[1] ? match[1] : '';
-}
-
-function normalizeShopPicUrl(url) {
-  if (!url) return '';
-  const clean = String(url).trim().replace(/^["']|["']$/g, '');
-  const driveId = getShopDriveId(clean);
-  if ((clean.includes('drive.google.com') || clean.includes('lh3.google') || clean.includes('drive.usercontent.google.com')) && driveId) {
-    return `https://lh3.googleusercontent.com/d/${driveId}=w400`;
-  }
-  return clean;
-}
-
-function getShopFallbackUrl(url) {
-  const driveId = getShopDriveId(url);
-  return driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w400` : '';
-}
+const normalizeShopPicUrl = (url) => normalizeDriveImageUrl(url, 400);
+const getShopFallbackUrl = (url) => getDriveFallbackUrl(url, 400);
 
 // 3. ร้านค้าสหกรณ์
 export async function openShopModal(profile, rpg, onReload) {
@@ -425,9 +406,11 @@ export async function openHistoryModal(profile) {
         det.includes('บอส');
 
       const isMtcEntry =
-        det.includes('mtc') ||
-        (cat.includes('math world') && !det.includes('mtb')) ||
-        (cat.includes('tcg') && !det.includes('mtb') && !det.includes('฿'));
+        !explicitMoneyCat && (
+          det.includes('mtc') ||
+          (cat.includes('math world') && !det.includes('mtb')) ||
+          (cat.includes('tcg') && !det.includes('mtb') && !det.includes('฿'))
+        );
 
       let unitType = 'other';
       if (l._forcedType === 'energy') {

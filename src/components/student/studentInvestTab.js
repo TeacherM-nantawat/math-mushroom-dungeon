@@ -1,6 +1,10 @@
 import Chart from 'chart.js/auto';
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
+import {
+  normalizeDriveImageUrl as normalizeBizPicUrl,
+  getDriveFallbackUrl as getBizFallbackUrl
+} from '../../lib/driveUtils.js';
 import { getInvestBundle, doTradeStock, doTradeBusiness } from '../../services/financeService.js';
 
 // หากครูวาดภาพแผนที่เมืองเอง สามารถนำลิงก์มาใส่ตรงนี้ได้ (รองรับ Google Drive; ถ้าปล่อยว่างจะแสดงแผนที่เมือง 4 โซนอัตโนมัติ)
@@ -18,29 +22,6 @@ function formatShortBaht(n) {
   if (v >= 1000000) return (v / 1000000).toFixed(v % 1000000 === 0 ? 0 : 1) + 'M MTB';
   if (v >= 1000) return (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + 'K MTB';
   return v.toLocaleString('en-US') + ' MTB';
-}
-
-function getDriveFileId(url) {
-  if (!url) return '';
-  const clean = String(url).trim().replace(/^["']|["']$/g, '');
-  if (clean.includes('/folders/')) return '';
-  const match = clean.match(/\/d\/([a-zA-Z0-9_-]+)/) || clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  return match && match[1] ? match[1] : '';
-}
-
-function normalizeBizPicUrl(url) {
-  if (!url) return '';
-  const clean = String(url).trim().replace(/^["']|["']$/g, '');
-  const driveId = getDriveFileId(clean);
-  if ((clean.includes('drive.google.com') || clean.includes('lh3.google') || clean.includes('drive.usercontent.google.com')) && driveId) {
-    return `https://lh3.googleusercontent.com/d/${driveId}=w600`;
-  }
-  return clean;
-}
-
-function getBizFallbackUrl(url) {
-  const driveId = getDriveFileId(url);
-  return driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w600` : '';
 }
 
 export async function renderStudentInvestTab(containerEl, { profile, rpg, onReload }) {
@@ -1129,7 +1110,7 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            layout: { padding: { right: 56 } },
+            layout: { padding: { right: 84 } },
             interaction: { mode: 'index', intersect: false },
             plugins: {
               legend: { display: false },
@@ -1191,7 +1172,7 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            layout: { padding: { right: 56 } },
+            layout: { padding: { right: 84 } },
             interaction: { mode: 'index', intersect: false },
             plugins: { legend: { display: false } },
             scales: {

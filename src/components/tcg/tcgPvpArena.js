@@ -5,79 +5,22 @@ import {
   createPvpRoom, cancelPvpRoom, joinPvpRoom, sendPvpAction,
   subscribePvpRoom, subscribeLobbyRooms
 } from '../../services/pvpService.js';
-import { CARD_BACK_IMAGE_URL, normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
+import {
+  renderTcgCardBackHtml as renderPvpCardBackHtml,
+  renderTcgArtHtml as renderPvpArtHtml,
+  openTcgCardInspectModal
+} from './tcgPackOpener.js';
 import { recordTcgMatch, claimPvpMatchReward } from '../../services/tcgService.js';
 
 let activeRoomUnsub = null;
 let activeLobbyUnsub = null;
 const savedPvpMatchIds = new Set();
 
+const openPvpCardInspect = (card) => openTcgCardInspectModal(card, '265px');
+
 function cleanupSubscriptions() {
   if (activeRoomUnsub) { activeRoomUnsub(); activeRoomUnsub = null; }
   if (activeLobbyUnsub) { activeLobbyUnsub(); activeLobbyUnsub = null; }
-}
-
-function renderPvpCardBackHtml() {
-  const backUrl = normalizeCardArtUrl(CARD_BACK_IMAGE_URL);
-  const backFb = getCardArtFallbackUrl(CARD_BACK_IMAGE_URL);
-  return `
-    <div class="real-card-back">
-      ${backUrl
-        ? `<img src="${backUrl}" data-fb="${backFb}" referrerpolicy="no-referrer" alt="Card Back"
-                onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
-           <div class="card-back-css-fallback" style="display:none;">${iconHtml('compass', 16)}</div>`
-        : `<div class="card-back-css-fallback">${iconHtml('compass', 16)}</div>`}
-    </div>
-  `;
-}
-
-function renderPvpArtHtml(card, iconSize = 22) {
-  const artUrl = normalizeCardArtUrl(card?.art_url);
-  const artFb = getCardArtFallbackUrl(card?.art_url);
-  const fallbackIcon = card?.card_type === 'Domain Character' ? 'crown' : (card?.card_type === 'Unit' ? 'shield' : 'wand-sparkles');
-  if (!artUrl) {
-    return `<div class="battle-art-fallback">${iconHtml(fallbackIcon, iconSize)}</div>`;
-  }
-  return `
-    <img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${String(card.name || '').replace(/"/g, '&quot;')}" loading="lazy"
-         onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
-    <div class="battle-art-fallback" style="display:none;">${iconHtml(fallbackIcon, iconSize)}</div>
-  `;
-}
-
-function openPvpCardInspect(card) {
-  if (!card) return;
-  const isUnitOrDomain = card.card_type === 'Unit' || card.card_type === 'Domain Character';
-  const curAtk = card.curAtk ?? card.atk ?? 0;
-  const curHp = card.curHp ?? card.hp ?? 0;
-  Swal.fire({
-    html: `
-      <div class="tcg-card-frame tcg-color-${card.color} rarity-glow-${card.rarity || 'R'}" style="max-width:265px; margin:0 auto; text-align:left;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span class="tcg-rarity-badge tcg-rarity-${card.rarity || 'C'}">${card.rarity || 'C'}</span>
-          ${card.card_type !== 'Domain Character' ? `<span class="tcg-mana-orb">${card.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
-        </div>
-        <div class="inspect-art-box">${renderPvpArtHtml(card, 40)}</div>
-        <div>
-          <b style="color:#fff; font-size:0.95rem;">${card.name}</b>
-          <div style="font-size:0.7rem; color:var(--text-secondary);">${card.card_type} &bull; ${card.color}</div>
-        </div>
-        ${isUnitOrDomain ? `
-          <div class="font-num" style="display:flex; justify-content:space-between; background:rgba(7,10,16,0.85); padding:5px 10px; border-radius:8px; font-size:0.82rem;">
-            <span style="color:#f59e0b;">ATK <b>${curAtk}</b></span>
-            <span style="color:#10b981;">HP <b>${curHp}</b></span>
-          </div>
-        ` : `<div style="font-size:0.72rem; color:#38bdf8;">${card.spell_timing || card.card_type}</div>`}
-        <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.4;">
-          ${card.domain_victory_text ? `<b style="color:#fcd34d;">Domain Victory:</b> ${card.domain_victory_text}` : (card.description || '-')}
-        </div>
-      </div>
-    `,
-    showConfirmButton: true,
-    confirmButtonText: 'ปิด',
-    confirmButtonColor: '#2dd4bf',
-    didOpen: () => refreshIcons()
-  });
 }
 
 export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload }) {

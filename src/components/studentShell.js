@@ -1,4 +1,5 @@
 import { iconHtml, refreshIcons } from '../lib/icons.js';
+import { normalizeDriveImageUrl } from '../lib/driveUtils.js';
 import { setAmbientWorldMode } from '../main.js';
 import { logoutUser } from '../services/authService.js';
 import { checkAutoSchedules, getStudentDashboardBundle } from '../services/rpgService.js';
@@ -28,11 +29,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
         <div style="display:flex; align-items:center; gap:12px;">
           <div style="width:48px; height:48px; border-radius:50%; overflow:hidden; border:2px solid var(--spore-cyan); background:#0f1623; display:flex; align-items:center; justify-content:center; color:var(--spore-cyan);">
             ${(() => {
-              const raw = String(profile.profile_pic_url || '').trim();
-              const m = raw.match(/\/d\/([a-zA-Z0-9_-]+)/) || raw.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-              const safeSrc = (m && (raw.includes('drive.google.com') || raw.includes('lh3.google')))
-                ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w400`
-                : raw;
+              const safeSrc = normalizeDriveImageUrl(profile.profile_pic_url, 400, true);
               return safeSrc
                 ? `<img src="${safeSrc}" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;"
                         onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
@@ -82,8 +79,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
       <button data-stutab="invest">${iconHtml('trending-up', 18)}<span>ลงทุน</span></button>
       <button data-stutab="luck">${iconHtml('sparkles', 18)}<span>เสี่ยงโชค</span></button>
       <button data-stutab="rank">${iconHtml('trophy', 18)}<span>อันดับ</span></button>
-      <button data-stutab="tcg" style="color:var(--arcane-gold-light);">${iconHtml('gamepad-2', 18)}<span>Math World</span></button>
-    </nav>
+      <button data-stutab="tcg" style="color:var(--arcane-gold-light);">${iconHtml('gamepad-2', 18)}<span>World</span></button>    </nav>
   `;
 
   refreshIcons();

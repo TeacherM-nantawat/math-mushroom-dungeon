@@ -1,7 +1,10 @@
 import Chart from 'chart.js/auto';
 import Swal from 'sweetalert2';
-import { supabase } from '../../lib/supabaseClient.js';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
+import {
+  normalizeDriveImageUrl as normalizeEvPicUrl,
+  getDriveFallbackUrl as getEvFallbackUrl
+} from '../../lib/driveUtils.js';
 import {
   adminUpdateWeek, adminPostNews, adminDeleteNews, adminGrantStatus,
   adminGrantCustomTitle, adminDistributeWelfare, adminProcessLoan,
@@ -11,7 +14,7 @@ import {
   adminRunWeeklySettlement
 } from '../../services/adminService.js';
 import { getActivityLogs } from '../../services/rpgService.js';
-import { draw8StockChart, renderProStockBoard } from '../student/studentInvestTab.js';
+import { renderProStockBoard } from '../student/studentInvestTab.js';
 
 let dashBarChart = null;
 let progFinChart = null;
@@ -58,7 +61,7 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
       <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:18px;">
         <div class="stat-tile"><span class="stat-name">นักเรียนกลุ่มเสี่ยง (0, ร)</span><strong id="adm-cnt-risk" class="font-num" style="color:#ef4444;">0</strong></div>
         <div class="stat-tile"><span class="stat-name">พลังงานเฉลี่ย</span><strong id="adm-avg-eng" class="font-num" style="color:#f59e0b;">0</strong></div>
-        <div class="stat-tile"><span class="stat-name">ความมั่งคั่งเฉลี่ย (Net Worth)</span><strong id="adm-avg-nw" class="font-num" style="color:#10b981;">MTB0</strong></div>
+        <div class="stat-tile"><span class="stat-name">ความมั่งคั่งเฉลี่ย (Net Worth)</span><strong id="adm-avg-nw" class="font-num" style="color:#10b981;">0 MTB</strong></div>
       </div>
 
       <div style="overflow-x:auto;"><div style="height:320px; min-width:650px;"><canvas id="admDashChart"></canvas></div></div>
@@ -533,7 +536,7 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:8px; margin-bottom:10px;">
           <input type="text" id="nw-title" class="dungeon-input" placeholder="1. หัวข้อ (เช่น ค่าครองชีพ)" />
           <input type="text" id="nw-amt" class="dungeon-input font-num" placeholder="2. ตัวเลข (เช่น 500)" />
-          <input type="text" id="nw-unit" class="dungeon-input" placeholder="3. หน่วย (เช่น บาท/สัปดาห์)" />
+          <input type="text" id="nw-unit" class="dungeon-input" placeholder="3. หน่วย (เช่น MTB/สัปดาห์)" />
           <input type="text" id="nw-det" class="dungeon-input" placeholder="4. รายละเอียดเพิ่มเติม" />
         </div>
         <button class="btn-arcane" id="btn-post-news" style="width:100%;">ส่งประกาศขึ้นหน้าเว็บนักเรียน</button>
@@ -608,29 +611,6 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
       if (r.isConfirmed) await runAdminCall(() => adminManualStockPrice(b.dataset.editStk, r.value), reloadAdmin);
     };
   });
-
-  const getEvDriveId = (url) => {
-    if (!url) return '';
-    const clean = String(url).trim().replace(/^["']|["']$/g, '');
-    if (clean.includes('/folders/')) return '';
-    const match = clean.match(/\/d\/([a-zA-Z0-9_-]+)/) || clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-    return match && match[1] ? match[1] : '';
-  };
-
-  const normalizeEvPicUrl = (url) => {
-    if (!url) return '';
-    const clean = String(url).trim().replace(/^["']|["']$/g, '');
-    const driveId = getEvDriveId(clean);
-    if ((clean.includes('drive.google.com') || clean.includes('lh3.google') || clean.includes('drive.usercontent.google.com')) && driveId) {
-      return `https://lh3.googleusercontent.com/d/${driveId}=w600`;
-    }
-    return clean;
-  };
-
-  const getEvFallbackUrl = (url) => {
-    const driveId = getEvDriveId(url);
-    return driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w600` : '';
-  };
 
   document.getElementById('btn-adm-global-ev').onclick = async () => {
     if (bundle.availableEvents.length === 0) return Swal.fire('ใช้ครบแล้ว', 'ไม่มีเหตุการณ์โลกที่ยังไม่เคยใช้อีกแล้ว', 'info');

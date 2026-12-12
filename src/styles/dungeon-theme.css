@@ -116,6 +116,7 @@ body {
   padding: 22px;
   position: relative;
   z-index: 2;
+  min-width: 0;
 }
 
 .dungeon-panel-gold {
@@ -603,13 +604,13 @@ body {
 .form-grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 10px;
 }
 
 .form-grid-name-room {
   display: grid;
   grid-template-columns: 2fr 1fr;
-  gap: 8px;
+  gap: 10px;
 }
 
 /* 2FA PIN 6 Boxes */
@@ -684,11 +685,13 @@ body {
 
 /* App Shell Layouts */
 .app-container {
-  max-width: 1100px;
+  width: 100%;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 20px 16px 100px;
   position: relative;
   z-index: 2;
+  overflow-x: hidden;
 }
 
 .top-bar {
@@ -779,12 +782,6 @@ body {
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.wealth-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}
-
 @media (max-width: 1024px) {
   .app-container {
     padding: 16px 14px 90px;
@@ -848,85 +845,12 @@ body {
     padding: 16px;
     border-radius: 16px;
   }
-  .wealth-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 480px) {
   .pin-digit-box { width: 38px; height: 46px; font-size: 1.25rem; }
 }
 
-@media (max-width: 380px) {
-  .pin-boxes-wrapper {
-    gap: 5px;
-  }
-  .pin-digit-box {
-    width: 34px;
-    height: 44px;
-    font-size: 1.2rem;
-    border-radius: 9px;
-  }
-}
-
-/* ============================================================================
-   RESPONSIVE BREAKPOINTS (Mobile, Tablet/iPad, Desktop, Ultrawide)
-   ============================================================================ */
-.form-grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.form-grid-name-room {
-  display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 10px;
-}
-
-.wealth-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}
-
-/* Tablet / iPad (หน้าจอกว้างไม่เกิน 1024px) */
-@media (max-width: 1024px) {
-  .app-container {
-    padding: 16px 14px 90px;
-  }
-}
-
-/* Mobile (หน้าจอมือถือทั่วไป ไม่เกิน 640px) */
-@media (max-width: 640px) {
-  .mushroom-arch-svg {
-    max-width: 320px;
-    margin-bottom: -34px;
-  }
-  .portal-card {
-    padding: 44px 16px 20px;
-  }
-  .portal-title {
-    font-size: 1.15rem;
-  }
-  .form-grid-2,
-  .form-grid-name-room {
-    grid-template-columns: 1fr; /* มือถือเรียงลงมา 1 ช่อง พิมพ์ถนัดนิ้ว */
-    gap: 0;
-  }
-  .top-bar {
-    padding: 12px 14px;
-  }
-  .dungeon-panel {
-    padding: 16px;
-    border-radius: 16px;
-  }
-  .wealth-grid {
-    grid-template-columns: 1fr; /* มือถือเรียงบน-ล่าง เลขหลักสิบล้านก็ไม่เบียด */
-  }
-}
-
-/* Small Mobile (มือถือจอเล็กมาก เช่น iPhone SE / Android 320px-380px) */
 @media (max-width: 380px) {
   .pin-boxes-wrapper {
     gap: 5px;
@@ -951,6 +875,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 4px;
+  min-width: 0;
 }
 
 .stat-tile .stat-name {
@@ -959,8 +884,9 @@ body {
 }
 
 .stat-tile strong {
-  font-size: 1.25rem;
+  font-size: clamp(1rem, 2.2vw, 1.25rem);
   color: #fff;
+  overflow-wrap: anywhere;
 }
 
 .wealth-card {
@@ -968,6 +894,10 @@ body {
   border: 1px solid var(--border-subtle);
   border-radius: 14px;
   padding: 14px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 .wealth-highlight {
@@ -981,12 +911,17 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
+  line-height: 1.35;
 }
 
 .wealth-val {
-  font-size: 1.35rem;
+  font-size: clamp(1.08rem, 2.2vw, 1.38rem);
   font-weight: 700;
   margin-top: 4px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .title-item-card {
@@ -1491,135 +1426,9 @@ body {
   flex-shrink: 0;
 }
 
-/* Battle Arena */
-.tcg-battle-arena {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background: radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.12), rgba(7, 10, 16, 0.95));
-  border: 2px solid var(--border-arcane);
-  border-radius: 20px;
-  padding: 14px;
-}
-
-.battle-hud-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  background: rgba(15, 22, 35, 0.9);
-  padding: 10px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border-subtle);
-}
-
-.battle-phase-pills {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.battle-phase-pill {
-  padding: 4px 9px;
-  border-radius: 999px;
-  font-size: 0.7rem;
-  font-family: var(--font-num);
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-muted);
-  border: 1px solid transparent;
-}
-
-.battle-phase-pill.active {
-  background: rgba(45, 212, 191, 0.2);
-  color: var(--spore-cyan);
-  border-color: var(--spore-cyan);
-  font-weight: 700;
-}
-
-.battle-field-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(84px, 1fr));
-  gap: 8px;
-  min-height: 112px;
-  overflow-x: auto;
-  padding: 6px 2px;
-}
-
-.battle-unit-slot {
-  border-radius: 12px;
-  border: 1.5px dashed rgba(148, 163, 184, 0.25);
-  background: rgba(7, 10, 16, 0.55);
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  font-size: 0.74rem;
-  min-height: 105px;
-  transition: 0.2s;
-}
-
-.battle-unit-slot.occupied {
-  border-style: solid;
-  background: rgba(18, 26, 41, 0.95);
-}
-
-.battle-unit-slot.ready-atk {
-  border-color: #f59e0b;
-  box-shadow: 0 0 14px rgba(245, 158, 11, 0.35);
-  cursor: pointer;
-}
-
-.battle-unit-slot.targetable {
-  border-color: #ef4444;
-  box-shadow: 0 0 16px rgba(239, 68, 68, 0.45);
-  cursor: crosshair;
-}
-
-.battle-hand-scroll {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 8px 2px;
-}
-
-.battle-hand-card {
-  width: 148px;
-  flex-shrink: 0;
-  border-radius: 12px;
-  padding: 10px;
-  background: rgba(15, 22, 35, 0.96);
-  border: 2px solid var(--border-subtle);
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
-  transition: 0.2s;
-}
-
-.battle-hand-card:hover {
-  transform: translateY(-4px);
-}
-
-.battle-log-box {
-  background: rgba(7, 10, 16, 0.8);
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 8px 12px;
-  max-height: 88px;
-  overflow-y: auto;
-  font-size: 0.75rem;
-  color: var(--text-secondary);
-}
-
 @media (max-width: 640px) {
   .tcg-cards-grid {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  }
-  .battle-field-grid {
-    grid-template-columns: repeat(5, 115px);
   }
 }
 
@@ -1723,16 +1532,6 @@ body {
   border-bottom: 1px solid rgba(245, 158, 11, 0.4);
 }
 
-.pack-seal-line {
-  background: rgba(245, 158, 11, 0.16);
-  border-top: 2px dashed #fcd34d;
-  border-bottom: 2px dashed #fcd34d;
-  padding: 6px;
-  font-size: 0.72rem;
-  color: #fde047;
-  font-weight: 600;
-}
-
 .pack-body-emblem {
   flex: 1;
   display: flex;
@@ -1778,27 +1577,6 @@ body {
   color: #fcd34d;
   font-size: 0.72rem;
   font-weight: 700;
-}
-
-/* Pack Rip Animation */
-.pack-wrapper.is-ripping {
-  animation: packBurstSpin 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.pack-wrapper.is-ripping .pack-seal-line,
-.pack-wrapper.is-ripping .pack-top-crimp {
-  animation: tearTopOff 0.55s ease forwards;
-}
-
-@keyframes tearTopOff {
-  0% { transform: translateX(0) translateY(0) rotate(0deg); opacity: 1; }
-  100% { transform: translateX(120px) translateY(-60px) rotate(16deg); opacity: 0; }
-}
-
-@keyframes packBurstSpin {
-  0% { transform: scale(1) rotateY(0deg); filter: brightness(1); }
-  45% { transform: scale(1.12) rotateY(180deg); filter: brightness(1.8); }
-  100% { transform: scale(0.2) rotateY(360deg); opacity: 0; }
 }
 
 /* Card Stack, Peek & 3D Flip */
@@ -2065,43 +1843,6 @@ body {
   box-shadow: 0 0 24px rgba(245, 158, 11, 0.2);
 }
 
-.pvp-turn-banner {
-  padding: 8px 14px;
-  border-radius: 12px;
-  font-weight: 700;
-  font-size: 0.88rem;
-  text-align: center;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.pvp-turn-mine {
-  background: linear-gradient(135deg, rgba(45, 212, 191, 0.22), rgba(16, 185, 129, 0.16));
-  border: 1.5px solid var(--spore-cyan);
-  color: var(--spore-cyan);
-}
-
-.pvp-turn-opp {
-  background: rgba(148, 163, 184, 0.1);
-  border: 1.5px solid var(--border-subtle);
-  color: var(--text-secondary);
-}
-
-.pvp-pulse-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--spore-cyan);
-  animation: pvpDotPulse 1.4s infinite;
-}
-
-@keyframes pvpDotPulse {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.6); opacity: 0.4; }
-}
-
 /* ============================================================================
    CAREER AVATAR THUMBNAIL & GLOBAL CUSTOM ROUNDED DROPDOWN
    ============================================================================ */
@@ -2320,43 +2061,6 @@ body {
   text-overflow: ellipsis;
 }
 
-.stepper-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.stepper-btn {
-  width: 30px;
-  height: 34px;
-  border-radius: 9px;
-  border: 1px solid var(--border-subtle);
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
-  font-size: 1rem;
-  font-weight: 700;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: 0.15s;
-}
-
-.stepper-btn:hover {
-  border-color: var(--spore-cyan);
-  background: rgba(45, 212, 191, 0.15);
-}
-
-.stepper-input {
-  width: 100%;
-  min-width: 0;
-  padding: 6px 4px !important;
-  text-align: center;
-  font-size: 0.9rem !important;
-  border-radius: 9px !important;
-}
-
 @media (max-width: 400px) {
   .upgrade-stats-grid {
     grid-template-columns: 1fr;
@@ -2459,10 +2163,6 @@ body {
 /* ============================================================================
    ADMIN MOBILE & TABLET RESPONSIVENESS (ป้องกันล้น/เบี้ยวบนมือถือ)
    ============================================================================ */
-.dungeon-panel {
-  min-width: 0;
-}
-
 .table-scroll-wrap {
   width: 100%;
   overflow-x: auto;
@@ -2477,18 +2177,6 @@ body {
   }
   .top-bar > div:last-child {
     justify-content: flex-end;
-  }
-  #admin-nav-pills {
-    flex-wrap: wrap;
-    overflow-x: visible;
-    gap: 6px;
-    padding-bottom: 2px;
-  }
-  #admin-nav-pills .nav-pill-btn {
-    padding: 7px 11px;
-    font-size: 0.76rem;
-    flex: 1 1 auto;
-    justify-content: center;
   }
   .dungeon-table th,
   .dungeon-table td {
@@ -3535,424 +3223,6 @@ input[type="number"] {
   background: radial-gradient(circle at 50% 35%, rgba(239, 68, 68, 0.26), rgba(15, 23, 42, 0.96));
 }
 
-/* Turn Guide & Mana/Mark Orbs */
-.battle-turn-guide {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  border-radius: 10px;
-  background: rgba(56, 189, 248, 0.1);
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  color: #e0f2fe;
-  font-size: 0.78rem;
-}
-
-.battle-turn-guide.is-targeting {
-  background: rgba(239, 68, 68, 0.16);
-  border-color: rgba(239, 68, 68, 0.55);
-  color: #fecaca;
-  font-weight: 600;
-}
-
-.battle-mana-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: rgba(56, 189, 248, 0.15);
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  color: #7dd3fc;
-}
-
-.battle-mark-orbs {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.76rem;
-  color: var(--spore-cyan);
-}
-
-.mark-orb {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(45, 212, 191, 0.55);
-  background: rgba(7, 10, 16, 0.8);
-}
-
-.mark-orb.filled {
-  background: #2dd4bf;
-  box-shadow: 0 0 8px rgba(45, 212, 191, 0.8);
-}
-
-/* Boss & Player Domain Leader Cards */
-.battle-leader-card {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  border-radius: 16px;
-  padding: 10px 14px;
-  border: 1.5px solid var(--border-subtle);
-  transition: 0.2s;
-}
-
-.battle-leader-card.is-boss {
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.14), rgba(15, 22, 35, 0.92));
-  border-color: rgba(239, 68, 68, 0.4);
-}
-
-.battle-leader-card.is-player {
-  background: linear-gradient(135deg, rgba(45, 212, 191, 0.13), rgba(15, 22, 35, 0.92));
-  border-color: var(--border-arcane);
-}
-
-.battle-leader-card.ready-atk {
-  border-color: #f59e0b;
-  box-shadow: 0 0 16px rgba(245, 158, 11, 0.35);
-  cursor: pointer;
-}
-
-.battle-leader-card.is-targetable {
-  border-color: #ef4444;
-  box-shadow: 0 0 18px rgba(239, 68, 68, 0.5);
-  cursor: crosshair;
-}
-
-.battle-leader-card.is-selected {
-  outline: 2.5px solid #2dd4bf;
-  box-shadow: 0 0 20px rgba(45, 212, 191, 0.45);
-}
-
-.battle-portrait-frame {
-  position: relative;
-  width: 56px;
-  height: 56px;
-  border-radius: 13px;
-  overflow: hidden;
-  flex-shrink: 0;
-  border: 2px solid var(--border-gold);
-  background: #0f1623;
-}
-
-.battle-portrait-frame.is-arena {
-  width: 62px;
-  height: 62px;
-}
-
-.portrait-role-tag {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  font-size: 0.56rem;
-  font-weight: 800;
-  text-align: center;
-  padding: 1px 0;
-  letter-spacing: 0.6px;
-}
-
-.portrait-role-tag.boss-tag {
-  background: rgba(220, 38, 38, 0.9);
-  color: #fff;
-}
-
-.portrait-role-tag.player-tag {
-  background: rgba(13, 148, 136, 0.92);
-  color: #fff;
-}
-
-.battle-hp-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.battle-hp-track {
-  flex: 1;
-  height: 9px;
-  border-radius: 999px;
-  background: rgba(7, 10, 16, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  overflow: hidden;
-}
-
-.battle-hp-fill {
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.35s ease;
-}
-
-.battle-hp-fill.is-boss {
-  background: linear-gradient(90deg, #dc2626, #f87171);
-}
-
-.battle-hp-fill.is-player {
-  background: linear-gradient(90deg, #059669, #2dd4bf);
-}
-
-.battle-hp-text {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: #fff;
-  min-width: 48px;
-  text-align: right;
-}
-
-/* Opponent Face-Down Mini Hand Fan */
-.opp-mini-hand-fan {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px 10px;
-}
-
-.opp-mini-back {
-  width: 22px;
-  height: 32px;
-  border-radius: 5px;
-  background: linear-gradient(145deg, #312e81, #0f172a);
-  border: 1.5px solid #f59e0b;
-  margin-left: -9px;
-  transform: rotate(calc(var(--oi, 0) * 6deg));
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6);
-}
-
-.opp-mini-back:first-child {
-  margin-left: 0;
-}
-
-.battle-vs-divider {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  margin: -4px 0;
-}
-
-.battle-vs-divider::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(45, 212, 191, 0.35), transparent);
-}
-
-.battle-vs-divider span {
-  position: relative;
-  background: #0b1120;
-  border: 1px solid var(--border-arcane);
-  color: var(--arcane-gold-light);
-  font-family: var(--font-display);
-  font-size: 0.68rem;
-  font-weight: 700;
-  padding: 2px 10px;
-  border-radius: 999px;
-}
-
-/* Visual Field Unit Cards */
-.battle-unit-card {
-  position: relative;
-  padding: 6px !important;
-  gap: 4px;
-  min-height: 122px !important;
-  align-items: stretch;
-}
-
-.battle-unit-card.is-selected {
-  outline: 2.5px solid #2dd4bf;
-  box-shadow: 0 0 18px rgba(45, 212, 191, 0.45);
-}
-
-.unit-mini-art {
-  width: 100%;
-  height: 54px;
-  border-radius: 8px;
-  overflow: hidden;
-  background: rgba(7, 10, 16, 0.85);
-  border: 1px solid var(--border-subtle);
-}
-
-.unit-mini-name {
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: #fff;
-  line-height: 1.15;
-  display: -webkit-box;
-  -webkit-line-clamp: 2; line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.unit-state-tag {
-  font-size: 0.62rem;
-  font-weight: 600;
-}
-
-.unit-mini-stats {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: auto;
-  gap: 4px;
-}
-
-.stat-atk,
-.stat-hp {
-  font-size: 0.72rem;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 6px;
-}
-
-.stat-atk {
-  background: rgba(245, 158, 11, 0.18);
-  color: #fcd34d;
-  border: 1px solid rgba(245, 158, 11, 0.4);
-}
-
-.stat-hp {
-  background: rgba(16, 185, 129, 0.18);
-  color: #6ee7b7;
-  border: 1px solid rgba(16, 185, 129, 0.4);
-}
-
-.card-inspect-btn {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(7, 10, 16, 0.85);
-  color: #cbd5e1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  z-index: 6;
-  transition: 0.15s;
-}
-
-.card-inspect-btn:hover {
-  background: var(--spore-cyan);
-  color: #041014;
-  border-color: var(--spore-cyan);
-}
-
-/* Held-in-Hand Curved Card Fan */
-.battle-hand-zone {
-  background: rgba(7, 10, 16, 0.45);
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  padding: 10px 10px 6px;
-}
-
-.battle-hand-fan {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  overflow-x: auto;
-  padding: 22px 16px 14px;
-  min-height: 196px;
-  scrollbar-width: thin;
-}
-
-.battle-hand-fan-card {
-  position: relative;
-  width: 132px;
-  min-height: 162px;
-  flex-shrink: 0;
-  border-radius: 13px;
-  padding: 8px;
-  background: linear-gradient(165deg, #162033, #080c14);
-  border: 2px solid var(--border-subtle);
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin-left: -22px;
-  transform: translateY(var(--fan-lift, 0px)) rotate(var(--fan-angle, 0deg));
-  transform-origin: 50% 100%;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), margin 0.22s ease, box-shadow 0.22s ease, opacity 0.2s ease;
-  box-shadow: -4px 8px 18px rgba(0, 0, 0, 0.55);
-  z-index: 2;
-}
-
-.battle-hand-fan-card:first-child {
-  margin-left: 0;
-}
-
-.battle-hand-fan-card:hover,
-.battle-hand-fan-card:focus-within {
-  transform: translateY(-18px) rotate(0deg) scale(1.07);
-  margin-left: 6px;
-  margin-right: 12px;
-  z-index: 25;
-  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.78), 0 0 20px rgba(45, 212, 191, 0.35);
-}
-
-.battle-hand-fan-card:first-child:hover {
-  margin-left: 0;
-}
-
-.battle-hand-fan-card.is-playable {
-  box-shadow: 0 0 16px rgba(45, 212, 191, 0.35), -4px 8px 18px rgba(0, 0, 0, 0.55);
-}
-
-.battle-hand-fan-card.is-dimmed {
-  opacity: 0.7;
-  filter: saturate(0.75);
-}
-
-.hand-fan-art {
-  width: 100%;
-  height: 68px;
-  border-radius: 8px;
-  overflow: hidden;
-  background: rgba(7, 10, 16, 0.85);
-  border: 1px solid var(--border-subtle);
-}
-
-.hand-fan-title {
-  color: #fff;
-  font-size: 0.74rem;
-  line-height: 1.2;
-  display: -webkit-box;
-  -webkit-line-clamp: 2; line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.hand-fan-sub {
-  margin-top: auto;
-  font-size: 0.68rem;
-  color: var(--text-secondary);
-}
-
-@media (max-width: 640px) {
-  .battle-hand-fan {
-    justify-content: flex-start;
-    padding: 18px 12px 12px;
-    min-height: 176px;
-  }
-  .battle-hand-fan-card {
-    width: 118px;
-    min-height: 148px;
-    margin-left: -16px;
-  }
-  .hand-fan-art {
-    height: 58px;
-  }
-}
-
 /* ============================================================================
    TCG IMMERSIVE LANDSCAPE MODE, LOBBY & DUEL ARENA (V2 - FLUID & THEMED)
    ============================================================================ */
@@ -3996,9 +3266,13 @@ body.tcg-immersive-mode .app-container {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  overflow: hidden;
   background-image:
-    radial-gradient(circle at 30% 48%, rgba(45, 212, 191, 0.12), transparent 36%),
-    radial-gradient(circle at 75% 52%, rgba(139, 92, 246, 0.12), transparent 40%);
+    radial-gradient(circle at 26% 42%, rgba(56, 189, 248, 0.16), transparent 36%),
+    radial-gradient(circle at 78% 55%, rgba(168, 85, 247, 0.18), transparent 42%),
+    linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(168, 85, 247, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
 }
 
 .tcg-shell-inner {
@@ -4342,58 +3616,13 @@ body.tcg-immersive-mode .app-container {
   flex-direction: column;
 }
 
-/* Mulligan Visual Cards */
-.tcg-mulligan-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-  padding: 16px 4px 6px;
-}
-.tcg-mulligan-card {
-  position: relative;
-  border-radius: 14px;
-  padding: 8px;
-  background: linear-gradient(160deg, rgba(18, 26, 41, 0.96), rgba(7, 10, 16, 0.98));
-  border: 2px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  text-align: left;
-  cursor: pointer;
-  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s ease, border-color 0.2s ease;
-}
-.tcg-mulligan-card.is-picked {
-  transform: translateY(-15px) scale(1.03);
-  border-color: #f59e0b !important;
-  box-shadow: 0 14px 28px rgba(245, 158, 11, 0.45);
-}
-.mulligan-pick-pill {
-  position: absolute;
-  top: -10px;
-  left: 50%;
-  transform: translateX(-50%) scale(0.8);
-  background: linear-gradient(135deg, #fde047, #f59e0b);
-  color: #1f1100;
-  font-size: 0.65rem;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-  opacity: 0;
-  pointer-events: none;
-  transition: 0.2s;
-  white-space: nowrap;
-}
-.tcg-mulligan-card.is-picked .mulligan-pick-pill { opacity: 1; transform: translateX(-50%) scale(1); }
-.mulligan-art-box { width: 100%; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; background: #070a10; }
-.mulligan-art-box img, .arena-avatar-ring img, .arena-unit-art img, .arena-field-card img, .hand-fan-art img {
+.arena-avatar-ring img, .arena-unit-art img, .arena-field-card img, .hand-fan-art img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: center 20%;
   display: block;
 }
-.battle-art-fallback { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); background: radial-gradient(circle, rgba(45, 212, 191, 0.14), rgba(7, 10, 16, 0.94)); }
-.boss-emblem-fallback { color: #fca5a5; background: radial-gradient(circle, rgba(239, 68, 68, 0.28), rgba(15, 23, 42, 0.96)); }
 
 /* Battle Board (Landscape Arena - เต็มความสูงหน้าจอ + ธีมเว็บหลัก) */
 .arena-landscape-board {
@@ -4668,14 +3897,6 @@ body.tcg-immersive-mode .app-container {
   font-size: 0.68rem;
   color: #cbd5e1;
 }
-.pile-card-stack {
-  width: 22px;
-  height: 28px;
-  border-radius: 4px;
-  background: linear-gradient(145deg, #1e3a8a, #0f172a);
-  border: 1.5px solid var(--arcane-gold);
-  box-shadow: 2px 2px 0 #1e293b;
-}
 
 .arena-battle-mat {
   display: flex;
@@ -4781,42 +4002,6 @@ body.tcg-immersive-mode .app-container {
 .field-slot-tag { font-size: 0.66rem; font-weight: 700; color: var(--arcane-gold-light); }
 .field-slot-empty { font-size: 0.66rem; color: var(--text-muted); }
 .arena-field-card { width: 100%; flex: 1; border-radius: 7px; overflow: hidden; }
-
-.arena-endturn-btn {
-  border-radius: 14px;
-  border: 1.5px solid var(--arcane-gold-light);
-  background: linear-gradient(135deg, var(--arcane-gold-light), var(--arcane-gold));
-  color: #1f1100;
-  padding: clamp(10px, 1.5vh, 16px) 8px;
-  font-family: var(--font-th);
-  font-weight: 800;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  line-height: 1.2;
-  box-shadow: var(--glow-gold);
-  transition: transform 0.2s ease;
-}
-.arena-endturn-btn:hover { transform: translateY(-2px); }
-.arena-endturn-btn span { font-size: clamp(0.84rem, 0.95vw, 0.96rem); }
-.arena-endturn-btn small { font-size: 0.62rem; opacity: 0.85; font-family: var(--font-num); }
-.arena-endturn-btn.is-battle-go { background: linear-gradient(135deg, var(--spore-cyan), var(--spore-emerald)); border-color: #99f6e4; color: #041014; box-shadow: var(--glow-cyan); }
-
-.arena-cancel-btn {
-  border-radius: 12px;
-  border: 1.5px solid rgba(255, 255, 255, 0.3);
-  background: rgba(15, 22, 35, 0.92);
-  color: #f1f5f9;
-  padding: 7px;
-  font-family: var(--font-th);
-  font-size: 0.74rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-}
 
 .card-inspect-btn {
   position: absolute;
@@ -6397,17 +5582,6 @@ body.tcg-immersive-mode #spore-layer {
   100% { transform: translateY(-10vh) translateX(-22px) rotate(180deg) scale(1.25); opacity: 0; }
 }
 
-/* วงแหวนเวทมนตร์และเส้นตารางมิติในฉากหลัง Math World */
-.tcg-lobby-bg-decor {
-  overflow: hidden;
-  background-image:
-    radial-gradient(circle at 26% 42%, rgba(56, 189, 248, 0.16), transparent 36%),
-    radial-gradient(circle at 78% 55%, rgba(168, 85, 247, 0.18), transparent 42%),
-    linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(168, 85, 247, 0.04) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
-}
-
 .tcg-lobby-bg-decor::before {
   content: '';
   position: absolute;
@@ -6592,44 +5766,10 @@ body.tcg-immersive-mode #spore-layer {
 /* ============================================================================
    RESPONSIVE WEALTH GRID, RANK GRID & FLUID CURRENCY TYPOGRAPHY (ALL SCREENS)
    ============================================================================ */
-.app-container {
-  width: 100%;
-  max-width: 1180px;
-  overflow-x: hidden;
-}
-
 .wealth-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
-}
-
-.wealth-card {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-.wealth-label {
-  flex-wrap: wrap;
-  line-height: 1.35;
-}
-
-.wealth-val {
-  font-size: clamp(1.08rem, 2.2vw, 1.38rem);
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.stat-tile {
-  min-width: 0;
-}
-
-.stat-tile strong {
-  font-size: clamp(1rem, 2.2vw, 1.25rem);
-  overflow-wrap: anywhere;
 }
 
 .rank-cards-grid {

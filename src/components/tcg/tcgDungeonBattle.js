@@ -1,37 +1,14 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { startDungeonRun, finishDungeonRun, recordTcgMatch } from '../../services/tcgService.js';
-import { CARD_BACK_IMAGE_URL, normalizeCardArtUrl, getCardArtFallbackUrl, openInteractivePackModal } from './tcgPackOpener.js';
+import {
+  normalizeCardArtUrl, getCardArtFallbackUrl, openInteractivePackModal,
+  renderTcgCardBackHtml as renderCardBackHtml,
+  renderTcgArtHtml as renderCardArtHtml,
+  openTcgCardInspectModal as openTcgCardInspect
+} from './tcgPackOpener.js';
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
-
-function renderCardBackHtml(extraClass = '') {
-  const backUrl = normalizeCardArtUrl(CARD_BACK_IMAGE_URL);
-  const backFb = getCardArtFallbackUrl(CARD_BACK_IMAGE_URL);
-  return `
-    <div class="real-card-back ${extraClass}">
-      ${backUrl
-        ? `<img src="${backUrl}" data-fb="${backFb}" referrerpolicy="no-referrer" alt="Card Back"
-                onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
-           <div class="card-back-css-fallback" style="display:none;">${iconHtml('compass', 16)}</div>`
-        : `<div class="card-back-css-fallback">${iconHtml('compass', 16)}</div>`}
-    </div>
-  `;
-}
-
-function renderCardArtHtml(card, iconSize = 22) {
-  const artUrl = normalizeCardArtUrl(card?.art_url);
-  const artFb = getCardArtFallbackUrl(card?.art_url);
-  const fallbackIcon = card?.card_type === 'Domain Character' ? 'crown' : (card?.card_type === 'Unit' ? 'shield' : 'wand-sparkles');
-  if (!artUrl) {
-    return `<div class="battle-art-fallback">${iconHtml(fallbackIcon, iconSize)}</div>`;
-  }
-  return `
-    <img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${String(card.name || '').replace(/"/g, '&quot;')}" loading="lazy"
-         onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
-    <div class="battle-art-fallback" style="display:none;">${iconHtml(fallbackIcon, iconSize)}</div>
-  `;
-}
 
 function renderBossPortraitHtml(dungeon) {
   const rawBossArt = dungeon?.boss_art_url || dungeon?.pic_url || dungeon?.art_url || '';
@@ -48,41 +25,6 @@ function renderBossPortraitHtml(dungeon) {
       <span class="arena-lv-badge is-boss font-num">F.${dungeon?.floor || 1}</span>
     </div>
   `;
-}
-
-function openTcgCardInspect(card) {
-  if (!card) return;
-  const isUnitOrDomain = card.card_type === 'Unit' || card.card_type === 'Domain Character';
-  const curAtk = card.curAtk ?? card.atk ?? 0;
-  const curHp = card.curHp ?? card.hp ?? 0;
-  Swal.fire({
-    html: `
-      <div class="tcg-card-frame tcg-color-${card.color} rarity-glow-${card.rarity || 'R'}" style="max-width:295px; margin:0 auto; text-align:left;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span class="tcg-rarity-badge tcg-rarity-${card.rarity || 'C'}">${card.rarity || 'C'}</span>
-          ${card.card_type !== 'Domain Character' ? `<span class="tcg-mana-orb">${card.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
-        </div>
-        <div class="inspect-art-box">${renderCardArtHtml(card, 40)}</div>
-        <div>
-          <b style="color:#fff; font-size:0.98rem;">${card.name}</b>
-          <div style="font-size:0.72rem; color:var(--text-secondary);">${card.card_type} &bull; ${card.color}</div>
-        </div>
-        ${isUnitOrDomain ? `
-          <div class="font-num" style="display:flex; justify-content:space-between; background:rgba(7,10,16,0.85); padding:6px 12px; border-radius:8px; font-size:0.84rem;">
-            <span style="color:#f59e0b;">ATK <b>${curAtk}</b></span>
-            <span style="color:#10b981;">HP <b>${curHp}</b></span>
-          </div>
-        ` : `<div style="font-size:0.74rem; color:#38bdf8;">${card.spell_timing || card.card_type}</div>`}
-        <div style="font-size:0.78rem; color:var(--text-secondary); line-height:1.45;">
-          ${card.domain_victory_text ? `<b style="color:#fcd34d;">Domain Victory:</b> ${card.domain_victory_text}` : (card.description || '-')}
-        </div>
-      </div>
-    `,
-    showConfirmButton: true,
-    confirmButtonText: 'ปิด',
-    confirmButtonColor: '#2dd4bf',
-    didOpen: () => refreshIcons()
-  });
 }
 
 function openBossInspectModal(dungeon, G) {
@@ -758,7 +700,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             addLog('Geometra Effect: ฟื้นฟู HP ให้ Unit รับ +1 Domain Mark!');
           }
         } else if (eff === 'damage_all_enemy_units') {
-          G.b.field.forEach((u) => { u.curHp -= (d.damage || 3); });
+          const spBonus = tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0;
+          G.b.field.forEach((u) => { u.curHp -= ((d.damage || 3) + spBonus); });
           G.b.field = G.b.field.filter((u) => u.curHp > 0);
         } else if (eff === 'add_domain_mark_and_buff') {
           G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));
@@ -868,7 +811,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             addLog('Geometra Effect: ฟื้นฟู HP ให้ Unit รับ +1 Domain Mark!');
           }
         } else if (eff === 'damage_all_enemy_units') {
-          G.b.field.forEach((u) => { u.curHp -= (d.damage || 3); });
+          const spBonus = tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0;
+          G.b.field.forEach((u) => { u.curHp -= ((d.damage || 3) + spBonus); });
           G.b.field = G.b.field.filter((u) => u.curHp > 0);
         } else if (eff === 'add_domain_mark_and_buff') {
           G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));

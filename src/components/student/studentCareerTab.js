@@ -1,6 +1,7 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { getAllCareers, executeCareerAction } from '../../services/rpgService.js';
+import { normalizeDriveImageUrl } from '../../lib/driveUtils.js';
 
 // สามารถใส่ลิงก์รูปวงล้อของครูเองตรงนี้ได้เลย (รองรับลิงก์ Google Drive)
 // 1) รูปตรงดุมกลางวงล้อ (ถ้าปล่อยว่างจะแสดงรูปตัวละครอาชีพใหม่ที่กำลังลุ้นอัตโนมัติ)
@@ -9,16 +10,7 @@ export const WHEEL_CENTER_IMAGE_URL = '';
 export const WHEEL_FRAME_IMAGE_URL = '';
 
 const fmtPct = (n) => Number(n || 0).toFixed(2);
-
-function normalizeCareerPicUrl(url) {
-  if (!url) return '';
-  const clean = String(url).trim();
-  const match = clean.match(/\/d\/([a-zA-Z0-9_-]+)/) || clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  if ((clean.includes('drive.google.com') || clean.includes('lh3.google.com')) && match && match[1]) {
-    return `https://drive.google.com/thumbnail?id=${match[1]}&sz=w600`;
-  }
-  return clean;
-}
+const normalizeCareerPicUrl = (url) => normalizeDriveImageUrl(url, 600, true);
 
 function formatCareerBonusBadge(bonusType) {
   const b = String(bonusType || '').trim();

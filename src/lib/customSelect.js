@@ -135,7 +135,6 @@ export function upgradeNumberElement(inputEl) {
 
   const wrap = document.createElement('div');
   wrap.className = 'dungeon-num-wrap';
-  if (inputEl.classList.contains('swal2-input')) wrap.classList.add('dungeon-num-swal');
 
   if (inputEl.style.width) {
     const px = parseInt(inputEl.style.width, 10);

@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabaseClient.js';
 import { iconHtml, refreshIcons } from '../lib/icons.js';
 import { logoutUser, fetchPendingRegistrations, approveRegistrationRequest, rejectRegistrationRequest } from '../services/authService.js';
 import { checkAutoSchedules } from '../services/rpgService.js';
-import { getAdminFullBundle } from '../services/adminService.js';
+import { getAdminFullBundle, adminSetUseAcademic } from '../services/adminService.js';
 import { renderAdminCsvPanel } from './adminCsvPanel.js';
 import {
   renderAdminDashboardTab, renderAdminTrackingTab, renderAdminStudentsTab,
@@ -314,13 +314,13 @@ async function renderRegistrationsTab(containerEl) {
     containerEl.querySelectorAll('[data-toggle-acad]').forEach((btn) => {
       btn.onclick = async () => {
         const nextVal = btn.dataset.cur !== 'true';
-        const { data, error } = await supabase.rpc('rpc_admin_set_use_academic', {
-          p_user_id: btn.dataset.toggleAcad,
-          p_use_academic: nextVal
-        });
-        if (error) return Swal.fire('ผิดพลาด', error.message, 'error');
-        Swal.fire({ icon: 'success', title: 'อัปเดตแล้ว', text: data?.message, timer: 1400, showConfirmButton: false });
-        renderRegistrationsTab(containerEl);
+        try {
+          const data = await adminSetUseAcademic(btn.dataset.toggleAcad, nextVal);
+          Swal.fire({ icon: 'success', title: 'อัปเดตแล้ว', text: data?.message, timer: 1400, showConfirmButton: false });
+          renderRegistrationsTab(containerEl);
+        } catch (err) {
+          Swal.fire('ผิดพลาด', err.message, 'error');
+        }
       };
     });
   } catch (err) {

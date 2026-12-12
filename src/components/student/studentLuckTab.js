@@ -1,5 +1,9 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
+import {
+  normalizeDriveImageUrl as normalizeFatePicUrl,
+  getDriveFallbackUrl as getFateFallbackUrl
+} from '../../lib/driveUtils.js';
 import { getFateCardsList, drawWeeklyFateCard, getLottoBundle, buyLottoCart } from '../../services/financeService.js';
 
 let lottoCart = [];
@@ -19,29 +23,6 @@ function formatShortPrize(val) {
   if (n >= 1e6) return `${(n / 1e6).toFixed(2).replace(/\.?0+$/, '')}M`;
   if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}K`;
   return n.toLocaleString('en-US');
-}
-
-function getFateDriveId(url) {
-  if (!url) return '';
-  const clean = String(url).trim().replace(/^["']|["']$/g, '');
-  if (clean.includes('/folders/')) return '';
-  const match = clean.match(/\/d\/([a-zA-Z0-9_-]+)/) || clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  return match && match[1] ? match[1] : '';
-}
-
-function normalizeFatePicUrl(url) {
-  if (!url) return '';
-  const clean = String(url).trim().replace(/^["']|["']$/g, '');
-  const driveId = getFateDriveId(clean);
-  if ((clean.includes('drive.google.com') || clean.includes('lh3.google') || clean.includes('drive.usercontent.google.com')) && driveId) {
-    return `https://lh3.googleusercontent.com/d/${driveId}=w600`;
-  }
-  return clean;
-}
-
-function getFateFallbackUrl(url) {
-  const driveId = getFateDriveId(url);
-  return driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w600` : '';
 }
 
 export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload }) {

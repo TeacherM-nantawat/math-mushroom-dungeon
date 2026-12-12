@@ -3,16 +3,13 @@ import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { ACTIVE_ACHIEVEMENTS_LIST, DEFERRED_ACHIEVEMENTS_REPORT } from '../../services/titlesConfig.js';
 import { uploadStudentProfilePic, upgradeStats, syncAndEquipTitle } from '../../services/rpgService.js';
 import { updateOwnProfile, changeOwnPin, changeOwnPassword } from '../../services/authService.js';
+import { normalizeDriveImageUrl } from '../../lib/driveUtils.js';
 
 let newsTimer = null;
 
 export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEvents = [], stocks = [], onReload }) {
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
-  const rawAvatar = String(profile.profile_pic_url || '').trim();
-  const avMatch = rawAvatar.match(/\/d\/([a-zA-Z0-9_-]+)/) || rawAvatar.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  const avatarSrc = (avMatch && (rawAvatar.includes('drive.google.com') || rawAvatar.includes('lh3.google')))
-    ? `https://drive.google.com/thumbnail?id=${avMatch[1]}&sz=w600`
-    : (rawAvatar || 'https://placehold.co/150x150/141d2e/2dd4bf?text=MUSH');
+  const avatarSrc = normalizeDriveImageUrl(profile.profile_pic_url, 600, true) || 'https://placehold.co/150x150/141d2e/2dd4bf?text=MUSH';
   const availPts = Number(rpg.available_points || 0);
 
   containerEl.innerHTML = `
