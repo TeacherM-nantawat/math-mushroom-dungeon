@@ -37,7 +37,7 @@ export function getCardArtFallbackUrl(url) {
   return `https://lh3.googleusercontent.com/d/${id}`;
 }
 
-export function openInteractivePackModal(cards, packsCount, onComplete) {
+export function openInteractivePackModal(cards, packsCount, onComplete, options = {}) {
   const existing = document.getElementById('tcg-pack-overlay');
   if (existing) existing.remove();
 
@@ -46,7 +46,7 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
   overlay.className = 'pack-overlay fade-in';
   document.body.appendChild(overlay);
 
-  let stage = 'sealed'; // 'sealed' | 'ripping' | 'stack' | 'summary'
+  let stage = options.initialStage || 'sealed'; // 'sealed' | 'ripping' | 'stack' | 'summary'
   let currentIdx = 0;
   let isCurrentRevealed = false;
 
@@ -384,14 +384,14 @@ export function openInteractivePackModal(cards, packsCount, onComplete) {
         <div class="pack-summary-container fade-in">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <div>
-              <h2 style="color:var(--arcane-gold-light); font-size:1.25rem;">สรุปการ์ดทั้งหมดที่ได้รับ (${cards.length} ใบ)</h2>
+              <h2 style="color:var(--arcane-gold-light); font-size:1.25rem;">${options.title || `สรุปการ์ดทั้งหมดที่ได้รับ (${cards.length} ใบ)`}</h2>
               <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;" class="font-num">
                 ${Object.entries(countsByRarity).filter(([, n]) => n > 0).map(([r, n]) =>
                   `<span class="tcg-rarity-badge tcg-rarity-${r}">${r}: ${n}</span>`
                 ).join('')}
               </div>
             </div>
-            <button class="btn-arcane" id="btn-close-pack-summary">${iconHtml('check', 16)} เก็บเข้าคลัง & กลับหน้าหลัก</button>
+            <button class="btn-arcane" id="btn-close-pack-summary">${iconHtml('check', 16)} ${options.closeLabel || 'เก็บเข้าคลัง & กลับหน้าหลัก'}</button>
           </div>
 
           <div class="tcg-cards-grid pack-summary-grid">

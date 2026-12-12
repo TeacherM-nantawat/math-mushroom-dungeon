@@ -199,14 +199,193 @@ export async function buyStudentManual() {
 }
 
 export async function getActivityLogs(userId) {
-  const { data, error } = await supabase
-    .from('activity_logs')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(100);
-  if (error) throw error;
-  return data || [];
+  const cutoffDate = new Date();
+  cutoffDate.setMonth(cutoffDate.getMonth() - 3);
+  const cutoffIso = cutoffDate.toISOString();
+
+  // ลบประวัติที่เก่ากว่า 3 เดือนออกจากฐานข้อมูลเพื่อประหยัดแถว
+  try {
+    await supabase
+      .from('activity_logs')
+      .delete()
+      .eq('user_id', userId)
+      .lt('created_at', cutoffIso);
+  } catch (e) {
+    // ข้ามหากสิทธิ์ RLS ไม่เปิดให้ลบจากฝั่งไคลเอนต์
+  }
+
+  const [logsRes, shopRes, fateRes, eventsRes] = await Promise.all([
+    supabase
+      .from('activity_logs')
+      .select('*')
+      .eq('user_id', userId)
+      .gte('created_at', cutoffIso)
+      .order('created_at', { ascending: false })
+      .limit(300),
+    supabase.from('shop_items').select('code, name, price, stat_energy, stat_knowledge, stat_happiness, stat_credit, special_effect'),
+    supabase.from('fate_cards').select('name, energy, knowledge, happiness, credit, luck'),
+    supabase.from('global_events').select('title, energy, knowledge, happiness, credit, luck')
+  ]);
+
+  if (logsRes.error) throw logsRes.error;
+  const rawLogs = logsRes.data || [];
+  const shopItems = [...(shopRes.data || [])].sort((a, b) => String(b.name || '').length - String(a.name || '').length);
+  const fateCards = [...(fateRes.data || [])].sort((a, b) => String(b.name || '').length - String(a.name || '').length);
+  const globalEvents = [...(eventsRes.data || [])].sort((a, b) => String(b.title || '').length - String(a.title || '').length);
+
+  // เช็กว่าฐานข้อมูลมีแถวพลังงานหรือสถานะนี้อยู่แล้วในช่วงเวลาใกล้เคียงกันหรือไม่ (กันซ้ำ)
+  const hasNearbyNative = (tsMs, kindKey) => rawLogs.some((r) => {
+    const rMs = new Date(r.created_at).getTime();
+    if (Math.abs(rMs - tsMs) > 10000) return false;
+    const c = String(r.category || '').toLowerCase();
+    if (kindKey === 'energy') return c.includes('พลังงาน') || c.includes('energy');
+    if (kindKey === 'stat') {
+      return c.includes('ความรู้') || c.includes('ความสุข') || c.includes('ความน่าเชื่อถือ') ||
+        c.includes('เครดิต') || c.includes('โชค') || c.includes('สถานะ') || c.includes('สเตตัส') || c.includes('พอยต์');
+    }
+    return c.includes(kindKey);
+  });
+
+  const enriched = [];
+  const pushStat = (base, suffix, category, amount, forcedType) => {
+    const val = Number(amount || 0);
+    if (!val) return;
+    enriched.push({
+      ...base,
+      id: `${base.id || base.created_at}_${suffix}`,
+      category,
+      amount: val,
+      _forcedType: forcedType
+    });
+  };
+
+  rawLogs.forEach((l) => {
+    enriched.push(l);
+
+    const cat = String(l.category || '').toLowerCase();
+    const det = String(l.detail || '');
+    const detLow = det.toLowerCase();
+    const tsMs = new Date(l.created_at).getTime();
+
+    // ข้ามแถวที่เป็นพลังงานหรือสถานะ RPG แท้อยู่แล้ว
+    if (cat.includes('พลังงาน') || cat.includes('energy') ||
+        cat.includes('ความรู้') || cat.includes('ความสุข') ||
+        cat.includes('ความน่าเชื่อถือ') || cat.includes('เครดิต') || cat.includes('โชค')) {
+      return;
+    }
+
+    const skipEnergy = hasNearbyNative(tsMs, 'energy');
+    const skipStat = hasNearbyNative(tsMs, 'stat');
+    let handledByCatalog = false;
+
+    // 1) ซื้อสินค้าจากร้านค้าสหกรณ์ (เช่น พลังงาน x10, ความสุข ฯลฯ)
+    const isShopPurchase =
+      cat.includes('ร้านค้า') || cat.includes('สหกรณ์') || cat.includes('สินค้า') ||
+      (detLow.includes('ซื้อ') && !detLow.includes('หุ้น') && !detLow.includes('สลาก') &&
+       !detLow.includes('ธุรกิจ') && !detLow.includes('การ์ด') && !detLow.includes('คู่มือ'));
+
+    if (isShopPurchase) {
+      const matchedItem = shopItems.find(
+        (it) => detLow.includes(String(it.name || '').toLowerCase()) ||
+                (it.code && detLow.includes(String(it.code).toLowerCase()))
+      );
+      if (matchedItem) {
+        handledByCatalog = true;
+        const cleanDet = detLow.replace(String(matchedItem.name || '').toLowerCase(), '').trim();
+        const qtyMatch = cleanDet.match(/(?:x|×|\*)\s*(\d+)|(\d+)\s*(?:ชิ้น|อัน|ขวด|ใบ|ครั้ง)/i);
+        let qty = qtyMatch ? Number(qtyMatch[1] || qtyMatch[2]) : 0;
+        if (!qty && Number(matchedItem.price) > 0 && Math.abs(Number(l.amount || 0)) >= Number(matchedItem.price)) {
+          qty = Math.max(1, Math.round(Math.abs(Number(l.amount)) / Number(matchedItem.price)));
+        }
+        if (!qty) qty = 1;
+
+        if (!skipEnergy) pushStat(l, 'shop_e', 'พลังงาน', Number(matchedItem.stat_energy || 0) * qty, 'energy');
+        if (!skipStat) {
+          pushStat(l, 'shop_k', 'ความรู้', Number(matchedItem.stat_knowledge || 0) * qty, 'stat');
+          pushStat(l, 'shop_h', 'ความสุข', Number(matchedItem.stat_happiness || 0) * qty, 'stat');
+          pushStat(l, 'shop_c', 'ความน่าเชื่อถือ', Number(matchedItem.stat_credit || 0) * qty, 'stat');
+        }
+      }
+    }
+
+    // 2) เปิดไพ่โชคชะตา
+    if (!handledByCatalog && detLow.includes('ไพ่โชคชะตา')) {
+      const matchedCard = fateCards.find((fc) => detLow.includes(String(fc.name || '').toLowerCase()));
+      if (matchedCard) {
+        handledByCatalog = true;
+        if (!skipEnergy) pushStat(l, 'fate_e', 'พลังงาน', matchedCard.energy, 'energy');
+        if (!skipStat) {
+          pushStat(l, 'fate_k', 'ความรู้', matchedCard.knowledge, 'stat');
+          pushStat(l, 'fate_h', 'ความสุข', matchedCard.happiness, 'stat');
+          pushStat(l, 'fate_c', 'ความน่าเชื่อถือ', matchedCard.credit, 'stat');
+          pushStat(l, 'fate_l', 'โชค', matchedCard.luck, 'stat');
+        }
+      }
+    }
+
+    // 3) เหตุการณ์โลก
+    if (!handledByCatalog && (detLow.includes('เหตุการณ์โลก') || cat.includes('เหตุการณ์'))) {
+      const matchedEv = globalEvents.find((ev) => detLow.includes(String(ev.title || '').toLowerCase()));
+      if (matchedEv) {
+        handledByCatalog = true;
+        if (!skipEnergy) pushStat(l, 'ev_e', 'พลังงาน', matchedEv.energy, 'energy');
+        if (!skipStat) {
+          pushStat(l, 'ev_k', 'ความรู้', matchedEv.knowledge, 'stat');
+          pushStat(l, 'ev_h', 'ความสุข', matchedEv.happiness, 'stat');
+          pushStat(l, 'ev_c', 'ความน่าเชื่อถือ', matchedEv.credit, 'stat');
+          pushStat(l, 'ev_l', 'โชค', matchedEv.luck, 'stat');
+        }
+      }
+    }
+
+    // 4) ดึงค่าพลังงานและสเตตัสจากข้อความรายละเอียด (เช่น อัปเกรดสถานะ, เช็คอิน, ครูมอบให้)
+    if (!handledByCatalog) {
+      const statPatterns = [
+        { key: 'e', catName: 'พลังงาน', type: 'energy', skip: skipEnergy, re: /พลังงาน\s*[:=]?\s*([+-]?\d+)/i },
+        { key: 'k', catName: 'ความรู้', type: 'stat', skip: skipStat, re: /ความรู้\s*[:=]?\s*([+-]?\d+)/i },
+        { key: 'h', catName: 'ความสุข', type: 'stat', skip: skipStat, re: /ความสุข\s*[:=]?\s*([+-]?\d+)/i },
+        { key: 'c', catName: 'ความน่าเชื่อถือ', type: 'stat', skip: skipStat, re: /(?:ความน่าเชื่อถือ|เครดิต)\s*[:=]?\s*([+-]?\d+)/i },
+        { key: 'l', catName: 'โชค', type: 'stat', skip: skipStat, re: /โชค\s*[:=]?\s*([+-]?\d+)/i }
+      ];
+      let foundFromText = false;
+      statPatterns.forEach((sp) => {
+        if (sp.skip) return;
+        const m = det.match(sp.re);
+        if (m && Number(m[1]) !== 0) {
+          foundFromText = true;
+          pushStat(l, `txt_${sp.key}`, sp.catName, Number(m[1]), sp.type);
+        }
+      });
+
+      // 5) ค่าพลังงานมาตรฐานของธุรกรรมธนาคาร / หุ้น / ธุรกิจ / สลาก (ถ้ายังไม่มีแถวพลังงานแยก)
+      if (!foundFromText && !skipEnergy) {
+        if (detLow.includes('ฝากเงิน') || detLow.includes('ถอนเงิน') || detLow.includes('ชำระหนี้')) {
+          pushStat(l, 'tx_e', 'พลังงาน', -1, 'energy');
+        } else if (detLow.includes('โอนเงิน') && Number(l.amount || 0) < 0) {
+          pushStat(l, 'tx_e', 'พลังงาน', -2, 'energy');
+        } else if (detLow.includes('กู้เงิน') && Number(l.amount || 0) > 0) {
+          pushStat(l, 'tx_e', 'พลังงาน', -3, 'energy');
+        } else if (detLow.includes('ซื้อหุ้น') || detLow.includes('ขายหุ้น')) {
+          pushStat(l, 'tx_e', 'พลังงาน', -2, 'energy');
+        } else if (detLow.includes('ซื้อสลาก')) {
+          const m = detLow.match(/(\d+)\s*ใบ/);
+          const tQty = m ? Number(m[1]) : Math.max(1, Math.round(Math.abs(Number(l.amount || 0)) / 80));
+          pushStat(l, 'tx_e', 'พลังงาน', tQty > 3 ? -3 : -1, 'energy');
+        } else if (detLow.includes('ลงทุนธุรกิจ') || detLow.includes('เปิดธุรกิจ') || detLow.includes('ซื้อธุรกิจ')) {
+          const m = detLow.match(/(\d+)\s*สาขา/);
+          const bQty = m ? Number(m[1]) : 1;
+          pushStat(l, 'tx_e', 'พลังงาน', -3 * bQty, 'energy');
+        } else if (detLow.includes('เซ้งกิจการ') || detLow.includes('เซ้งธุรกิจ')) {
+          const m = detLow.match(/(\d+)\s*สาขา/);
+          const bQty = m ? Number(m[1]) : 1;
+          pushStat(l, 'tx_e', 'พลังงาน', -1 * bQty, 'energy');
+        }
+      }
+    }
+  });
+
+  enriched.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  return enriched;
 }
 
 // --- กระดานจัดอันดับ Top 5 + กราฟอันดับส่วนตัว ---

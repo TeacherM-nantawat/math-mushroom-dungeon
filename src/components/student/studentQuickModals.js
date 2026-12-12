@@ -380,28 +380,174 @@ export async function openSpecialWorkModal(profile, onReload) {
   }
 }
 
-// 5. ประวัติกิจกรรม
+// 5. ประวัติกิจกรรม (ย้อนหลัง 3 เดือน + แยกชัดเจน: โดยรวม / การเงิน / พลังงาน / สถานะ RPG / Math TCG)
 export async function openHistoryModal(profile) {
   document.getElementById('global-loader').style.display = 'flex';
   try {
     const logs = await getActivityLogs(profile.id);
     document.getElementById('global-loader').style.display = 'none';
-    const rows = logs.length === 0
-      ? `<tr><td colspan="4" style="text-align:center; padding:18px; color:var(--text-muted);">ยังไม่มีประวัติกิจกรรม</td></tr>`
-      : logs.map((l) => `
-          <tr>
-            <td class="font-num" style="font-size:0.72rem; color:var(--text-secondary);">${new Date(l.created_at).toLocaleString('th-TH')}</td>
-            <td><span class="badge-arcane badge-violet">${l.category}</span></td>
-            <td style="font-size:0.8rem;">${l.detail}</td>
-            <td class="font-num" style="text-align:right; font-weight:700; color:${Number(l.amount) >= 0 ? '#10b981' : '#ef4444'};">${Number(l.amount) > 0 ? '+' : ''}${Number(l.amount).toLocaleString()}</td>
-          </tr>
-        `).join('');
+
+    const analyzeLog = (l) => {
+      const cat = String(l.category || '').toLowerCase();
+      const det = String(l.detail || '').toLowerCase();
+      const absAmt = Math.abs(Number(l.amount || 0));
+
+      const explicitMoneyCat =
+        cat.includes('เงิน') || cat.includes('ธนาคาร') || cat.includes('โอน') || cat.includes('ฝาก') ||
+        cat.includes('ถอน') || cat.includes('กู้') || cat.includes('หนี้') || cat.includes('หุ้น') ||
+        cat.includes('ลงทุน') || cat.includes('ธุรกิจ') || cat.includes('หวย') || cat.includes('สลาก') ||
+        cat.includes('ร้านค้า') || cat.includes('สหกรณ์') || cat.includes('ภาษี') || cat.includes('สวัสดิการ') ||
+        cat.includes('บำนาญ') || cat.includes('ตลาด');
+
+      const explicitEnergyCat = cat.includes('พลังงาน') || cat.includes('energy');
+
+      const explicitStatCat =
+        cat.includes('ความรู้') || cat.includes('ความสุข') || cat.includes('ความน่าเชื่อถือ') ||
+        cat.includes('เครดิต') || cat.includes('โชค') || cat.includes('สถานะ') ||
+        cat.includes('สเตตัส') || cat.includes('พอยต์') || cat.includes('อัปเกรด');
+
+      const mentionsRpgStat =
+        det.includes('ความรู้') || det.includes('ความสุข') || det.includes('ความน่าเชื่อถือ') ||
+        det.includes('เครดิต') || det.includes('โชค') || det.includes('พอยต์');
+
+      const isTcg =
+        cat.includes('tcg') ||
+        det.includes('tcg') ||
+        det.includes('ดันเจี้ยน') ||
+        det.includes('การ์ด') ||
+        det.includes('ซองการ์ด') ||
+        det.includes('pvp') ||
+        det.includes('เด็ค') ||
+        det.includes('บอส');
+
+      let unitType = 'other';
+      if (l._forcedType === 'energy') {
+        unitType = 'energy';
+      } else if (l._forcedType === 'stat') {
+        unitType = 'stat';
+      } else if (explicitEnergyCat || (!explicitMoneyCat && !explicitStatCat && det.includes('พลังงาน') && absAmt <= 100)) {
+        unitType = 'energy';
+      } else if (
+        explicitStatCat ||
+        (!explicitMoneyCat && mentionsRpgStat && !det.includes('฿') && !det.includes('บาท') && absAmt < 200)
+      ) {
+        unitType = 'stat';
+      } else if (explicitMoneyCat || det.includes('฿') || det.includes('บาท') || absAmt >= 50) {
+        unitType = 'money';
+      }
+
+      return {
+        unitType,
+        isMoney: unitType === 'money',
+        isEnergy: unitType === 'energy',
+        isRpgStat: unitType === 'stat',
+        isTcg
+      };
+    };
+
+    const formatCompactAmt = (val, unitType) => {
+      const n = Number(val || 0);
+      if (n === 0) return '0';
+      const abs = Math.abs(n);
+      const sign = n > 0 ? '+' : '-';
+
+      if (unitType === 'energy') {
+        return `${sign}${abs.toLocaleString('en-US')} พลังงาน`;
+      }
+
+      const unit = unitType === 'money' ? '฿' : '';
+      let numTxt = '';
+      if (abs >= 1e9) numTxt = `${(abs / 1e9).toFixed(2).replace(/\.?0+$/, '')}B`;
+      else if (abs >= 1e6) numTxt = `${(abs / 1e6).toFixed(2).replace(/\.?0+$/, '')}M`;
+      else if (abs >= 1e3) numTxt = `${(abs / 1e3).toFixed(1).replace(/\.0$/, '')}K`;
+      else numTxt = abs.toLocaleString('en-US');
+      return `${sign}${unit}${numTxt}`;
+    };
+
+    const formatShortDate = (iso) =>
+      new Date(iso).toLocaleString('th-TH', {
+        day: '2-digit',
+        month: '2-digit',
+        year: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+
+    const filters = [
+      { key: 'all', label: 'โดยรวม', match: () => true },
+      { key: 'money', label: 'การเงิน (฿)', match: (m) => m.isMoney },
+      { key: 'energy', label: 'พลังงาน', match: (m) => m.isEnergy },
+      { key: 'rpg', label: 'สถานะ RPG', match: (m) => m.isRpgStat },
+      { key: 'tcg', label: 'Math TCG', match: (m) => m.isTcg }
+    ];
+
+    const annotatedLogs = logs.map((l) => ({ ...l, _meta: analyzeLog(l) }));
+    let activeFilter = 'all';
+
+    const buildFilterTabsHtml = () =>
+      filters.map((f) => {
+        const cnt = annotatedLogs.filter((l) => f.match(l._meta)).length;
+        return `<button type="button" class="log-filter-pill ${activeFilter === f.key ? 'active' : ''}" data-log-filter="${f.key}">${f.label} <span class="font-num">(${cnt})</span></button>`;
+      }).join('');
+
+    const buildRowsHtml = () => {
+      const fObj = filters.find((x) => x.key === activeFilter) || filters[0];
+      const filtered = annotatedLogs.filter((l) => fObj.match(l._meta));
+      if (filtered.length === 0) {
+        return `<div style="text-align:center; padding:26px 12px; color:var(--text-muted); font-size:0.84rem;">ไม่มีประวัติกิจกรรมในหมวดนี้ (ช่วง 3 เดือนล่าสุด)</div>`;
+      }
+      return filtered.map((l) => {
+        const amt = Number(l.amount || 0);
+        const m = l._meta;
+        const badgeCls = m.isEnergy ? 'badge-gold' : (m.isTcg ? 'badge-violet' : (m.isMoney || m.isRpgStat ? 'badge-cyan' : 'badge-violet'));
+        const fullExact = `${amt > 0 ? '+' : ''}${m.isMoney ? '฿' : ''}${amt.toLocaleString('en-US')}${m.isEnergy ? ' พลังงาน' : ''}`;
+        const compactTxt = formatCompactAmt(amt, m.unitType);
+        return `
+          <div class="activity-log-item">
+            <div class="activity-log-main">
+              <div class="activity-log-meta">
+                <span class="badge-arcane ${badgeCls} log-cat-badge">${l.category}</span>
+                <span class="font-num log-time-text">${formatShortDate(l.created_at)}</span>
+              </div>
+              <div class="log-detail-text">${l.detail}</div>
+            </div>
+            <div class="font-num log-amount-val ${amt > 0 ? 'is-pos' : (amt < 0 ? 'is-neg' : 'is-zero')}" title="ยอดเต็ม: ${fullExact}">
+              ${compactTxt}
+            </div>
+          </div>
+        `;
+      }).join('');
+    };
+
     Swal.fire({
-      title: 'บันทึกประวัติกิจกรรมล่าสุด',
-      html: `<div style="max-height:55vh; overflow:auto;"><table class="dungeon-table"><thead><tr><th>เวลา</th><th>หมวด</th><th>รายละเอียด</th><th style="text-align:right;">ผลลัพธ์</th></tr></thead><tbody>${rows}</tbody></table></div>`,
-      customClass: { popup: 'swal-wide' },
+      title: 'บันทึกประวัติกิจกรรม',
+      width: 'min(95vw, 720px)',
+      html: `
+        <div style="text-align:left;">
+          <div style="font-size:0.72rem; color:var(--text-secondary); text-align:center; margin-bottom:10px;">
+            แสดงข้อมูลย้อนหลัง 3 เดือนล่าสุด (ระบบตัดข้อมูลเก่ากว่า 3 เดือนอัตโนมัติ)
+          </div>
+          <div id="log-filter-bar" class="log-filter-bar">${buildFilterTabsHtml()}</div>
+          <div id="log-list-scroll" class="activity-log-list">${buildRowsHtml()}</div>
+        </div>
+      `,
       showConfirmButton: false,
-      showCloseButton: true
+      showCloseButton: true,
+      didOpen: () => {
+        const barEl = document.getElementById('log-filter-bar');
+        const listEl = document.getElementById('log-list-scroll');
+        const bindTabs = () => {
+          barEl.querySelectorAll('[data-log-filter]').forEach((btn) => {
+            btn.onclick = () => {
+              activeFilter = btn.dataset.logFilter;
+              barEl.innerHTML = buildFilterTabsHtml();
+              listEl.innerHTML = buildRowsHtml();
+              bindTabs();
+            };
+          });
+        };
+        bindTabs();
+      }
     });
   } catch (err) {
     document.getElementById('global-loader').style.display = 'none';

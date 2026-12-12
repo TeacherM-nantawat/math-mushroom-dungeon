@@ -4,13 +4,22 @@ import { getFateCardsList, drawWeeklyFateCard, getLottoBundle, buyLottoCart } fr
 
 let lottoCart = [];
 
-// กำหนดยอดเงินรางวัลต่อ 1 ใบ (ให้ตรงกับใน Supabase)
+// กำหนดยอดเงินรางวัลเต็มต่อ 1 ใบ ตามอัตราของประเทศไทย (ใบละ 80 บาท)
 const LOTTO_PRIZES = [
-  { label: 'รางวัลที่ 1 (ตรง 6 หลัก)', amount: 0, accent: '#fcd34d', highlight: true },
-  { label: 'เลขหน้า 3 ตัว (2 รางวัล)', amount: 0, accent: '#2dd4bf', highlight: false },
-  { label: 'เลขท้าย 3 ตัว (2 รางวัล)', amount: 0, accent: '#38bdf8', highlight: false },
-  { label: 'เลขท้าย 2 ตัว (1 รางวัล)', amount: 0, accent: '#c4b5fd', highlight: false }
+  { dbCol: 'prize_p1', label: 'รางวัลที่ 1 (ตรง 6 หลัก)', amount: 6000000, accent: '#fcd34d', highlight: true },
+  { dbCol: 'prize_p1_near', label: 'ใกล้เคียงรางวัลที่ 1 (2 รางวัล)', amount: 100000, accent: '#fb923c', highlight: false },
+  { dbCol: 'prize_p3f', label: 'เลขหน้า 3 ตัว (2 รางวัล)', amount: 4000, accent: '#2dd4bf', highlight: false },
+  { dbCol: 'prize_p3b', label: 'เลขท้าย 3 ตัว (2 รางวัล)', amount: 4000, accent: '#38bdf8', highlight: false },
+  { dbCol: 'prize_p2', label: 'เลขท้าย 2 ตัว (1 รางวัล)', amount: 2000, accent: '#c4b5fd', highlight: false }
 ];
+
+function formatShortPrize(val) {
+  const n = Math.round(Number(val || 0));
+  if (n >= 1e9) return `${(n / 1e9).toFixed(2).replace(/\.?0+$/, '')}B`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(2).replace(/\.?0+$/, '')}M`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}K`;
+  return n.toLocaleString('en-US');
+}
 
 function getFateDriveId(url) {
   if (!url) return '';
@@ -179,7 +188,7 @@ async function loadLottoUI(paneEl, profile, rpg, onReload) {
           </select>
           <input type="text" id="lt-num" class="dungeon-input font-num" maxlength="6" placeholder="000000" style="text-align:center; font-size:1.7rem; letter-spacing:8px; margin-bottom:10px;" />
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <span style="font-size:0.85rem; color:var(--text-secondary);">จำนวน (ใบละ ฿2,500):</span>
+            <span style="font-size:0.85rem; color:var(--text-secondary);">จำนวน (ใบละ ฿80):</span>
             <input type="number" id="lt-qty" class="dungeon-input font-num" value="1" min="1" style="width:90px; text-align:center;" />
           </div>
           <div style="display:flex; gap:10px;">
@@ -202,28 +211,9 @@ async function loadLottoUI(paneEl, profile, rpg, onReload) {
           </div>
         `).join('');
 
-    const prizesBoardHtml = `
-      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:8px; margin-bottom:16px;">
-        ${LOTTO_PRIZES.map((p) => {
-          const net = Math.round(Number(p.amount || 0) * 0.995);
-          return `
-            <div style="background:rgba(7,10,16,0.68); border:1px solid ${p.highlight ? 'var(--border-gold)' : 'var(--border-subtle)'}; border-radius:12px; padding:10px 12px; text-align:center;">
-              <div style="font-size:0.74rem; color:var(--text-secondary);">${p.label}</div>
-              <div class="font-num" style="font-size:1.08rem; font-weight:700; color:${p.accent}; margin-top:2px;">
-                ฿${Number(p.amount || 0).toLocaleString('en-US')}
-              </div>
-              <div class="font-num" style="font-size:0.68rem; color:#94a3b8;">
-                รับสุทธิ ~฿${net.toLocaleString('en-US')} / ใบ
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `;
-
     paneEl.innerHTML = `
       <h3 style="color:var(--spore-cyan); margin-bottom:12px; text-align:center;">สลากกินแบ่งห้องเรียน (หักภาษีรางวัล 0.5%)</h3>
-      ${prizesBoardHtml}
+      <div id="lt-prizes-board" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap:8px; margin-bottom:16px;"></div>
       ${buySection}
       <div style="margin-top:22px; border-top:1px solid var(--border-subtle); padding-top:14px;">
         <h4 style="font-size:0.88rem; color:var(--text-secondary); margin-bottom:10px;">สลากล่าสุดของคุณ</h4>
@@ -232,7 +222,53 @@ async function loadLottoUI(paneEl, profile, rpg, onReload) {
     `;
     refreshIcons();
 
+    const renderPrizesBoard = () => {
+      const boardEl = document.getElementById('lt-prizes-board');
+      if (!boardEl) return;
+      const qty = Math.max(1, Math.floor(Number(document.getElementById('lt-qty')?.value) || 1));
+      const selPeriodCode = document.getElementById('lt-period')?.value;
+      const activePeriodObj = openPeriods.find((p) => p.period_code === selPeriodCode) || openPeriods[0] || {};
+
+      boardEl.innerHTML = LOTTO_PRIZES.map((p) => {
+        const unitFull = Math.round(Number(activePeriodObj[p.dbCol] ?? p.amount ?? 0));
+        const unitNet = Math.round(unitFull * 0.995);
+        const totalFull = unitFull * qty;
+        const totalNet = unitNet * qty;
+
+        return `
+          <div style="background:rgba(7,10,16,0.74); border:1px solid ${p.highlight ? 'var(--border-gold)' : 'var(--border-subtle)'}; border-radius:12px; padding:10px 12px; text-align:center;">
+            <div style="display:flex; justify-content:center; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+              <span style="font-size:0.74rem; color:var(--text-secondary);">${p.label}</span>
+              <span class="badge-arcane ${p.highlight ? 'badge-gold' : 'badge-cyan'} font-num" style="font-size:0.66rem; padding:2px 7px;">
+                ${formatShortPrize(totalFull)}
+              </span>
+            </div>
+            <div class="font-num" style="font-size:0.7rem; color:#94a3b8;">
+              หากถูกจะได้รับสุทธิ${qty > 1 ? ` (${qty} ใบ)` : ' (หักภาษี 0.5%)'}
+            </div>
+            <div class="font-num" style="font-size:1.12rem; font-weight:700; color:${p.accent}; margin:2px 0;">
+              ฿${totalNet.toLocaleString('en-US')}
+            </div>
+            <div class="font-num" style="font-size:0.72rem; color:#cbd5e1;">
+              มูลค่ารางวัลเต็ม: <b style="color:#fff;">฿${totalFull.toLocaleString('en-US')}</b>
+            </div>
+            ${qty > 1 ? `
+              <div class="font-num" style="font-size:0.65rem; color:var(--text-muted); margin-top:3px;">
+                ต่อ 1 ใบ: เต็ม ฿${unitFull.toLocaleString('en-US')} / รับ ฿${unitNet.toLocaleString('en-US')}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    };
+
+    renderPrizesBoard();
+
     if (openPeriods.length > 0) {
+      document.getElementById('lt-qty')?.addEventListener('input', renderPrizesBoard);
+      document.getElementById('lt-qty')?.addEventListener('change', renderPrizesBoard);
+      document.getElementById('lt-period')?.addEventListener('change', renderPrizesBoard);
+
       document.getElementById('btn-lt-rand').onclick = () => {
         document.getElementById('lt-num').value = String(Math.floor(Math.random() * 1000000)).padStart(6, '0');
       };
@@ -259,7 +295,7 @@ async function loadLottoUI(paneEl, profile, rpg, onReload) {
             </div>
           `;
         }).join('');
-        const cost = totalQty * 2500;
+        const cost = totalQty * 80;
         const eCost = totalQty > 3 ? 3 : 1;
         box.innerHTML = `
           ${rows}

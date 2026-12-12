@@ -6312,3 +6312,124 @@ body.tcg-immersive-mode .app-container {
   transform: translateY(-10px) rotate(0deg) scale(1.04);
   z-index: 20;
 }
+
+/* ============================================================================
+   ACTIVITY LOG MODAL (COMPACT & MOBILE-FRIENDLY)
+   ============================================================================ */
+.log-filter-bar {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  scrollbar-width: none;
+}
+
+.log-filter-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.log-filter-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(7, 10, 16, 0.72);
+  color: var(--text-secondary);
+  font-family: var(--font-th);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: 0.18s ease;
+}
+
+.log-filter-pill:hover {
+  border-color: var(--spore-cyan);
+  color: #fff;
+}
+
+.log-filter-pill.active {
+  background: linear-gradient(135deg, rgba(45, 212, 191, 0.24), rgba(139, 92, 246, 0.36));
+  border-color: var(--spore-cyan);
+  color: #fff;
+  font-weight: 600;
+}
+
+.activity-log-list {
+  max-height: 54vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 3px;
+}
+
+.activity-log-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(7, 10, 16, 0.68);
+  border: 1px solid var(--border-subtle);
+}
+
+.activity-log-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.activity-log-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.log-cat-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 2px 9px !important;
+  font-size: 0.68rem !important;
+}
+
+.log-time-text {
+  white-space: nowrap;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.log-detail-text {
+  font-size: 0.82rem;
+  color: #f1f5f9;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.log-amount-val {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-weight: 700;
+  font-size: 0.94rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 22, 35, 0.9);
+  border: 1px solid var(--border-subtle);
+}
+
+.log-amount-val.is-pos {
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.log-amount-val.is-neg {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.log-amount-val.is-zero {
+  color: var(--text-secondary);
+}

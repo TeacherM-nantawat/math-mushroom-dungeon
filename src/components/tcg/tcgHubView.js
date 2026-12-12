@@ -46,7 +46,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
 
   try {
     const bundle = await getTcgBundle(profile.id);
-    const { tcgProfile, decks, cardMap } = bundle;
+    const { tcgProfile, decks, cardMap, allCards } = bundle;
     const activeDeck = decks.find((d) => d.id === tcgProfile.active_deck_id) || decks[0] || null;
     const activeDomain = activeDeck ? cardMap[activeDeck.domain_card_id] : null;
     const expNeed = tcgProfile.tcg_level * 100;
@@ -130,16 +130,25 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
               try {
                 const res = await claimTcgLevelReward(lv);
                 document.getElementById('global-loader').style.display = 'none';
-                const fullCards = (res.awarded_cards || []).map((c) => cardMap[c.id]).filter(Boolean);
+                const fullCards = (res.awarded_cards || []).map((c) => {
+                  if (!c) return null;
+                  if (typeof c === 'string') return cardMap[c] || allCards.find((x) => x.card_code === c) || null;
+                  const base = cardMap[c.id] || cardMap[c.card_id] || allCards.find((x) => x.card_code && x.card_code === c.card_code);
+                  return base ? { ...base, ...c } : (c.name ? c : null);
+                }).filter(Boolean);
+
                 if (fullCards.length > 0) {
                   await Swal.fire({
                     icon: 'success',
                     title: 'รับรางวัลสำเร็จ!',
-                    html: `${res.message}<div style="margin-top:8px; color:#fcd34d; font-size:0.84rem;">ได้รับซองการ์ดโบนัส <b>${fullCards.length} ใบ</b>! กดตกลงเพื่อเปิดซองเลย</div>`,
-                    confirmButtonText: 'เปิดซองการ์ดโบนัส!',
+                    html: `${res.message}<div style="margin-top:8px; color:#fcd34d; font-size:0.84rem;">ได้รับการ์ดโบนัส <b>${fullCards.length} ใบ</b>! กดปุ่มด้านล่างเพื่อดูหน้าการ์ด</div>`,
+                    confirmButtonText: 'ดูหน้าการ์ดที่ได้รับ!',
                     confirmButtonColor: '#f59e0b'
                   });
-                  openInteractivePackModal(fullCards, 1, onReload);
+                  openInteractivePackModal(fullCards, 1, onReload, {
+                    initialStage: 'summary',
+                    title: `การ์ดรางวัลเลเวล ${lv} (${fullCards.length} ใบ)`
+                  });
                 } else {
                   await Swal.fire({ icon: 'success', title: 'รับรางวัลสำเร็จ!', text: res.message, confirmButtonColor: '#2dd4bf' });
                   onReload();

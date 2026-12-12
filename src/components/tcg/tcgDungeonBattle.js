@@ -1,7 +1,7 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { startDungeonRun, finishDungeonRun, recordTcgMatch } from '../../services/tcgService.js';
-import { CARD_BACK_IMAGE_URL, normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
+import { CARD_BACK_IMAGE_URL, normalizeCardArtUrl, getCardArtFallbackUrl, openInteractivePackModal } from './tcgPackOpener.js';
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
@@ -352,6 +352,15 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           logs: G.logs
         });
         document.getElementById('global-loader').style.display = 'none';
+        const rewardCards = won
+          ? (fin.reward_cards || []).map((rc) => {
+              if (!rc) return null;
+              if (typeof rc === 'string') return cardMap[rc] || allCards.find((x) => x.card_code === rc) || null;
+              const base = cardMap[rc.id] || cardMap[rc.card_id] || allCards.find((x) => x.card_code && x.card_code === rc.card_code);
+              return base ? { ...base, ...rc } : (rc.name ? rc : null);
+            }).filter(Boolean)
+          : [];
+
         if (won) {
           await Swal.fire({
             icon: 'success',
@@ -360,10 +369,18 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
               <div style="background:rgba(16,185,129,0.12); border:1px solid #10b981; padding:12px; border-radius:10px;" class="font-num">
                 เงินรางวัล: <b>+฿${Number(fin.reward_cash).toLocaleString()}</b><br>
                 TCG EXP: <b>+${fin.reward_exp}</b> (Lv.${fin.new_level})<br>
-                โบนัสการ์ด: <b>${fin.reward_cards?.length || 0} ใบ</b>
+                โบนัสการ์ด: <b>${rewardCards.length || fin.reward_cards?.length || 0} ใบ</b>
               </div>`,
+            confirmButtonText: rewardCards.length > 0 ? 'ดูหน้าการ์ดรางวัลเลย!' : 'ตกลง',
             confirmButtonColor: '#2dd4bf'
           });
+          if (rewardCards.length > 0) {
+            openInteractivePackModal(rewardCards, 1, onReload, {
+              initialStage: 'summary',
+              title: `การ์ดรางวัลชนะบอส: ${G.b.name} (${rewardCards.length} ใบ)`
+            });
+            return;
+          }
         } else {
           await Swal.fire({ icon: 'error', title: 'พ่ายแพ้!', text: reason || fin.message });
         }
