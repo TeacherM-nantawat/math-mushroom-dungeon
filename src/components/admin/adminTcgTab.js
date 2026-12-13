@@ -209,7 +209,7 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
             <div><label>รหัสการ์ด (เช่น UN-Y10)</label><input type="text" id="ac-code" class="dungeon-input font-num" value="${prefill?.card_code || ''}" ${prefill ? 'readonly' : ''} /></div>
             <div><label>ชื่อการ์ด</label><input type="text" id="ac-name" class="dungeon-input" value="${prefill?.name || ''}" /></div>
             <div><label>ประเภท</label><select id="ac-type" class="dungeon-input">${['Unit', 'Spell', 'Field', 'Domain Character'].map((t) => `<option ${prefill?.card_type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-            <div><label>สี</label><select id="ac-color" class="dungeon-input">${['Yellow', 'Red', 'Blue', 'White'].map((cl) => `<option ${prefill?.color === cl ? 'selected' : ''}>${cl}</option>`).join('')}</select></div>
+            <div><label>สี</label><select id="ac-color" class="dungeon-input">${['Yellow', 'Red', 'Blue', 'White', 'Multicolor'].map((cl) => `<option ${prefill?.color === cl ? 'selected' : ''}>${cl}</option>`).join('')}</select></div>
             <div><label>ความแรร์</label><select id="ac-rar" class="dungeon-input">${['C', 'UC', 'R', 'SR', 'UR'].map((rr) => `<option ${(!prefill && rr === 'C') || prefill?.rarity === rr ? 'selected' : ''}>${rr}</option>`).join('')}</select></div>
             <div><label>Mana Cost</label><input type="number" id="ac-mana" class="dungeon-input font-num" value="${prefill?.mana_cost ?? 2}" /></div>
             <div><label>ATK</label><input type="number" id="ac-atk" class="dungeon-input font-num" value="${prefill?.atk ?? 3}" /></div>
@@ -261,13 +261,26 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
     };
 
     const openDungeonEditorModal = async (prefill = null) => {
+      const skillOpts = [
+        { c: 'none', n: 'ไม่มีสกิลพิเศษ' },
+        { c: 'skill_fraction_split', n: 'แบ่งครึ่งเศษส่วน (1/2)' },
+        { c: 'skill_balance_x', n: 'ย้ายข้างสมการ' },
+        { c: 'skill_pythagoras_wall', n: 'เกราะด้านตรงข้ามมุมฉาก' },
+        { c: 'skill_mirror_reflect', n: 'สะท้อนแกนสมมาตร' },
+        { c: 'skill_dice_oracle', n: 'ทอยเต๋าพยากรณ์ (1-6)' },
+        { c: 'skill_bell_curve', n: 'คลื่นการแจกแจงปกติ' },
+        { c: 'skill_factorial_fury', n: 'คำรามแฟกทอเรียล n!' },
+        { c: 'skill_tesseract_armor', n: 'กำแพงไฮเปอร์คิวบ์ 4 มิติ' },
+        { c: 'skill_bayes_curse', n: 'ปรับความน่าจะเป็นตามเงื่อนไข' },
+        { c: 'skill_omega_overlord', n: 'กฎแห่งโอเมก้า (รวมสามศาสตร์)' }
+      ];
       const r = await Swal.fire({
         title: prefill ? `แก้ไขบอสชั้นที่ ${prefill.floor}` : 'เพิ่มชั้นดันเจี้ยนใหม่',
-        width: 'min(94vw, 580px)',
+        width: 'min(94vw, 620px)',
         html: `
           <div class="tcg-modal-form-2col" style="font-size:0.78rem;">
             <div><label>ชั้นที่ (Floor)</label><input type="number" id="ad-floor" class="dungeon-input font-num" value="${prefill?.floor ?? (dungeons.length + 1)}" ${prefill ? 'readonly' : ''} /></div>
-            <div><label>ระดับความยาก</label><select id="ad-diff" class="dungeon-input">${['ง่าย', 'ปานกลาง', 'ยาก', 'บอสใหญ่'].map((df) => `<option ${prefill?.difficulty === df ? 'selected' : ''}>${df}</option>`).join('')}</select></div>
+            <div><label>ระดับความยาก</label><select id="ad-diff" class="dungeon-input">${['ง่าย', 'ปานกลาง', 'ยาก', 'ยากมาก', 'บอสใหญ่'].map((df) => `<option ${prefill?.difficulty === df ? 'selected' : ''}>${df}</option>`).join('')}</select></div>
             <div style="grid-column:1/-1;"><label>ชื่อดันเจี้ยน</label><input type="text" id="ad-name" class="dungeon-input" value="${prefill?.name || ''}" /></div>
             <div><label>ชื่อบอส</label><input type="text" id="ad-boss" class="dungeon-input" value="${prefill?.boss_name || ''}" /></div>
             <div><label>ธาตุ / สีของบอส</label><select id="ad-color" class="dungeon-input">${['Yellow', 'Red', 'Blue', 'Multicolor'].map((cl) => `<option ${prefill?.boss_color === cl ? 'selected' : ''}>${cl}</option>`).join('')}</select></div>
@@ -275,7 +288,11 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
             <div><label>HP บอส</label><input type="number" id="ad-hp" class="dungeon-input font-num" value="${prefill?.boss_hp ?? 30}" /></div>
             <div><label>รางวัลแมตคอย (MTC)</label><input type="number" id="ad-cash" class="dungeon-input font-num" value="${prefill?.reward_cash ?? 1000}" /></div>
             <div><label>รางวัล TCG EXP</label><input type="number" id="ad-exp" class="dungeon-input font-num" value="${prefill?.reward_exp ?? 50}" /></div>
-            <div style="grid-column:1/-1;"><label>จำนวนซองการ์ดโบนัส</label><input type="number" id="ad-packs" class="dungeon-input font-num" value="${prefill?.reward_packs ?? 1}" /></div>
+            <div><label>จำนวนซองการ์ดโบนัส</label><input type="number" id="ad-packs" class="dungeon-input font-num" value="${prefill?.reward_packs ?? 1}" /></div>
+            <div><label style="color:#2dd4bf;">การ์ด Domain Drop (รหัส)</label><input type="text" id="ad-domcode" class="dungeon-input font-num" value="${prefill?.boss_domain_card_code || ''}" placeholder="เช่น DM-BS01" /></div>
+            <div><label style="color:#fcd34d;">กลไกสกิลบอส</label><select id="ad-skillcode" class="dungeon-input">${skillOpts.map((s) => `<option value="${s.c}" ${prefill?.boss_skill_code === s.c ? 'selected' : ''}>${s.n}</option>`).join('')}</select></div>
+            <div><label>ชื่อสกิลบอส</label><input type="text" id="ad-skillname" class="dungeon-input" value="${prefill?.boss_skill_name || ''}" /></div>
+            <div style="grid-column:1/-1;"><label>คำอธิบายสกิลบอส</label><input type="text" id="ad-skilldesc" class="dungeon-input" value="${prefill?.boss_skill_desc || ''}" /></div>
             <div style="grid-column:1/-1;"><label style="color:#fcd34d;">ลิงก์รูปภาพบอส (URL หรือ Google Drive)</label><input type="text" id="ad-art" class="dungeon-input font-num" value="${prefill?.boss_art_url || ''}" placeholder="https://..." /></div>
           </div>
         `,
@@ -296,7 +313,12 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
             reward_cash: Number(document.getElementById('ad-cash').value) || 1000,
             reward_exp: Number(document.getElementById('ad-exp').value) || 50,
             reward_packs: Number(document.getElementById('ad-packs').value) || 1,
-            boss_art_url: document.getElementById('ad-art').value.trim()
+            boss_art_url: document.getElementById('ad-art').value.trim(),
+            boss_domain_card_code: document.getElementById('ad-domcode').value.trim(),
+            boss_skill_code: document.getElementById('ad-skillcode').value,
+            boss_skill_name: document.getElementById('ad-skillname').value.trim(),
+            boss_skill_desc: document.getElementById('ad-skilldesc').value.trim(),
+            boss_deck_config: prefill?.boss_deck_config || []
           };
         }
       });

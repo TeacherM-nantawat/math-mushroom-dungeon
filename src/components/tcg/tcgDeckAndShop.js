@@ -214,7 +214,8 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
                   { k: 'all', lbl: 'ทุกสี' },
                   { k: 'Yellow', lbl: 'เหลือง' },
                   { k: 'Red', lbl: 'แดง' },
-                  { k: 'Blue', lbl: 'น้ำเงิน' }
+                  { k: 'Blue', lbl: 'น้ำเงิน' },
+                  { k: 'Multicolor', lbl: 'หลายสี' }
                 ].map((x) => `<button type="button" class="deck-filter-pill ${filterColor === x.k ? 'active' : ''}" data-f-color="${x.k}">${x.lbl}</button>`).join('')}
               </div>
               <div class="deck-pill-group">

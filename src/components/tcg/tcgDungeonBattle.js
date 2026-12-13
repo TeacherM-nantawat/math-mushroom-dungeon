@@ -1,6 +1,6 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
-import { startDungeonRun, finishDungeonRun, recordTcgMatch } from '../../services/tcgService.js';
+import { startDungeonRun, finishDungeonRun, claimBossDungeonDrops, recordTcgMatch } from '../../services/tcgService.js';
 import {
   normalizeCardArtUrl, getCardArtFallbackUrl, openInteractivePackModal,
   renderTcgCardBackHtml as renderCardBackHtml,
@@ -9,6 +9,19 @@ import {
 } from './tcgPackOpener.js';
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+
+const BOSS_DROP_META_BY_FLOOR = {
+  1: { domainCode: 'DM-BS01', domainRarity: 'R', ratePct: '3.0%' },
+  2: { domainCode: 'DM-BS02', domainRarity: 'R', ratePct: '3.0%' },
+  3: { domainCode: 'DM-BS03', domainRarity: 'R', ratePct: '3.0%' },
+  4: { domainCode: 'DM-BS04', domainRarity: 'SR', ratePct: '1.5%' },
+  5: { domainCode: 'DM-BS05', domainRarity: 'SR', ratePct: '1.5%' },
+  6: { domainCode: 'DM-BS06', domainRarity: 'SR', ratePct: '1.5%' },
+  7: { domainCode: 'DM-BS07', domainRarity: 'SR', ratePct: '1.5%' },
+  8: { domainCode: 'DM-BS08', domainRarity: 'UR', ratePct: '0.8%' },
+  9: { domainCode: 'DM-BS09', domainRarity: 'UR', ratePct: '0.8%' },
+  10: { domainCode: 'DM-BS10', domainRarity: 'UR', ratePct: '0.6%' }
+};
 
 function renderBossPortraitHtml(dungeon) {
   const rawBossArt = dungeon?.boss_art_url || dungeon?.pic_url || dungeon?.art_url || '';
@@ -27,14 +40,22 @@ function renderBossPortraitHtml(dungeon) {
   `;
 }
 
-function openBossInspectModal(dungeon, G) {
+function openBossInspectModal(dungeon, G, allCards = []) {
   const rawBossArt = dungeon?.boss_art_url || dungeon?.pic_url || dungeon?.art_url || '';
   const artUrl = normalizeCardArtUrl(rawBossArt);
   const artFb = getCardArtFallbackUrl(rawBossArt);
   const bossIcon = Number(dungeon?.floor) >= 8 ? 'crown' : (Number(dungeon?.floor) >= 4 ? 'flame' : 'skull');
+  const dropMeta = BOSS_DROP_META_BY_FLOOR[Number(dungeon?.floor)] || { domainCode: dungeon?.boss_domain_card_code || '', domainRarity: 'R', ratePct: '1.5%' };
+  const domCard = allCards.find((c) => c.card_code === (dungeon?.boss_domain_card_code || dropMeta.domainCode));
+  const deckList = Array.isArray(dungeon?.boss_deck_config) ? dungeon.boss_deck_config : [];
+  const deckBadges = deckList.map((it) => {
+    const cc = allCards.find((c) => c.card_code === it.card_code);
+    return cc ? `<span class="badge-arcane badge-cyan" style="font-size:0.65rem;">${cc.name} (${cc.rarity})</span>` : '';
+  }).filter(Boolean).join(' ');
+
   Swal.fire({
     html: `
-      <div class="tcg-card-frame tcg-color-${dungeon?.boss_color || 'Red'}" style="max-width:305px; margin:0 auto; text-align:left;">
+      <div class="tcg-card-frame tcg-color-${dungeon?.boss_color || 'Red'}" style="max-width:340px; margin:0 auto; text-align:left;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span class="badge-arcane badge-danger font-num">BOSS FLOOR ${dungeon.floor}</span>
           <span class="badge-arcane badge-violet">${dungeon.difficulty}</span>
@@ -56,8 +77,16 @@ function openBossInspectModal(dungeon, G) {
           <div>การ์ดบนมือ: <b style="color:#38bdf8;">${G.b.hand.length}</b></div>
           <div>เด็คคงเหลือ: <b style="color:#2dd4bf;">${G.b.deck.length}</b></div>
         </div>
-        <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.4;">
-          บอสจะอัญเชิญ Unit สายสี <b>${dungeon.boss_color}</b> ลงสนามทุกเทิร์นและโจมตีใส่ Unit หรือ Domain ของคุณทีละตัว
+        <div style="background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); border-radius:10px; padding:8px 10px; font-size:0.74rem; line-height:1.45;">
+          <b style="color:#fcd34d;">สกิลบอส: ${G.b.skillName || 'พลังบอสประจำชั้น'}</b>
+          <div style="color:#e2e8f0; margin-top:2px;">${G.b.skillDesc || `อัญเชิญการ์ดสายสี ${dungeon.boss_color} ลงสนาม`}</div>
+        </div>
+        <div style="font-size:0.72rem; color:var(--text-secondary); line-height:1.45;">
+          <div style="margin-bottom:4px;"><b>การ์ดในเด็คบอส (มีโอกาสดรอป):</b></div>
+          <div style="display:flex; gap:4px; flex-wrap:wrap; margin-bottom:6px;">${deckBadges || `สายสี ${dungeon.boss_color}`}</div>
+          <div style="color:#fde047;">
+            <b>แรร์ดรอป Domain:</b> ${domCard ? `${domCard.name} (${domCard.rarity} | ATK ${domCard.atk}/HP ${domCard.hp})` : dropMeta.domainCode} (โอกาส ${dropMeta.ratePct})
+          </div>
         </div>
       </div>
     `,
@@ -118,8 +147,17 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
                     </div>
                   </div>
                 </div>
-                <div class="font-num" style="font-size:0.72rem; color:#10b981; margin-bottom:8px;">
+                ${d.boss_skill_name ? `
+                  <div style="background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.28); border-radius:8px; padding:5px 8px; margin-bottom:6px; font-size:0.7rem; line-height:1.35;">
+                    <b style="color:#fcd34d;">สกิล: ${d.boss_skill_name}</b>
+                    <div style="color:#cbd5e1;">${d.boss_skill_desc || ''}</div>
+                  </div>
+                ` : ''}
+                <div class="font-num" style="font-size:0.72rem; color:#10b981; margin-bottom:4px;">
                   รางวัล: +${Number(d.reward_cash).toLocaleString()} MTC | +${d.reward_exp} EXP | +${d.reward_packs * 2} การ์ด
+                </div>
+                <div class="font-num" style="font-size:0.68rem; color:#fde047; margin-bottom:8px;">
+                  ดรอปเด็คบอส (การันตี 1) + ลุ้น Domain (${(BOSS_DROP_META_BY_FLOOR[d.floor]?.domainRarity || 'R')} ${(BOSS_DROP_META_BY_FLOOR[d.floor]?.ratePct || '1.5%')})
                 </div>
                 <button class="${canFight ? 'btn-arcane' : 'btn-ghost'}" style="width:100%; padding:7px; font-size:0.78rem;" ${!canFight ? 'disabled' : ''} data-fight-floor="${d.floor}">
                   ${unlocked ? (hasDeck ? (curStamina >= 4 ? `ท้าทายบอส (4 Stamina)` : 'Stamina ไม่พอ') : 'ต้องจัดเด็ค 40 ใบ') : 'ยังไม่ปลดล็อก'}
@@ -166,11 +204,27 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
     });
     pDeck = shuffle(pDeck);
 
-    const bossPool = allCards.filter((c) => c.card_type === 'Unit' && (dungeon.boss_color === 'Multicolor' || c.color === dungeon.boss_color));
+    const cardByCode = {};
+    allCards.forEach((c) => { cardByCode[c.card_code] = c; });
+
     let bDeck = [];
-    for (let i = 0; i < 40; i++) {
-      const pick = bossPool[i % Math.max(1, bossPool.length)] || allCards.find((c) => c.card_type === 'Unit');
-      bDeck.push({ ...pick, uid: `boss_${i}` });
+    const bossDeckCfg = Array.isArray(dungeon.boss_deck_config) ? dungeon.boss_deck_config : [];
+    bossDeckCfg.forEach((entry, eIdx) => {
+      const tpl = cardByCode[entry.card_code];
+      const qty = Math.max(0, Number(entry.qty) || 0);
+      if (tpl && qty > 0) {
+        for (let k = 0; k < qty; k++) {
+          bDeck.push({ ...tpl, uid: `boss_${eIdx}_${k}_${Math.random()}` });
+        }
+      }
+    });
+
+    if (bDeck.length === 0) {
+      const bossPool = allCards.filter((c) => c.card_type === 'Unit' && (dungeon.boss_color === 'Multicolor' || c.color === dungeon.boss_color));
+      for (let i = 0; i < 40; i++) {
+        const pick = bossPool[i % Math.max(1, bossPool.length)] || allCards.find((c) => c.card_type === 'Unit');
+        bDeck.push({ ...pick, uid: `boss_${i}` });
+      }
     }
     bDeck = shuffle(bDeck);
 
@@ -196,6 +250,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       },
       logs: [
         'เตรียมเข้าสู่สนามประลอง! สุ่มสิทธิ์เริ่มก่อนเรียบร้อย',
+        ...(dungeon.boss_skill_name ? [`สกิลบอส: ${dungeon.boss_skill_name} — ${dungeon.boss_skill_desc}`] : []),
         ...(tcgProfile.class_selected && playerClass ? [`เปิดใช้งานคลาส ${playerClass.name}: ${playerClass.pve_summary}`] : [])
       ],
       p: {
@@ -208,7 +263,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       },
       b: {
         hp: Number(dungeon.boss_hp), maxHp: Number(dungeon.boss_hp), atk: Number(dungeon.boss_atk),
-        name: dungeon.boss_name, mana: 0, deck: bDeck, hand: bDeck.splice(0, 5), field: [], fieldCard: null
+        name: dungeon.boss_name, mana: 0, deck: bDeck, hand: bDeck.splice(0, 5), field: [], fieldCard: null,
+        skillCode: dungeon.boss_skill_code || 'none',
+        skillName: dungeon.boss_skill_name || '',
+        skillDesc: dungeon.boss_skill_desc || '',
+        splitUsed: false,
+        furyStacks: 0
       },
       ended: false
     };
@@ -285,6 +345,14 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       document.getElementById('global-loader').style.display = 'flex';
       try {
         const fin = await finishDungeonRun(runId, won);
+        let bossDropRes = null;
+        if (won) {
+          try {
+            bossDropRes = await claimBossDungeonDrops(runId, dungeon.floor);
+          } catch (dropErr) {
+            console.warn('Boss drop roll skipped:', dropErr.message);
+          }
+        }
         const victoryType = won
           ? (String(reason).includes('Domain') ? 'Domain Victory' : 'Combat Victory')
           : (String(reason).includes('ยอมแพ้') ? 'ยอมแพ้' : 'พ่ายแพ้');
@@ -304,36 +372,58 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           logs: G.logs
         });
         document.getElementById('global-loader').style.display = 'none';
-        const rewardCards = won
-          ? (fin.reward_cards || []).map((rc) => {
-              if (!rc) return null;
-              if (typeof rc === 'string') return cardMap[rc] || allCards.find((x) => x.card_code === rc) || null;
-              const base = cardMap[rc.id] || cardMap[rc.card_id] || allCards.find((x) => x.card_code && x.card_code === rc.card_code);
-              return base ? { ...base, ...rc } : (rc.name ? rc : null);
-            }).filter(Boolean)
-          : [];
+
+        const resolveCardObj = (rc) => {
+          if (!rc) return null;
+          if (typeof rc === 'string') return cardMap[rc] || allCards.find((x) => x.card_code === rc) || null;
+          const base = cardMap[rc.id] || cardMap[rc.card_id] || allCards.find((x) => x.card_code && x.card_code === rc.card_code);
+          return base ? { ...base, ...rc } : (rc.name ? rc : null);
+        };
+
+        const baseRewardCards = won ? (fin.reward_cards || []).map(resolveCardObj).filter(Boolean) : [];
+        const bossDeckDrops = won && bossDropRes ? (bossDropRes.deck_cards || []).map(resolveCardObj).filter(Boolean) : [];
+        const bossDomainDrop = won && bossDropRes?.domain_card ? resolveCardObj(bossDropRes.domain_card) : null;
+        const allRewardCards = [
+          ...(bossDomainDrop ? [bossDomainDrop] : []),
+          ...bossDeckDrops,
+          ...baseRewardCards
+        ];
 
         const relaxTxt = Number(fin.relax_bonus || 0) > 0
           ? `<div style="margin-top:6px; color:#5eead4;">พักผ่อนคลายเครียด: <b>+${fin.relax_bonus} ความสุขในโลกจริง!</b></div>`
           : '';
+        const domainJackpotHtml = bossDomainDrop
+          ? `<div style="margin-top:8px; padding:8px 10px; border-radius:10px; background:linear-gradient(135deg, rgba(245,158,11,0.28), rgba(236,72,153,0.22)); border:1.5px solid #fcd34d; color:#fef08a;">
+               <b>JACKPOT! ดรอปการ์ดบอส DOMAIN!</b><br>
+               <span>${bossDomainDrop.name} [${bossDomainDrop.rarity}] (ATK ${bossDomainDrop.atk} / HP ${bossDomainDrop.hp})</span>
+             </div>`
+          : '';
+        const deckDropHtml = bossDeckDrops.length > 0
+          ? `<div style="margin-top:6px; font-size:0.78rem; color:#fde047;">ดรอปจากเด็คบอส: <b>${bossDeckDrops.map((c) => `${c.name} (${c.rarity})`).join(', ')}</b></div>`
+          : '';
+
         if (won) {
           await Swal.fire({
             icon: 'success',
-            title: 'ชัยชนะในดันเจี้ยน!',
+            title: bossDomainDrop ? 'ชัยชนะ & ดรอปแรร์บอส!' : 'ชัยชนะในดันเจี้ยน!',
             html: `<p style="margin-bottom:10px;">${reason}</p>
               <div style="background:rgba(16,185,129,0.12); border:1px solid #10b981; padding:12px; border-radius:10px;" class="font-num">
                 แมตคอยรางวัล: <b>+${Number(fin.reward_mtc ?? fin.reward_cash ?? 0).toLocaleString()} MTC</b><br>
                 TCG EXP: <b>+${fin.reward_exp}</b> (Lv.${fin.new_level})<br>
-                โบนัสการ์ด: <b>${rewardCards.length || fin.reward_cards?.length || 0} ใบ</b>
+                รวมการ์ดที่ได้รับ: <b>${allRewardCards.length} ใบ</b>
+                ${deckDropHtml}
+                ${domainJackpotHtml}
                 ${relaxTxt}
               </div>`,
-            confirmButtonText: rewardCards.length > 0 ? 'ดูหน้าการ์ดรางวัลเลย!' : 'ตกลง',
+            confirmButtonText: allRewardCards.length > 0 ? 'เปิดดูการ์ดทั้งหมดที่ได้รับ!' : 'ตกลง',
             confirmButtonColor: '#2dd4bf'
           });
-          if (rewardCards.length > 0) {
-            openInteractivePackModal(rewardCards, 1, onReload, {
+          if (allRewardCards.length > 0) {
+            openInteractivePackModal(allRewardCards, 1, onReload, {
               initialStage: 'summary',
-              title: `การ์ดรางวัลชนะบอส: ${G.b.name} (${rewardCards.length} ใบ)`
+              title: bossDomainDrop
+                ? `JACKPOT! ของดรอปจากบอส ${G.b.name} (${allRewardCards.length} ใบ)`
+                : `การ์ดรางวัลชนะบอส: ${G.b.name} (${allRewardCards.length} ใบ)`
             });
             return;
           }
@@ -436,41 +526,243 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       }
     };
 
-    // ฝั่งบอสเล่นทีละขั้นตอน + เปิดช่วงร่าย Instant สวนกลับก่อนบอสโจมตี
+    const applyBossDamage = (rawDmg, isDirectAttack = false) => {
+      let dmg = Math.max(0, Number(rawDmg) || 0);
+      if (dmg > 0 && G.b.skillCode === 'skill_tesseract_armor') {
+        dmg = Math.max(1, dmg - 1);
+      }
+      G.b.hp -= dmg;
+
+      // สกิลบอสชั้น 1: แบ่งครึ่งเศษส่วน (1/2)
+      if (G.b.skillCode === 'skill_fraction_split' && !G.b.splitUsed && G.b.hp > 0 && G.b.hp <= Math.ceil(G.b.maxHp / 2)) {
+        G.b.splitUsed = true;
+        G.b.hp = Math.min(G.b.maxHp, G.b.hp + 2);
+        if (G.b.field.length < 5) {
+          G.b.field.push({
+            card_code: 'SLIME-TOKEN',
+            name: 'ลูกสไลม์แบ่งส่วน (1/2)',
+            card_type: 'Unit',
+            color: 'Yellow',
+            mana_cost: 1,
+            atk: 2,
+            hp: 2,
+            curAtk: 2,
+            curHp: 2,
+            summonedThisTurn: true,
+            attacked: false,
+            description: 'ลูกสไลม์ที่แยกตัวออกมาจากสกิลบอส',
+            uid: `slime_token_${Date.now()}`
+          });
+        }
+        addLog('สกิลบอส [แบ่งครึ่งเศษส่วน]: ฟื้นฟู +2 HP และแยกลูกสไลม์ (2/2) ลงสนาม!');
+      }
+
+      // สกิลบอสชั้น 4: สะท้อนแกนสมมาตร
+      if (isDirectAttack && G.b.skillCode === 'skill_mirror_reflect' && G.b.hp > 0) {
+        G.p.hp -= 1;
+        addLog('สกิลบอส [สะท้อนแกนสมมาตร]: สะท้อนความเสียหายใส่คุณ -1 HP!');
+      }
+      return dmg;
+    };
+
+    // ฝั่งบอสเล่นทีละขั้นตอน + สกิลบอส + Field/Spell/Unit + เปิดช่วงร่าย Instant สวนกลับ
     const runBossTurn = async () => {
       if (G.ended) return;
       G.activeSide = 'boss';
       G.phase = 'BossTurn';
       G.pendingSpell = null;
       G.selectedAttacker = null;
-      const manaAdd = Math.min(10, G.turn);
+      const fieldManaBonus = G.b.fieldCard?.effect_type === 'field_mana_boost' ? 1 : 0;
+      const manaAdd = Math.min(10, G.turn) + fieldManaBonus;
       G.b.mana = Math.min(15, G.b.mana + manaAdd);
       G.b.field.forEach((u) => { u.summonedThisTurn = false; u.attacked = false; });
+
+      // ขั้นที่ 0: สกิลบอสช่วงเริ่มเทิร์น
+      if (G.b.skillCode === 'skill_balance_x' && G.turn % 2 === 0) {
+        G.b.mana = Math.min(15, G.b.mana + 1);
+        if (G.b.field.length > 0) {
+          const weak = [...G.b.field].sort((a, b) => a.curAtk - b.curAtk)[0];
+          weak.curAtk += 1;
+          addLog(`สกิลบอส [ย้ายข้างสมการ]: +1 Mana และเสริม +1 ATK ให้ ${weak.name}`);
+        } else {
+          addLog('สกิลบอส [ย้ายข้างสมการ]: บอสได้รับ +1 Mana โบนัส');
+        }
+      } else if (G.b.skillCode === 'skill_dice_oracle') {
+        const dice = Math.floor(Math.random() * 6) + 1;
+        if (dice <= 2) {
+          G.b.hp = Math.min(G.b.maxHp, G.b.hp + 3);
+          G.anim.bannerText = `${G.b.name} ทอยเต๋าได้ [${dice}] — ฟื้นฟู +3 HP!`;
+        } else if (dice <= 4) {
+          drawCard('boss', 1, false);
+          G.anim.bannerText = `${G.b.name} ทอยเต๋าได้ [${dice}] — จั่วการ์ดเพิ่ม +1 ใบ!`;
+        } else {
+          G.p.hp -= 2;
+          G.anim.hitFlashKey = 'p_dom';
+          G.anim.dmgKey = 'p_dom';
+          G.anim.dmgText = '-2 HP';
+          G.anim.bannerText = `${G.b.name} ทอยเต๋าได้ [${dice}] — ยิงคุณ -2 HP!`;
+        }
+        addLog(`สกิลบอส [ทอยเต๋าพยากรณ์]: ${G.anim.bannerText}`);
+        renderBoard();
+        await sleep(950);
+        G.anim.hitFlashKey = ''; G.anim.dmgKey = ''; G.anim.dmgText = '';
+        if (G.p.hp <= 0) return await endGame(false, `${G.b.name} โค่นคุณด้วยลูกเต๋าพยากรณ์`);
+      } else if (G.b.skillCode === 'skill_bell_curve' && G.turn % 3 === 0) {
+        G.b.hp = Math.min(G.b.maxHp, G.b.hp + 2);
+        G.p.field.forEach((u) => { u.curHp -= 2; });
+        G.p.field.filter((x) => x.curHp <= 0).forEach((x) => G.p.graveyard.push(x));
+        G.p.field = G.p.field.filter((x) => x.curHp > 0);
+        G.anim.bannerText = `${G.b.name} ใช้ [คลื่นการแจกแจงปกติ] ยิง Unit คุณ -2 HP ทุกตัว!`;
+        addLog('สกิลบอส [คลื่นการแจกแจงปกติ]: บอสฟื้น +2 HP และยิง Unit คุณทุกตัว -2 HP');
+        renderBoard();
+        await sleep(1000);
+      } else if (G.b.skillCode === 'skill_factorial_fury' && G.turn % 2 === 0 && G.b.furyStacks < 4) {
+        G.b.furyStacks += 1;
+        G.b.atk += 1;
+        G.anim.bannerText = `${G.b.name} คำรามแฟกทอเรียล! พลังโจมตีเพิ่มเป็น ${G.b.atk} ATK`;
+        addLog(`สกิลบอส [คำรามแฟกทอเรียล n!]: บอสได้รับ +1 ATK ถาวร (รวม ${G.b.atk} ATK)`);
+        renderBoard();
+        await sleep(900);
+      } else if (G.b.skillCode === 'skill_tesseract_armor' && G.turn >= 4 && G.b.field.length > 0) {
+        G.b.field.forEach((u) => { u.curAtk += 1; u.curHp += 1; });
+        addLog('สกิลบอส [กำแพงไฮเปอร์คิวบ์]: Unit ฝั่งบอสทุกตัวได้ +1/+1');
+      } else if (G.b.skillCode === 'skill_bayes_curse') {
+        if (G.p.mana > 0) G.p.mana -= 1;
+        G.b.hp = Math.min(G.b.maxHp, G.b.hp + 2);
+        if (G.b.hand.length < 3 && G.b.deck.length > 0) drawCard('boss', 1, false);
+        addLog('สกิลบอส [ปรับความน่าจะเป็น]: ดูด -1 Mana คุณ และฟื้นฟู +2 HP');
+      } else if (G.b.skillCode === 'skill_omega_overlord') {
+        G.b.hp = Math.min(G.b.maxHp, G.b.hp + 3);
+        G.b.field.forEach((u) => { u.curAtk += 1; });
+        G.p.hp -= 2;
+        G.anim.hitFlashKey = 'p_dom';
+        G.anim.dmgKey = 'p_dom';
+        G.anim.dmgText = '-2 HP';
+        G.anim.bannerText = `${G.b.name} ใช้ [กฎแห่งโอเมก้า] ฟื้น +3 HP และยิงคุณ -2 HP!`;
+        addLog('สกิลบอส [กฎแห่งโอเมก้า]: บอสฟื้น +3 HP, Unit +1 ATK, คุณโดน -2 HP');
+        renderBoard();
+        await sleep(950);
+        G.anim.hitFlashKey = ''; G.anim.dmgKey = ''; G.anim.dmgText = '';
+        if (G.p.hp <= 0) return await endGame(false, `${G.b.name} โค่นคุณด้วยกฎแห่งโอเมก้า`);
+      }
 
       // ขั้นที่ 1: บอสจั่วการ์ด
       const skipT1Draw = G.turn === 1 && G.firstPlayer === 'boss';
       if (!skipT1Draw && G.b.deck.length > 0) {
         G.anim.bannerText = `${G.b.name} กำลังจั่วการ์ด...`;
         renderBoard();
-        await sleep(950);
+        await sleep(850);
         if (G.ended) return;
         drawCard('boss', 1, false);
         addLog(`${G.b.name} จั่วการ์ด 1 ใบ`);
       }
 
-      // ขั้นที่ 2: บอสอัญเชิญ Unit ทีละใบ
-      G.b.hand.sort((a, b) => a.mana_cost - b.mana_cost);
-      while (G.b.hand.length > 0 && G.b.field.length < 5 && G.b.hand[0].mana_cost <= G.b.mana) {
-        if (G.ended) return;
-        const u = G.b.hand.shift();
-        G.b.mana -= u.mana_cost;
-        G.b.field.push({ ...u, curHp: Number(u.hp), curAtk: Number(u.atk), summonedThisTurn: true, attacked: false });
-        G.anim.bossSummonedIdx = G.b.field.length - 1;
-        G.anim.bannerText = `${G.b.name} อัญเชิญ ${u.name}! (${u.atk}/${u.hp})`;
-        addLog(`${G.b.name} อัญเชิญ ${u.name} (${u.atk}/${u.hp})`);
+      // ขั้นที่ 2A: บอสเปิดใช้งาน Field Card (ถ้ามีและ Mana พอ)
+      const fIdx = G.b.hand.findIndex((c) => c.card_type === 'Field' && c.mana_cost <= G.b.mana && G.b.fieldCard?.card_code !== c.card_code);
+      if (fIdx >= 0) {
+        const fCard = G.b.hand.splice(fIdx, 1)[0];
+        G.b.mana -= fCard.mana_cost;
+        G.b.fieldCard = fCard;
+        if (fCard.effect_type === 'field_atk_boost') {
+          const bAtk = Number(fCard.effect_data?.atk || 1);
+          G.b.field.forEach((u) => { u.curAtk += bAtk; });
+        } else if (fCard.effect_type === 'field_hp_boost') {
+          const bHp = Number(fCard.effect_data?.hp || 3);
+          G.b.field.forEach((u) => { u.curHp += bHp; });
+        }
+        G.anim.bannerText = `${G.b.name} เปิดใช้งาน Field: ${fCard.name}!`;
+        addLog(`${G.b.name} เปิดใช้งาน Field: ${fCard.name}`);
         renderBoard();
-        await sleep(1250);
+        await sleep(950);
+      }
+
+      // ขั้นที่ 2B: บอสร่าย Spell ที่เข้าเงื่อนไข (สูงสุด 2 ใบต่อเทิร์น)
+      let bossSpellsCast = 0;
+      while (bossSpellsCast < 2 && !G.ended) {
+        const sIdx = G.b.hand.findIndex((c) => {
+          if (c.card_type !== 'Spell' || c.mana_cost > G.b.mana) return false;
+          const ef = c.effect_type;
+          if (ef === 'heal_domain') return G.b.hp < G.b.maxHp;
+          if (ef === 'damage_enemy_unit' || ef === 'damage_all_enemy_units') return G.p.field.length > 0;
+          if (ef === 'buff_unit_atk' || ef === 'buff_unit_hp' || ef === 'buff_all_atk' || ef === 'heal_all_units') return G.b.field.length > 0;
+          return true;
+        });
+        if (sIdx < 0) break;
+        const sp = G.b.hand.splice(sIdx, 1)[0];
+        G.b.mana -= sp.mana_cost;
+        bossSpellsCast += 1;
+        const ed = sp.effect_data || {};
+        const ef = sp.effect_type;
+
+        if (ef === 'damage_enemy_unit' || ef === 'damage_all_enemy_units' || ef === 'direct_damage_enemy') {
+          await maybeRunInstantReaction(`${G.b.name} กำลังจะร่ายเวท [${sp.name}]!`);
+          if (G.ended) return;
+        }
+
+        if (ef === 'gain_mana') G.b.mana = Math.min(15, G.b.mana + (ed.mana || 3));
+        else if (ef === 'draw') drawCard('boss', ed.count || 2, false);
+        else if (ef === 'heal_domain') G.b.hp = Math.min(G.b.maxHp, G.b.hp + (ed.heal || 4));
+        else if (ef === 'direct_damage_enemy') G.p.hp -= (ed.damage || 3);
+        else if (ef === 'buff_unit_atk' && G.b.field.length > 0) G.b.field[0].curAtk += (ed.atk || 2);
+        else if (ef === 'buff_unit_hp' && G.b.field.length > 0) G.b.field[0].curHp += (ed.hp || 4);
+        else if (ef === 'buff_all_atk') G.b.field.forEach((u) => { u.curAtk += (ed.atk || 2); });
+        else if (ef === 'heal_all_units') G.b.field.forEach((u) => { u.curHp += (ed.heal || 2); });
+        else if (ef === 'damage_enemy_unit' && G.p.field.length > 0) {
+          G.p.field[0].curHp -= (ed.damage || 3);
+          G.p.field.filter((x) => x.curHp <= 0).forEach((x) => G.p.graveyard.push(x));
+          G.p.field = G.p.field.filter((x) => x.curHp > 0);
+        } else if (ef === 'damage_all_enemy_units') {
+          G.p.field.forEach((u) => { u.curHp -= (ed.damage || 3); });
+          G.p.field.filter((x) => x.curHp <= 0).forEach((x) => G.p.graveyard.push(x));
+          G.p.field = G.p.field.filter((x) => x.curHp > 0);
+        }
+        G.anim.bannerText = `${G.b.name} ร่ายเวท ${sp.name}!`;
+        addLog(`${G.b.name} ร่ายเวท: ${sp.name}`);
+        renderBoard();
+        await sleep(1050);
+        if (G.p.hp <= 0) return await endGame(false, `${G.b.name} โค่นคุณด้วยเวท ${sp.name}`);
+      }
+
+      // ขั้นที่ 2C: บอสอัญเชิญ Unit ทีละใบ (พร้อมผล Field & สกิลปีทาโกรัส)
+      while (!G.ended && G.b.field.length < 5) {
+        const uIdx = G.b.hand
+          .map((c, idx) => ({ c, idx }))
+          .filter((x) => x.c.card_type === 'Unit' && x.c.mana_cost <= G.b.mana)
+          .sort((a, b) => a.c.mana_cost - b.c.mana_cost)[0]?.idx;
+        if (uIdx === undefined) break;
+
+        const u = G.b.hand.splice(uIdx, 1)[0];
+        G.b.mana -= u.mana_cost;
+
+        const fAtk = G.b.fieldCard?.effect_type === 'field_atk_boost' ? Number(G.b.fieldCard.effect_data?.atk || 1) : 0;
+        const fHp = G.b.fieldCard?.effect_type === 'field_hp_boost' ? Number(G.b.fieldCard.effect_data?.hp || 3) : 0;
+        const skillHp = G.b.skillCode === 'skill_pythagoras_wall' ? 2 : 0;
+        const unitObj = {
+          ...u,
+          curAtk: Number(u.atk) + fAtk + (u.effect_type === 'buff_self_atk' ? Number(u.effect_data?.atk || 1) : 0),
+          curHp: Number(u.hp) + fHp + skillHp,
+          summonedThisTurn: true,
+          attacked: false
+        };
+
+        if (u.effect_type === 'direct_damage_enemy') G.p.hp -= Number(u.effect_data?.damage || 1);
+        if (u.effect_type === 'heal_domain') G.b.hp = Math.min(G.b.maxHp, G.b.hp + Number(u.effect_data?.heal || 2));
+        if (u.effect_type === 'draw') drawCard('boss', Number(u.effect_data?.count || 1), false);
+        if (u.effect_type === 'heal_all_units') G.b.field.forEach((x) => { x.curHp += Number(u.effect_data?.heal || 2); });
+        if (u.effect_type === 'damage_enemy_unit' && G.p.field.length > 0) {
+          G.p.field[0].curHp -= Number(u.effect_data?.damage || 2);
+          G.p.field.filter((x) => x.curHp <= 0).forEach((x) => G.p.graveyard.push(x));
+          G.p.field = G.p.field.filter((x) => x.curHp > 0);
+        }
+
+        G.b.field.push(unitObj);
+        G.anim.bossSummonedIdx = G.b.field.length - 1;
+        G.anim.bannerText = `${G.b.name} อัญเชิญ ${u.name}! (${unitObj.curAtk}/${unitObj.curHp})`;
+        addLog(`${G.b.name} อัญเชิญ ${u.name} (${unitObj.curAtk}/${unitObj.curHp})`);
+        renderBoard();
+        await sleep(1150);
         G.anim.bossSummonedIdx = -1;
+        if (G.p.hp <= 0) return await endGame(false, `${G.b.name} โค่นคุณด้วยพลังของ ${u.name}`);
       }
 
       // ขั้นที่ 3: บอสโจมตีทีละตัว
@@ -684,7 +976,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
         if (eff === 'draw') drawCard('player', d.count || 2, true, false);
         else if (eff === 'gain_mana') G.p.mana = Math.min(15, G.p.mana + (d.mana || 3));
-        else if (eff === 'direct_damage_enemy') G.b.hp -= ((d.damage || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
+        else if (eff === 'direct_damage_enemy') applyBossDamage((d.damage || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0), false);
         else if (eff === 'heal_domain') G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
         else if (eff === 'buff_all_atk') G.p.field.forEach((u) => { u.curAtk += (d.atk || 2); });
         else if (eff === 'buff_all_hp') {
@@ -747,7 +1039,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           attacked: false
         };
         if (card.effect_type === 'buff_self_atk') unit.curAtk += (card.effect_data?.atk || 1);
-        if (card.effect_type === 'direct_damage_enemy') G.b.hp -= (card.effect_data?.damage || 2);
+        if (card.effect_type === 'direct_damage_enemy') applyBossDamage(card.effect_data?.damage || 2, false);
         if (card.effect_type === 'add_domain_mark') G.p.marks = Math.min(6, G.p.marks + 1);
         if (card.effect_type === 'draw') drawCard('player', card.effect_data?.count || 1, true);
         if (card.effect_type === 'gain_mana') G.p.mana = Math.min(15, G.p.mana + (card.effect_data?.mana || 1));
@@ -795,7 +1087,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
         if (eff === 'draw') drawCard('player', d.count || 2, true, false);
         else if (eff === 'gain_mana') G.p.mana = Math.min(15, G.p.mana + (d.mana || 3));
-        else if (eff === 'direct_damage_enemy') G.b.hp -= ((d.damage || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
+        else if (eff === 'direct_damage_enemy') applyBossDamage((d.damage || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0), false);
         else if (eff === 'heal_domain') G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
         else if (eff === 'buff_all_atk') G.p.field.forEach((u) => { u.curAtk += (d.atk || 2); });
         else if (eff === 'buff_all_hp') {
@@ -846,8 +1138,9 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       else G.p.field[atkObj.idx].attacked = true;
 
       if (targetType === 'boss') {
-        G.b.hp -= dmg;
-        addLog(`${atkName} โจมตี ${G.b.name} -${dmg} HP!`);
+        const dealt = applyBossDamage(dmg, true);
+        addLog(`${atkName} โจมตี ${G.b.name} -${dealt} HP!`);
+        if (G.p.hp <= 0) return await endGame(false, `${G.b.name} สะท้อนความเสียหายจนคุณพ่ายแพ้`);
       } else {
         const enemyUnit = G.b.field[targetIdx];
         enemyUnit.curHp -= dmg;
@@ -1055,7 +1348,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
                 <div class="arena-units-5">
                   ${Array.from({ length: 5 }, (_, i) => renderUnitSlot(G.b.field[i], i, true)).join('')}
                 </div>
-                <div class="arena-field-slot">
+                <div class="arena-field-slot ${G.b.fieldCard ? 'has-card' : ''}" id="btn-inspect-b-field" style="cursor:${G.b.fieldCard ? 'pointer' : 'default'};">
                   <span class="field-slot-tag">Field</span>
                   ${G.b.fieldCard ? `<div class="arena-field-card">${renderCardArtHtml(G.b.fieldCard, 16)}</div>` : `<span class="field-slot-empty">ว่าง</span>`}
                 </div>
@@ -1218,12 +1511,18 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       });
       document.getElementById('btn-inspect-boss-info').onclick = (e) => {
         e.stopPropagation();
-        openBossInspectModal(dungeon, G);
+        openBossInspectModal(dungeon, G, allCards);
       };
       if (G.p.fieldCard) {
         document.getElementById('btn-inspect-p-field')?.addEventListener('click', (e) => {
           e.stopPropagation();
           openTcgCardInspect(G.p.fieldCard);
+        });
+      }
+      if (G.b.fieldCard) {
+        document.getElementById('btn-inspect-b-field')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openTcgCardInspect(G.b.fieldCard);
         });
       }
 
@@ -1267,7 +1566,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           el.onclick = () => resolveAttack('unit', Number(el.dataset.hitBossUnit));
         });
       } else {
-        document.getElementById('boss-target-box').onclick = () => openBossInspectModal(dungeon, G);
+        document.getElementById('boss-target-box').onclick = () => openBossInspectModal(dungeon, G, allCards);
       }
     };
 

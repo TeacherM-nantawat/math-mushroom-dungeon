@@ -77,7 +77,8 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
                   { k: 'all', lbl: 'ทุกสี' },
                   { k: 'Yellow', lbl: 'เหลือง' },
                   { k: 'Red', lbl: 'แดง' },
-                  { k: 'Blue', lbl: 'น้ำเงิน' }
+                  { k: 'Blue', lbl: 'น้ำเงิน' },
+                  { k: 'Multicolor', lbl: 'หลายสี' }
                 ].map((x) => `<button type="button" class="deck-filter-pill ${filterColor === x.k ? 'active' : ''}" data-mkt-color="${x.k}">${x.lbl}</button>`).join('')}
               </div>
               ${activeMarketTab === 'buy' ? `

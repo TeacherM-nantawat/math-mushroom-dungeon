@@ -308,7 +308,7 @@ export async function importCsvRowsToSupabase(templateKey, rows, onProgress) {
         };
       }
       if (templateKey === 'tcg_dungeons') {
-        return {
+        const row = {
           floor: Number(r.floor), name: r.name.trim(), boss_name: r.boss_name.trim(),
           boss_color: r.boss_color.trim(), boss_hp: Number(r.boss_hp) || 20,
           boss_atk: Number(r.boss_atk) || 2, difficulty: r.difficulty.trim(),
@@ -316,6 +316,12 @@ export async function importCsvRowsToSupabase(templateKey, rows, onProgress) {
           reward_packs: Number(r.reward_packs) || 1,
           boss_art_url: r.boss_art_url ? String(r.boss_art_url).trim() : ''
         };
+        if (r.boss_skill_code) row.boss_skill_code = String(r.boss_skill_code).trim();
+        if (r.boss_skill_name) row.boss_skill_name = String(r.boss_skill_name).trim();
+        if (r.boss_skill_desc) row.boss_skill_desc = String(r.boss_skill_desc).trim();
+        if (r.boss_domain_card_code) row.boss_domain_card_code = String(r.boss_domain_card_code).trim();
+        if (r.boss_deck_config) row.boss_deck_config = JSON.parse(r.boss_deck_config);
+        return row;
       }
       if (templateKey === 'math_world_classes') {
         const row = {

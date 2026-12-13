@@ -138,6 +138,16 @@ export async function finishDungeonRun(runId, won) {
   return data;
 }
 
+export async function claimBossDungeonDrops(runId, floor) {
+  const { data, error } = await supabase.rpc('rpc_tcg_claim_boss_drop', {
+    p_run_id: String(runId),
+    p_floor: Number(floor)
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
 export async function adminSaveTcgCard(card) {
   const { error } = await supabase.from('tcg_cards').upsert(card, { onConflict: 'card_code' });
   if (error) throw error;
