@@ -83,7 +83,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
               ${iconHtml('castle', 18)} ดันเจี้ยนคณิตศาสตร์ (Dungeon PvE)
             </h3>
             <p style="font-size:0.78rem; color:var(--text-secondary);">
-              ปลดล็อกถึง: <b style="color:var(--spore-cyan);">ชั้นที่ ${tcgProfile.dungeon_floor}/10</b> &bull; ใช้ <b>4 Stamina</b> (+1 พลังงานโลกจริงหากมี) &bull; จบแมตช์ฟื้น <b>+2 ความสุข</b> (2 ครั้ง/วัน)
+              ปลดล็อกถึง: <b style="color:var(--spore-cyan);">ชั้นที่ ${tcgProfile.dungeon_floor}/10</b> &bull; ใช้ <b>4 Stamina</b> (+1 พลังงานโลกจริงหากมี) &bull; ชนะบอสฟื้น <b>+1 ความสุข</b> (2 ครั้ง/วัน)
             </p>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;" class="font-num">

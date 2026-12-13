@@ -67,8 +67,9 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
     const rawAv = String(profile.profile_pic_url || '').trim();
     const avUrl = normalizeCardArtUrl(rawAv);
     const avFb = getCardArtFallbackUrl(rawAv);
-    const domArtUrl = normalizeCardArtUrl(activeDomain?.art_url);
-    const domArtFb = getCardArtFallbackUrl(activeDomain?.art_url);
+    const heroRawUrl = (tcgProfile.class_selected && playerClass?.pic_url) ? playerClass.pic_url : activeDomain?.art_url;
+    const domArtUrl = normalizeCardArtUrl(heroRawUrl);
+    const domArtFb = getCardArtFallbackUrl(heroRawUrl);
 
     containerEl.innerHTML = `
       <div class="tcg-immersive-shell fade-in" id="tcg-immersive-shell">
@@ -151,7 +152,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
           <div style="text-align:left; font-size:0.82rem; line-height:1.65; max-height:60vh; overflow-y:auto; padding-right:6px;">
             <p><b style="color:#fcd34d;">1. สกุลเงิน 2 โลก (MTB & MTC):</b> โลกจริงใช้ <b>แมตบาท (MTB)</b> ส่วนในเกมใช้ <b>แมตคอย (MTC)</b> สามารถเติมจากโลกจริงเข้าเกมได้ (ห้ามถอนกลับ) พร้อมระบบกันล้มละลาย</p>
             <p><b style="color:#2dd4bf;">2. คลาสตัวละคร (Class):</b> เลือกคลาสได้ฟรี 1 ครั้งแรก และอัปขั้น Tier 2 ได้ตอนตัวละคร Lv.5 ส่งผลเฉพาะในดันเจี้ยน PvE & เศรษฐกิจในเกม <i>(ใน PvP ใช้เด็คสู้กันตรงๆ ไม่มีผลคลาส)</i></p>
-            <p><b style="color:#38bdf8;">3. เล่นเกมคลายเครียด & Stamina:</b> เข้าดันเจี้ยนใช้ <b>4 Stamina</b> (รีเซ็ต 20/20 ทุกวัน) + <b>1 พลังงานโลกจริง</b> (ถ้าพลังงานหมดเหลือ 0 ก็ยังเล่นคลายเครียดได้!) และเมื่อเล่นจบแมตช์จะได้ <b>+2 ความสุข</b> ในโลกจริง (วันละ 2 ครั้ง)</p>
+            <p><b style="color:#38bdf8;">3. เล่นเกมคลายเครียด & Stamina:</b> เข้าดันเจี้ยนใช้ <b>4 Stamina</b> (รีเซ็ต 20/20 ทุกวัน) + <b>1 พลังงานโลกจริง</b> (ถ้าพลังงานหมดเหลือ 0 ก็ยังเล่นคลายเครียดได้!) และเมื่อเล่นชนะจะได้รับ <b>+1 ความสุข</b> ในโลกจริง (สูงสุดวันละ 2 ครั้ง)</p>
             <p><b style="color:#c4b5fd;">4. กติกา Math TCG:</b> เด็ค 40 ใบ + Domain Character 1 ใบ (ซ้ำไม่เกิน 3 ใบ/ชื่อ) คลิกกองเด็คเพื่อจั่วการ์ด • Main Phase ลงการ์ด • Battle Phase สั่งโจมตี • เก็บ Mana ไว้ร่ายเวท Instant สวนกลับได้</p>
           </div>
         `,

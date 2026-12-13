@@ -95,6 +95,33 @@ export const CSV_TEMPLATES = {
       ['1', 'ชั้นที่ 1: โถงเห็ดเลขคณิต', 'สไลม์เศษส่วน', 'Yellow', '20', '2', 'ง่าย', '1000', '50', '1', ''],
       ['2', 'ชั้นที่ 2: วิหารเรขาคณิต', 'โกเล็มพีระมิด', 'Red', '35', '3', 'ปานกลาง', '2500', '120', '2', '']
     ]
+  },
+  math_world_classes: {
+    label: '11. คลาสตัวละคร Math World (Classes & Portraits)',
+    filename: 'sample_math_world_classes.csv',
+    headers: ['code', 'name', 'title_en', 'base_group', 'tier', 'req_level', 'upgrade_cost', 'icon_name', 'accent_color', 'description', 'pve_summary', 'econ_summary', 'pic_url'],
+    exportHeaders: ['code', 'name', 'title_en', 'base_group', 'tier', 'req_level', 'upgrade_cost', 'icon_name', 'accent_color', 'description', 'pve_summary', 'econ_summary', 'pic_url', 'bonus_hp', 'bonus_atk', 'bonus_start_mana', 'bonus_unit_atk', 'bonus_spell_dmg', 'bonus_mtc_pct', 'bonus_exp_pct', 'bonus_luck_pct', 'pack_discount_pct', 'extra_draw_second'],
+    sampleRows: [
+      ['SWORD_1', 'นักดาบฝึกหัด', 'Blade Initiate', 'SWORD', '1', '1', '0', 'swords', '#f59e0b', 'นักรบสายบุกตะลุย', '+5 HP เริ่มต้น', '+10% MTC ดันเจี้ยน', '', '5', '1', '0', '0', '0', '10', '0', '0', '0', 'false'],
+      ['MAGE_1', 'นักเวทสมการ', 'Arcane Calculator', 'MAGE', '1', '1', '0', 'wand-sparkles', '#8b5cf6', 'ผู้ร่ายเวทคำนวณ', '+1 Mana เริ่มต้น', '+10% EXP ดันเจี้ยน', '', '0', '0', '1', '0', '1', '0', '10', '0', '0', 'false']
+    ]
+  },
+  assignments: {
+    label: '12. รายการสั่งงานประจำชั้นเรียน (Assignments)',
+    filename: 'sample_assignments.csv',
+    headers: ['class_name', 'code', 'title'],
+    sampleRows: [
+      ['ม.5', 'HW1.1', 'แบบฝึกหัดเรื่องฟังก์ชัน'],
+      ['ม.5', 'HW1.2', 'แบบฝึกหัดเรื่องเลขยกกำลัง']
+    ]
+  },
+  news_ticker: {
+    label: '13. ประกาศข่าวสารหน้าแรก (News Ticker)',
+    filename: 'sample_news_ticker.csv',
+    headers: ['title', 'amount_display', 'unit', 'detail', 'is_active'],
+    sampleRows: [
+      ['ค่าครองชีพสัปดาห์นี้', '500', 'MTB/สัปดาห์', 'เตรียมเงินสดให้พร้อมก่อนวันศุกร์ 17:00 น.', 'true']
+    ]
   }
 };
 
@@ -290,6 +317,46 @@ export async function importCsvRowsToSupabase(templateKey, rows, onProgress) {
           boss_art_url: r.boss_art_url ? String(r.boss_art_url).trim() : ''
         };
       }
+      if (templateKey === 'math_world_classes') {
+        const row = {
+          code: String(r.code || '').trim(),
+          name: String(r.name || '').trim(),
+          title_en: String(r.title_en || '').trim(),
+          base_group: String(r.base_group || '').trim().toUpperCase(),
+          tier: Number(r.tier) || 1,
+          req_level: Number(r.req_level) || 1,
+          upgrade_cost: Number(r.upgrade_cost) || 0,
+          icon_name: String(r.icon_name || 'swords').trim(),
+          accent_color: String(r.accent_color || '#2dd4bf').trim(),
+          description: String(r.description || '').trim(),
+          pve_summary: String(r.pve_summary || '').trim(),
+          econ_summary: String(r.econ_summary || '').trim(),
+          pic_url: String(r.pic_url || '').trim()
+        };
+        ['bonus_hp', 'bonus_atk', 'bonus_start_mana', 'bonus_unit_atk', 'bonus_spell_dmg', 'bonus_mtc_pct', 'bonus_exp_pct', 'bonus_luck_pct', 'pack_discount_pct'].forEach((col) => {
+          if (r[col] !== undefined && String(r[col]).trim() !== '') row[col] = Number(r[col]);
+        });
+        if (r.extra_draw_second !== undefined && String(r.extra_draw_second).trim() !== '') {
+          row.extra_draw_second = String(r.extra_draw_second).trim().toLowerCase() === 'true';
+        }
+        return row;
+      }
+      if (templateKey === 'assignments') {
+        return {
+          class_name: String(r.class_name || 'ม.5').trim(),
+          code: String(r.code || '').trim(),
+          title: String(r.title || '').trim()
+        };
+      }
+      if (templateKey === 'news_ticker') {
+        return {
+          title: String(r.title || '').trim(),
+          amount_display: String(r.amount_display || '').trim(),
+          unit: String(r.unit || '').trim(),
+          detail: String(r.detail || '').trim(),
+          is_active: String(r.is_active).toLowerCase() !== 'false'
+        };
+      }
     } catch (parseErr) {
       errors.push(`แถว ${idx + 2}: รูปแบบ JSON/ตัวเลขไม่ถูกต้อง (${parseErr.message})`);
       return null;
@@ -304,7 +371,8 @@ export async function importCsvRowsToSupabase(templateKey, rows, onProgress) {
       businesses: 'code',
       shop_items: 'code',
       tcg_cards: 'card_code',
-      tcg_dungeons: 'floor'
+      tcg_dungeons: 'floor',
+      math_world_classes: 'code'
     }[templateKey];
 
     const query = conflictKey

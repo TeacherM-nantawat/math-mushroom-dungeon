@@ -73,7 +73,7 @@ body {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 10;
+  z-index: 1;
   overflow: hidden;
 }
 
@@ -2807,6 +2807,45 @@ input[type="number"] {
   padding: 6px 10px;
   border-radius: 8px;
   margin-bottom: 10px;
+}
+
+.stock-chart-canvas-wrap {
+  height: 270px;
+}
+
+@media (max-width: 640px) {
+  .dungeon-panel:has(#stu-pro-stock-board) {
+    padding: 10px !important;
+  }
+  .stock-term-wrap {
+    padding: 10px 8px;
+    border-radius: 12px;
+  }
+  .stock-term-head > div:last-child {
+    width: 100%;
+  }
+  .stock-mode-group {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .stock-mode-btn {
+    justify-content: center;
+    padding: 6px 4px;
+    font-size: 0.72rem;
+  }
+  #btn-term-trade-now {
+    width: 100%;
+  }
+  .stock-ohlc-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 8px;
+    font-size: 0.72rem;
+  }
+  .stock-chart-canvas-wrap {
+    height: 250px;
+  }
 }
 
 /* ============================================================================
@@ -5645,6 +5684,94 @@ body.tcg-immersive-mode #spore-layer {
 .mw-class-card.is-active {
   box-shadow: 0 0 22px rgba(45, 212, 191, 0.25);
   background: rgba(15, 25, 42, 0.92);
+}
+
+.mw-class-portrait-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 230px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1.5px solid var(--border-subtle);
+  background: #070a10;
+}
+
+.mw-class-portrait-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+.mw-class-portrait-box:hover img {
+  transform: scale(1.04);
+}
+
+.mw-class-portrait-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mw-class-tier-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  backdrop-filter: blur(8px);
+}
+
+.mw-class-active-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  backdrop-filter: blur(8px);
+}
+
+.mw-class-portrait-box.is-silhouette img {
+  filter: brightness(0) contrast(1.2) drop-shadow(0 0 10px rgba(148, 163, 184, 0.25));
+  opacity: 0.85;
+  transform: none !important;
+}
+
+.mw-class-portrait-box.is-silhouette .mw-class-portrait-fallback {
+  filter: brightness(0.18) saturate(0.2);
+}
+
+.mw-class-lock-overlay {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(7, 10, 16, 0.25), rgba(7, 10, 16, 0.78));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px;
+  text-align: center;
+  z-index: 3;
+  color: #e2e8f0;
+  pointer-events: none;
+}
+
+.mw-class-lock-pill {
+  background: rgba(7, 10, 16, 0.92);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fde047;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  line-height: 1.3;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+}
+
+.mw-class-card.is-locked-shadow {
+  opacity: 0.84;
 }
 
 .mw-class-icon {

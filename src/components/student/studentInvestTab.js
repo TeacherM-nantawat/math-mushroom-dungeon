@@ -933,10 +933,10 @@ function createProStockPlugin(candles, currentPrice, prevPrice, isCandleMode) {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        const tagText = `${currentPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MTB`;
+        const tagText = currentPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         ctx.font = '600 10px Poppins, sans-serif';
         const tw = ctx.measureText(tagText).width + 10;
-        const boxX = chartArea.right + 2;
+        const boxX = Math.min(chartArea.right + 4, chart.width - tw - 2);
         const boxY = yCur - 9;
         ctx.fillStyle = tagColor;
         ctx.beginPath();
@@ -1053,7 +1053,7 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
         ` : ''}
 
         <div style="${viewMode === 'all' ? 'overflow-x:auto;' : ''}">
-          <div style="height:270px; ${viewMode === 'all' ? 'min-width:520px;' : 'width:100%;'} position:relative;">
+          <div class="stock-chart-canvas-wrap" style="${viewMode === 'all' ? 'min-width:520px;' : 'width:100%;'} position:relative;">
             <canvas id="${canvasId}"></canvas>
           </div>
         </div>
@@ -1075,7 +1075,23 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
       const ctx = canvas.getContext('2d');
       const minLow = Math.min(...candles.map((c) => c.low), prevP || curP);
       const maxHigh = Math.max(...candles.map((c) => c.high), prevP || curP);
-      const pad = Math.max(1, (maxHigh - minLow) * 0.14);
+      const pad = Math.max(1, (maxHigh - minLow) * 0.16);
+      const yMin = Math.max(0, Number((minLow - pad).toFixed(2)));
+      const yMax = Number((maxHigh + pad).toFixed(2));
+      const yAxisConfig = {
+        position: 'right',
+        beginAtZero: false,
+        min: yMin,
+        max: yMax,
+        afterFit: (axis) => { axis.width = Math.max(axis.width, 62); },
+        ticks: {
+          color: '#cbd5e1',
+          font: { size: 10 },
+          maxTicksLimit: 6,
+          callback: (v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })
+        },
+        grid: { color: 'rgba(255,255,255,0.06)' }
+      };
 
       if (viewMode === 'candle') {
         stockChartInst = new Chart(canvas, {
@@ -1090,8 +1106,9 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
                 borderColor: candles.map((c) => (c.close >= c.open ? '#34d399' : '#f87171')),
                 borderWidth: 1,
                 borderSkipped: false,
-                barPercentage: 0.5,
-                categoryPercentage: 0.78,
+                barPercentage: 0.52,
+                categoryPercentage: 0.76,
+                maxBarThickness: 32,
                 order: 2
               },
               {
@@ -1110,7 +1127,7 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            layout: { padding: { right: 84 } },
+            layout: { padding: { right: 4 } },
             interaction: { mode: 'index', intersect: false },
             plugins: {
               legend: { display: false },
@@ -1135,14 +1152,8 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
               }
             },
             scales: {
-              x: { ticks: { color: '#94a3b8', maxTicksLimit: 6, font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
-              y: {
-                position: 'right',
-                suggestedMin: Math.max(0, minLow - pad),
-                suggestedMax: maxHigh + pad,
-                ticks: { color: '#cbd5e1', font: { size: 10 }, callback: (v) => `${Number(v).toLocaleString()} MTB` },
-                grid: { color: 'rgba(255,255,255,0.06)' }
-              }
+              x: { ticks: { color: '#94a3b8', maxTicksLimit: 5, font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+              y: yAxisConfig
             }
           },
           plugins: [createProStockPlugin(candles, curP, prevP, true)]
@@ -1172,18 +1183,12 @@ export function renderProStockBoard(mountEl, { stocks = [], stockHistory = [], o
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            layout: { padding: { right: 84 } },
+            layout: { padding: { right: 4 } },
             interaction: { mode: 'index', intersect: false },
             plugins: { legend: { display: false } },
             scales: {
-              x: { ticks: { color: '#94a3b8', maxTicksLimit: 6, font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
-              y: {
-                position: 'right',
-                suggestedMin: Math.max(0, minLow - pad),
-                suggestedMax: maxHigh + pad,
-                ticks: { color: '#cbd5e1', font: { size: 10 }, callback: (v) => `${Number(v).toLocaleString()} MTB` },
-                grid: { color: 'rgba(255,255,255,0.06)' }
-              }
+              x: { ticks: { color: '#94a3b8', maxTicksLimit: 5, font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+              y: yAxisConfig
             }
           },
           plugins: [createProStockPlugin(candles, curP, prevP, false)]

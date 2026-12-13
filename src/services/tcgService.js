@@ -148,6 +148,11 @@ export async function adminSaveTcgDungeon(dungeon) {
   if (error) throw error;
 }
 
+export async function adminSaveMathWorldClass(clsRow) {
+  const { error } = await supabase.from('math_world_classes').upsert(clsRow, { onConflict: 'code' });
+  if (error) throw error;
+}
+
 export async function adminGrantTcgReward({ userIds, cardId, qty, exp }) {
   const { data, error } = await supabase.rpc('rpc_admin_grant_tcg', {
     p_user_ids: userIds,

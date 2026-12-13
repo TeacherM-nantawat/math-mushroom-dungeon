@@ -59,7 +59,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
               ${iconHtml('swords', 20)} สนามประลองท้าดวล PvP (1v1 Real-time)
             </h3>
             <p style="font-size:0.8rem; color:var(--text-secondary);">
-              ใช้เด็คสู้กันตรงๆ (ไม่มีบัฟคลาส) &bull; ผู้ชนะรับ <b>+2,500 MTC & +100 EXP</b> | ผู้แพ้รับ <b>+500 MTC & +30 EXP</b> (+2 ความสุข)
+              ใช้เด็คสู้กันตรงๆ (ไม่มีบัฟคลาส) &bull; ผู้ชนะรับ <b>+2,500 MTC & +100 EXP</b> (+1 ความสุข) | ผู้แพ้รับ <b>+500 MTC & +30 EXP</b>
             </p>
           </div>
           <button class="btn-gold" id="btn-pvp-create" ${!hasValidDeck ? 'disabled' : ''}>
