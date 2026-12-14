@@ -3,17 +3,22 @@ import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import {
   fetchWaitingRooms, fetchMyActiveRoom, fetchRoomById,
   createPvpRoom, cancelPvpRoom, joinPvpRoom, sendPvpAction,
-  subscribePvpRoom, subscribeLobbyRooms
+  subscribePvpRoom, subscribeLobbyRooms, subscribePvpFx
 } from '../../services/pvpService.js';
 import {
   renderTcgCardBackHtml as renderPvpCardBackHtml,
   renderTcgArtHtml as renderPvpArtHtml,
-  openTcgCardInspectModal
+  openTcgCardInspectModal,
+  normalizeCardArtUrl,
+  getCardArtFallbackUrl
 } from './tcgPackOpener.js';
+import { COIN_HEADS_IMAGE_URL, COIN_TAILS_IMAGE_URL } from './tcgDungeonBattle.js';
 import { recordTcgMatch, claimPvpMatchReward } from '../../services/tcgService.js';
 
 let activeRoomUnsub = null;
 let activeLobbyUnsub = null;
+let activeFxUnsub = null;
+let activeRoomPoller = null;
 const savedPvpMatchIds = new Set();
 
 const openPvpCardInspect = (card) => openTcgCardInspectModal(card, '265px');
@@ -76,6 +81,8 @@ function openPvpGraveyardModal(myGrave = [], oppGrave = [], oppName = 'คู่
 function cleanupSubscriptions() {
   if (activeRoomUnsub) { activeRoomUnsub(); activeRoomUnsub = null; }
   if (activeLobbyUnsub) { activeLobbyUnsub(); activeLobbyUnsub = null; }
+  if (activeFxUnsub) { activeFxUnsub(); activeFxUnsub = null; }
+  if (activeRoomPoller) { clearInterval(activeRoomPoller); activeRoomPoller = null; }
 }
 
 export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload }) {
@@ -83,6 +90,8 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
   const { tcgProfile, decks } = bundle;
   const activeDeck = decks.find((d) => d.id === tcgProfile.active_deck_id) || decks[0] || null;
   const hasValidDeck = Boolean(activeDeck && activeDeck.is_valid);
+  let sessionNonce = 0;
+  let currentMode = 'init'; // 'init' | 'lobby' | 'joining' | 'room'
 
   containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังเชื่อมต่อสนามประลอง PvP Real-time...</p></div>`;
 
@@ -101,10 +110,13 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
   // หน้าล็อบบี้: สร้างห้อง / กรอก Room Code / เลือกห้องที่เปิดรอ
   // ==========================================================================
   async function renderLobby() {
+    currentMode = 'lobby';
+    const myNonce = ++sessionNonce;
     cleanupSubscriptions();
     if (!document.body.contains(containerEl)) return;
 
     const waitingRooms = await fetchWaitingRooms();
+    if (myNonce !== sessionNonce || currentMode !== 'lobby' || !document.body.contains(containerEl)) return;
 
     containerEl.innerHTML = `
       <div class="fade-in" style="display:grid; gap:16px;">
@@ -161,34 +173,45 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
     refreshIcons();
 
     activeLobbyUnsub = subscribeLobbyRooms(() => {
+      if (currentMode !== 'lobby') return;
       if (document.body.contains(containerEl)) renderLobby();
       else cleanupSubscriptions();
     });
 
     document.getElementById('btn-pvp-create').onclick = async () => {
+      currentMode = 'joining';
+      ++sessionNonce;
+      cleanupSubscriptions();
       document.getElementById('global-loader').style.display = 'flex';
       try {
         const res = await createPvpRoom();
         const room = await fetchRoomById(res.room_id);
         document.getElementById('global-loader').style.display = 'none';
         if (room) enterRoomSession(room);
+        else await renderLobby();
       } catch (err) {
         document.getElementById('global-loader').style.display = 'none';
-        Swal.fire('สร้างห้องไม่สำเร็จ', err.message, 'error');
+        await Swal.fire('สร้างห้องไม่สำเร็จ', err.message, 'error');
+        renderLobby();
       }
     };
 
     const doJoin = async (code) => {
       if (!code) return Swal.fire('แจ้งเตือน', 'กรุณากรอกรหัสห้อง', 'warning');
+      currentMode = 'joining';
+      ++sessionNonce;
+      cleanupSubscriptions();
       document.getElementById('global-loader').style.display = 'flex';
       try {
         const res = await joinPvpRoom(code);
         const room = await fetchRoomById(res.room_id);
         document.getElementById('global-loader').style.display = 'none';
         if (room) enterRoomSession(room);
+        else await renderLobby();
       } catch (err) {
         document.getElementById('global-loader').style.display = 'none';
-        Swal.fire('เข้าห้องไม่สำเร็จ', err.message, 'error');
+        await Swal.fire('เข้าห้องไม่สำเร็จ', err.message, 'error');
+        renderLobby();
       }
     };
 
@@ -199,9 +222,11 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
   }
 
   // ==========================================================================
-  // จัดการ Session ห้องดวล Real-time (Waiting -> Mulligan -> Playing -> Finished)
+  // จัดการ Session ห้องดวล Real-time (Waiting -> Coin Toss -> Mulligan -> Playing -> Finished)
   // ==========================================================================
   function enterRoomSession(initialRoom) {
+    currentMode = 'room';
+    ++sessionNonce;
     cleanupSubscriptions();
     let currentRoom = initialRoom;
     let selectedAttacker = null; // { type: 'domain'|'unit', idx }
@@ -211,6 +236,134 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
     let pendingFinishedRoom = null;
     let mulliganSelected = new Set();
     let isLogOpen = false;
+
+    const coinStorageKey = `pvp_coin_done_${initialRoom.id}`;
+    let coinState = {
+      status: sessionStorage.getItem(coinStorageKey) === '1' ? 'done' : 'choosing', // 'choosing' | 'spinning' | 'landed' | 'done'
+      picked: null,
+      outcome: null,
+      chooserName: '',
+      firstPlayerName: '',
+      spinFace: 'heads',
+      showSkipBtn: false
+    };
+    let lastCoinPayload = null;
+    let coinFlipTimer = null;
+    let coinWaitTimer = null;
+    let oppDiceRollTimer = null;
+    let fxChannel = null;
+
+    const pipLayouts = {
+      1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
+    };
+    const buildDicePips = (v) => Array.from({ length: 9 }, (_, i) =>
+      (pipLayouts[v] || [4]).includes(i) ? '<span class="dice-pip"></span>' : '<span></span>'
+    ).join('');
+
+    const runCoinAnimation = (payload) => {
+      if (coinState.status === 'done') return;
+      if (coinWaitTimer) { clearTimeout(coinWaitTimer); coinWaitTimer = null; }
+      if (coinFlipTimer) { clearInterval(coinFlipTimer); coinFlipTimer = null; }
+
+      coinState = {
+        status: 'spinning',
+        picked: payload.picked,
+        outcome: payload.outcome,
+        chooserName: payload.chooserName,
+        firstPlayerName: payload.firstPlayerName,
+        spinFace: 'heads',
+        showSkipBtn: false
+      };
+      renderRoomState(currentRoom);
+
+      coinFlipTimer = setInterval(() => {
+        coinState.spinFace = coinState.spinFace === 'heads' ? 'tails' : 'heads';
+        const disc = document.getElementById('pvp-coin-disc');
+        if (disc) {
+          const h = disc.querySelector('.coin-face-heads');
+          const t = disc.querySelector('.coin-face-tails');
+          if (h) h.style.display = coinState.spinFace === 'heads' ? 'flex' : 'none';
+          if (t) t.style.display = coinState.spinFace === 'heads' ? 'none' : 'flex';
+        }
+      }, 110);
+
+      setTimeout(() => {
+        if (coinFlipTimer) { clearInterval(coinFlipTimer); coinFlipTimer = null; }
+        if (!document.body.contains(containerEl) || currentMode !== 'room') return;
+        coinState.status = 'landed';
+        renderRoomState(currentRoom);
+
+        setTimeout(() => {
+          if (!document.body.contains(containerEl) || currentMode !== 'room') return;
+          sessionStorage.setItem(coinStorageKey, '1');
+          coinState.status = 'done';
+          renderRoomState(currentRoom);
+        }, 1450);
+      }, 1150);
+    };
+
+    fxChannel = subscribePvpFx(initialRoom.id, {
+      onSubscribed: () => {
+        const myRoleNow = currentRoom.host_id === profile.id ? 'host' : 'guest';
+        fxChannel?.send('fx_hello', { role: myRoleNow });
+      },
+      onHello: () => {
+        if (lastCoinPayload) {
+          fxChannel?.send('coin_start', lastCoinPayload);
+        }
+      },
+      onCoinStart: (payload) => {
+        if (!payload || coinState.status === 'spinning' || coinState.status === 'landed' || coinState.status === 'done') return;
+        runCoinAnimation(payload);
+      },
+      onDiceStart: (payload) => {
+        if (!payload || isRollingPvpDice) return;
+        isRollingPvpDice = true;
+        pendingFinishedRoom = null;
+        if (oppDiceRollTimer) clearInterval(oppDiceRollTimer);
+        pvpDiceOverlay = {
+          rolling: true,
+          value: 1,
+          tone: '',
+          title: `${payload.rollerName || 'คู่ต่อสู้'} กำลังทอยลูกเต๋า...`,
+          sub: 'ลุ้น 1-2 (+1 Mana) / 3-5 (+1 Mark) / 6 (+2 Marks)!'
+        };
+        renderRoomState(currentRoom);
+        oppDiceRollTimer = setInterval(() => {
+          const cube = document.getElementById('pvp-dice-cube');
+          if (cube) cube.innerHTML = buildDicePips(Math.floor(Math.random() * 6) + 1);
+        }, 85);
+      },
+      onDiceResult: (payload) => {
+        if (!payload) return;
+        if (oppDiceRollTimer) { clearInterval(oppDiceRollTimer); oppDiceRollTimer = null; }
+        isRollingPvpDice = true;
+        const diceVal = Number(payload.dice || 1);
+        const addMarks = Number(payload.added_marks || 0);
+        pvpDiceOverlay = {
+          rolling: false,
+          value: diceVal,
+          tone: addMarks >= 2 ? 'heal' : (addMarks === 1 ? 'draw' : 'dmg'),
+          title: `${payload.rollerName || 'คู่ต่อสู้'} ทอยได้แต้ม ${diceVal}!`,
+          sub: addMarks > 0 ? `ได้รับ +${addMarks} Domain Mark!` : 'ได้แต้มน้อย — รับโบนัส +1 Mana แทน!'
+        };
+        renderRoomState(currentRoom);
+        setTimeout(async () => {
+          pvpDiceOverlay = null;
+          isRollingPvpDice = false;
+          if (!document.body.contains(containerEl) || currentMode !== 'room') return;
+          if (pendingFinishedRoom) {
+            const finRoom = pendingFinishedRoom;
+            pendingFinishedRoom = null;
+            renderRoomState(finRoom);
+          } else {
+            const latest = await fetchRoomById(currentRoom.id).catch(() => null);
+            if (latest) renderRoomState(latest);
+            else renderRoomState(currentRoom);
+          }
+        }, 1400);
+      }
+    });
 
     const renderRoomState = async (room) => {
       if (!document.body.contains(containerEl)) {
@@ -305,14 +458,102 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       const me = st.players[myRole];
       const opp = st.players[oppRole];
 
-      // 3A. ช่วง Mulligan (แสดงการ์ดจริง เด้งขึ้นเมื่อเลือก)
+      // 3A. ช่วงทอยเหรียญหาผู้เริ่มก่อน (ทั้ง 2 ฝั่ง) + Mulligan
       if (st.phase === 'mulligan') {
         const myDone = st.mulliganDone[myRole];
+        if ((st.mulliganDone.host || st.mulliganDone.guest) && coinState.status !== 'done') {
+          sessionStorage.setItem(coinStorageKey, '1');
+          coinState.status = 'done';
+        }
+
+        const firstRole = st.initialFirst || st.firstPlayer || 'host';
+        const firstPlayerName = st.players[firstRole]?.name || 'ผู้เล่น 1';
+
+        if (coinState.status === 'choosing' && myRole === 'host' && !coinWaitTimer) {
+          fxChannel?.send('fx_hello', { role: myRole });
+          coinWaitTimer = setTimeout(() => {
+            if (coinState.status === 'choosing' && currentMode === 'room') {
+              coinState.showSkipBtn = true;
+              renderRoomState(currentRoom);
+            }
+          }, 12000);
+        }
+
+        const showCoinModal = coinState.status !== 'done';
+        const coinHeadsUrl = normalizeCardArtUrl(COIN_HEADS_IMAGE_URL);
+        const coinHeadsFb = getCardArtFallbackUrl(COIN_HEADS_IMAGE_URL);
+        const coinTailsUrl = normalizeCardArtUrl(COIN_TAILS_IMAGE_URL);
+        const coinTailsFb = getCardArtFallbackUrl(COIN_TAILS_IMAGE_URL);
+
+        const activeFace = coinState.status === 'landed' ? coinState.outcome : coinState.spinFace;
+        const coinDiscCls = coinState.status === 'spinning'
+          ? 'is-spinning'
+          : (coinState.status === 'landed' ? (coinState.outcome === 'heads' ? 'land-heads' : 'land-tails') : 'is-waiting');
+
+        let coinStatusHtml = '';
+        if (coinState.status === 'choosing') {
+          coinStatusHtml = myRole === 'guest'
+            ? `<span style="color:#fcd34d;">เลือกทาย <b>หัว</b> หรือ <b>ก้อย</b> (ทายถูก = ได้สิทธิ์เริ่มก่อน!)</span>`
+            : `<span style="color:#38bdf8;">กำลังรอ <b>${opp.name}</b> เลือกทาย หัว / ก้อย...</span>`;
+        } else if (coinState.status === 'spinning') {
+          const pickTh = coinState.picked === 'heads' ? 'หัว' : 'ก้อย';
+          coinStatusHtml = `<span style="color:#38bdf8;"><b>${coinState.chooserName}</b> เลือก "${pickTh}" — กำลังทอยเหรียญ...</span>`;
+        } else if (coinState.status === 'landed') {
+          const outTh = coinState.outcome === 'heads' ? 'หัว' : 'ก้อย';
+          const iStartFirst = firstRole === myRole;
+          coinStatusHtml = `<span style="color:${iStartFirst ? '#10b981' : '#fcd34d'};">ออก "${outTh}"! <b>${coinState.firstPlayerName || firstPlayerName}</b> ได้สิทธิ์เริ่มก่อน!</span>`;
+        }
+
+        const coinOverlayHtml = showCoinModal ? `
+          <div class="pvp-coin-overlay fade-in">
+            <div class="dungeon-panel pvp-coin-card">
+              <h3 style="color:var(--arcane-gold-light); margin-bottom:6px;">ทอยเหรียญตัดสินผู้เริ่มก่อน</h3>
+              <div class="coin-toss-stage">
+                <p style="font-size:0.8rem; color:var(--text-secondary);">
+                  ${me.name} <b style="color:#f59e0b;">VS</b> ${opp.name}
+                </p>
+                <div class="coin-3d-wrap">
+                  <div id="pvp-coin-disc" class="coin-3d-disc ${coinDiscCls}">
+                    <div class="coin-face coin-face-heads" style="display:${activeFace === 'heads' ? 'flex' : 'none'};">
+                      ${coinHeadsUrl
+                        ? `<img src="${coinHeadsUrl}" data-fb="${coinHeadsFb}" referrerpolicy="no-referrer" alt="หัว" class="coin-face-img" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                           <div style="display:none; flex-direction:column; align-items:center; gap:3px;">${iconHtml('crown', 32)}<span style="font-size:0.86rem;">หัว</span></div>`
+                        : `${iconHtml('crown', 32)}<span style="font-size:0.86rem;">หัว</span>`}
+                    </div>
+                    <div class="coin-face coin-face-tails" style="display:${activeFace === 'tails' ? 'flex' : 'none'};">
+                      ${coinTailsUrl
+                        ? `<img src="${coinTailsUrl}" data-fb="${coinTailsFb}" referrerpolicy="no-referrer" alt="ก้อย" class="coin-face-img" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                           <div style="display:none; flex-direction:column; align-items:center; gap:3px;">${iconHtml('skull', 32)}<span style="font-size:0.86rem;">ก้อย</span></div>`
+                        : `${iconHtml('skull', 32)}<span style="font-size:0.86rem;">ก้อย</span>`}
+                    </div>
+                  </div>
+                </div>
+                <div style="font-size:0.86rem; font-weight:600; min-height:24px;">${coinStatusHtml}</div>
+                ${coinState.status === 'choosing' && myRole === 'guest' ? `
+                  <div class="coin-pick-row">
+                    <button type="button" class="btn-gold" data-pvp-coin-pick="heads" style="padding:10px;">
+                      ${iconHtml('crown', 16)} เลือก หัว
+                    </button>
+                    <button type="button" class="btn-danger-outline" data-pvp-coin-pick="tails" style="padding:10px; background:rgba(239,68,68,0.16); color:#fecaca;">
+                      ${iconHtml('skull', 16)} เลือก ก้อย
+                    </button>
+                  </div>
+                ` : (coinState.status === 'choosing' && coinState.showSkipBtn ? `
+                  <button type="button" class="btn-ghost" id="btn-pvp-coin-fallback" style="padding:7px 14px; font-size:0.78rem;">
+                    แสดงผลสุ่มผู้เริ่มก่อนเลย (${firstPlayerName})
+                  </button>
+                ` : '')}
+              </div>
+            </div>
+          </div>
+        ` : '';
+
         containerEl.innerHTML = `
+          ${coinOverlayHtml}
           <div class="dungeon-panel fade-in" style="text-align:center;">
             <h3 style="color:var(--arcane-gold-light); margin-bottom:6px;">ช่วงเตรียมเกม (Mulligan)</h3>
             <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:14px;">
-              สุ่มผู้ได้สิทธิ์เริ่มก่อน: <b style="color:#2dd4bf;">${st.players[st.initialFirst].name}</b><br>
+              สุ่มผู้ได้สิทธิ์เริ่มก่อน: <b style="color:#2dd4bf;">${firstPlayerName}</b><br>
               ${myDone ? 'คุณเลือกเสร็จแล้ว กำลังรอคู่ต่อสู้ตัดสินใจ...' : 'แตะการ์ดที่ต้องการเปลี่ยนให้ลอยขึ้น (หากเปลี่ยน จะสลับสิทธิ์เริ่มก่อนให้อีกฝ่าย)'}
             </p>
             <div class="tcg-mulligan-grid" style="margin-bottom:16px;">
@@ -343,6 +584,36 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           </div>
         `;
         refreshIcons();
+
+        if (showCoinModal) {
+          containerEl.querySelectorAll('[data-pvp-coin-pick]').forEach((btn) => {
+            btn.onclick = () => {
+              if (coinState.status !== 'choosing') return;
+              const picked = btn.dataset.pvpCoinPick;
+              const guestWinsToss = firstRole === myRole;
+              const outcome = guestWinsToss ? picked : (picked === 'heads' ? 'tails' : 'heads');
+              const payload = {
+                picked,
+                outcome,
+                firstPlayer: firstRole,
+                chooserName: me.name,
+                firstPlayerName
+              };
+              lastCoinPayload = payload;
+              fxChannel?.send('coin_start', payload);
+              runCoinAnimation(payload);
+            };
+          });
+          document.getElementById('btn-pvp-coin-fallback')?.addEventListener('click', () => {
+            runCoinAnimation({
+              picked: 'heads',
+              outcome: firstRole === 'guest' ? 'heads' : 'tails',
+              firstPlayer: firstRole,
+              chooserName: opp.name,
+              firstPlayerName
+            });
+          });
+        }
 
         if (!myDone) {
           containerEl.querySelectorAll('[data-mul-idx]').forEach((el) => {
@@ -613,8 +884,9 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
               <div class="battle-hand-fan is-compact" id="pvp-hand-scroll">
                 ${me.hand.map((c, idx) => {
                   const offset = idx - midIdx;
-                  const angle = (offset * 3.8).toFixed(2);
-                  const lift = (Math.abs(offset) * 3.2).toFixed(1);
+                  const rawAngle = me.hand.length > 7 ? offset * 1.1 : offset * 2.1;
+                  const angle = Math.max(-7, Math.min(7, rawAngle)).toFixed(2);
+                  const lift = Math.min(8, Math.abs(offset) * 1.6).toFixed(1);
                   const playable = isMyTurn && st.phase === 'Main' && !pendingSpell && c.mana_cost <= me.mana;
                   const cardDesc = c.description && c.description !== '-' ? c.description : (c.spell_timing || c.card_type);
                   return `
@@ -711,12 +983,12 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           if (isRollingPvpDice) return;
           isRollingPvpDice = true;
           pendingFinishedRoom = null;
-          const pipLayouts = {
-            1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
-          };
-          const buildPips = (v) => Array.from({ length: 9 }, (_, i) =>
-            (pipLayouts[v] || [4]).includes(i) ? '<span class="dice-pip"></span>' : '<span></span>'
-          ).join('');
+
+          fxChannel?.send('dice_start', {
+            rollerRole: myRole,
+            rollerName: me.name,
+            domainName: me.domain.name
+          });
 
           pvpDiceOverlay = {
             rolling: true,
@@ -729,7 +1001,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
 
           const rollTimer = setInterval(() => {
             const cube = document.getElementById('pvp-dice-cube');
-            if (cube) cube.innerHTML = buildPips(Math.floor(Math.random() * 6) + 1);
+            if (cube) cube.innerHTML = buildDicePips(Math.floor(Math.random() * 6) + 1);
           }, 85);
 
           try {
@@ -740,6 +1012,14 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
             clearInterval(rollTimer);
             const diceVal = Number(res?.dice || 1);
             const addMarks = Number(res?.added_marks || 0);
+
+            fxChannel?.send('dice_result', {
+              rollerRole: myRole,
+              rollerName: me.name,
+              dice: diceVal,
+              added_marks: addMarks
+            });
+
             pvpDiceOverlay = {
               rolling: false,
               value: diceVal,
@@ -945,20 +1225,72 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
 
     const runPvpMove = async (action, payload = {}) => {
       try {
+        const beforeUpdated = currentRoom.updated_at;
         await sendPvpAction(currentRoom.id, action, payload);
+        setTimeout(async () => {
+          if (currentMode !== 'room' || !document.body.contains(containerEl)) return;
+          if (currentRoom.updated_at === beforeUpdated) {
+            const latest = await fetchRoomById(currentRoom.id).catch(() => null);
+            if (latest && (latest.updated_at !== currentRoom.updated_at || latest.status !== currentRoom.status)) {
+              renderRoomState(latest);
+            }
+          }
+        }, 350);
       } catch (err) {
         Swal.fire('ไม่สามารถทำรายการได้', err.message, 'warning');
       }
     };
 
-    activeRoomUnsub = subscribePvpRoom(
+    const roomSubCleanup = subscribePvpRoom(
       initialRoom.id,
-      (updatedRoom) => renderRoomState(updatedRoom),
+      (updatedRoom) => {
+        if (isRollingPvpDice) {
+          currentRoom = updatedRoom;
+          if (updatedRoom.status === 'finished') pendingFinishedRoom = updatedRoom;
+          return;
+        }
+        renderRoomState(updatedRoom);
+      },
       () => {
+        cleanupSubscriptions();
         Swal.fire('ห้องถูกปิดแล้ว', 'ผู้สร้างห้องยกเลิกการดวล', 'info');
         renderLobby();
       }
     );
+
+    activeRoomUnsub = () => {
+      roomSubCleanup();
+      fxChannel?.unsubscribe();
+    };
+
+    activeRoomPoller = setInterval(async () => {
+      if (currentMode !== 'room' || !document.body.contains(containerEl)) {
+        cleanupSubscriptions();
+        return;
+      }
+      if (isRollingPvpDice || coinState.status === 'spinning' || coinState.status === 'landed') return;
+
+      const stNow = currentRoom.game_state || {};
+      const myRoleNow = currentRoom.host_id === profile.id ? 'host' : 'guest';
+      const needPoll =
+        currentRoom.status === 'waiting' ||
+        stNow.phase === 'mulligan' ||
+        stNow.activeSide !== myRoleNow;
+      if (!needPoll) return;
+
+      try {
+        const latest = await fetchRoomById(currentRoom.id);
+        if (!latest) {
+          cleanupSubscriptions();
+          Swal.fire('ห้องถูกปิดแล้ว', 'ผู้สร้างห้องยกเลิกการดวล', 'info');
+          renderLobby();
+          return;
+        }
+        if (latest.updated_at !== currentRoom.updated_at || latest.status !== currentRoom.status) {
+          renderRoomState(latest);
+        }
+      } catch (e) {}
+    }, 2000);
 
     renderRoomState(initialRoom);
   }

@@ -99,3 +99,28 @@ export function subscribeLobbyRooms(onChange) {
     supabase.removeChannel(channel);
   };
 }
+
+export function subscribePvpFx(roomId, handlers = {}) {
+  const channel = supabase
+    .channel(`pvp_fx_${roomId}`, { config: { broadcast: { self: false } } })
+    .on('broadcast', { event: 'fx_hello' }, ({ payload }) => handlers.onHello?.(payload))
+    .on('broadcast', { event: 'coin_start' }, ({ payload }) => handlers.onCoinStart?.(payload))
+    .on('broadcast', { event: 'dice_start' }, ({ payload }) => handlers.onDiceStart?.(payload))
+    .on('broadcast', { event: 'dice_result' }, ({ payload }) => handlers.onDiceResult?.(payload))
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        handlers.onSubscribed?.();
+      }
+    });
+
+  return {
+    send: (event, payload = {}) => {
+      try {
+        channel.send({ type: 'broadcast', event, payload });
+      } catch (e) {}
+    },
+    unsubscribe: () => {
+      supabase.removeChannel(channel);
+    }
+  };
+}

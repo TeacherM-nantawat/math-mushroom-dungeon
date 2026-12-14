@@ -1939,8 +1939,9 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
               <div class="battle-hand-fan is-compact" id="pve-hand-scroll">
                 ${G.p.hand.map((c, idx) => {
                   const offset = idx - midIdx;
-                  const angle = (offset * 3.8).toFixed(2);
-                  const lift = (Math.abs(offset) * 3.2).toFixed(1);
+                  const rawAngle = G.p.hand.length > 7 ? offset * 1.1 : offset * 2.1;
+                  const angle = Math.max(-7, Math.min(7, rawAngle)).toFixed(2);
+                  const lift = Math.min(8, Math.abs(offset) * 1.6).toFixed(1);
                   const isInstantReady = G.phase === 'BossTurn' && Boolean(G.anim.reactionPrompt) && !G.pendingSpell && isInstantSpellPlayable(c);
                   const playable = (G.phase === 'Main' && c.mana_cost <= G.p.mana && !G.pendingSpell) || isInstantReady;
                   const isNewlyDrawn = G.lastDrawnUid && c.uid === G.lastDrawnUid;
