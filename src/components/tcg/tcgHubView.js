@@ -1,7 +1,7 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { onSessionReset } from '../../services/authService.js';
-import { getTcgBundle, getActivePveRun, claimStarterDeck, getTcgMatchHistory, claimTcgLevelReward, topupMathCoins } from '../../services/tcgService.js';
+import { getTcgBundle, getActivePveRun, setMathWorldCharacterName, claimStarterDeck, getTcgMatchHistory, claimTcgLevelReward, topupMathCoins } from '../../services/tcgService.js';
 import { renderTcgGachaPane, renderTcgDeckAndVaultPane } from './tcgDeckAndShop.js';
 import { renderTcgDungeonPane } from './tcgDungeonBattle.js';
 import { renderTcgPvpPane } from './tcgPvpArena.js';
@@ -341,7 +341,10 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
           </div>
           <div style="min-width:0;">
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-              <b style="color:#fff; font-size:0.86rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${profile.full_name}</b>
+              <b style="color:#fff; font-size:0.86rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${tcgProfile.character_name || profile.english_name || profile.full_name}</b>
+              <button type="button" id="btn-mw-edit-charname" class="btn-ghost" style="padding:2px 7px; font-size:0.66rem;" title="ตั้งชื่อตัวละครใน Math World">
+                ${iconHtml('pencil', 11)} ตั้งชื่อ
+              </button>
               <span class="badge-arcane badge-gold font-num" style="font-size:0.65rem; padding:2px 7px;">Lv.${tcgProfile.tcg_level}</span>
               <span class="badge-arcane badge-cyan" style="font-size:0.65rem; padding:2px 7px;">
                 ${tcgProfile.class_selected && playerClass ? playerClass.name : 'ยังไม่เลือกคลาส'}
@@ -388,6 +391,30 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
     `;
 
     const bindTopbar = () => {
+      document.getElementById('btn-mw-edit-charname').onclick = async () => {
+        const r = await Swal.fire({
+          title: 'ตั้งชื่อตัวละครใน Math World',
+          input: 'text',
+          inputValue: tcgProfile.character_name || '',
+          inputPlaceholder: 'เช่น ArcaneKnight, น้องเห็ดผู้พิชิต (สูงสุด 24 ตัวอักษร)',
+          inputAttributes: { maxlength: 24 },
+          showCancelButton: true,
+          confirmButtonText: 'บันทึกชื่อตัวละคร',
+          confirmButtonColor: '#2dd4bf'
+        });
+        if (!r.isConfirmed) return;
+        document.getElementById('global-loader').style.display = 'flex';
+        try {
+          const res = await setMathWorldCharacterName(r.value);
+          tcgProfile.character_name = res.character_name;
+          document.getElementById('global-loader').style.display = 'none';
+          await Swal.fire({ icon: 'success', title: 'บันทึกชื่อตัวละครแล้ว!', text: res.character_name || 'ใช้ชื่อจริงเริ่มต้น', timer: 1300, showConfirmButton: false });
+          onReload();
+        } catch (err) {
+          document.getElementById('global-loader').style.display = 'none';
+          Swal.fire('ผิดพลาด', err.message, 'error');
+        }
+      };
       document.getElementById('btn-mw-topup').onclick = openTopupModal;
       document.getElementById('btn-tcg-level-rewards').onclick = openLevelRewardsModal;
       document.getElementById('btn-tcg-match-history').onclick = openMatchHistoryModal;

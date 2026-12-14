@@ -1,6 +1,6 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../lib/icons.js';
-import { loginWithEmail, requestMembership, submitPinAction } from '../services/authService.js';
+import { loginWithEmail, requestMembership, submitPinAction, submitPasswordResetRequest } from '../services/authService.js';
 import { isAppInstalled, promptAddToHomeScreen } from '../lib/pwaInstall.js';
 import {
   buildPinBoxesHtml,
@@ -49,6 +49,12 @@ export function renderLoginView(rootEl, onAuthenticated) {
             <button type="submit" class="btn-portal-gold" style="width:100%; margin-top:2px;">
               ${iconHtml('door-open', 18)} เปิดประตูซุ้มเห็ดเข้าสู่ระบบ
             </button>
+
+            <div style="text-align:center; margin-top:8px;">
+              <button type="button" id="btn-forgot-password" style="background:transparent; border:none; color:#9a3412; font-family:var(--font-th); font-size:0.78rem; font-weight:700; text-decoration:underline; cursor:pointer;">
+                ลืมรหัสผ่าน? แจ้งขอรหัสใหม่กับแอดมิน
+              </button>
+            </div>
 
             <div class="portal-helper-text">
               ใช้ได้เฉพาะอีเมลที่ครูเอ็มลงทะเบียนไว้เท่านั้น หากยังไม่มีบัญชีให้กดแท็บ "ขอสมัครสมาชิก"
@@ -190,6 +196,47 @@ export function renderLoginView(rootEl, onAuthenticated) {
   document.getElementById('toggle-login-pass').onclick = () => {
     const inp = document.getElementById('login-password');
     inp.type = inp.type === 'password' ? 'text' : 'password';
+  };
+
+  document.getElementById('btn-forgot-password').onclick = async () => {
+    const preEmail = document.getElementById('login-email').value.trim();
+    const r = await Swal.fire({
+      title: 'แจ้งลืมรหัสผ่านถึงแอดมิน',
+      html: `
+        <div style="text-align:left; font-size:0.82rem; display:grid; gap:9px;">
+          <p style="color:var(--text-secondary);">กรอกข้อมูลเพื่อแจ้งให้คุณครูรีเซ็ตรหัสผ่านใหม่ให้ครับ (อย่างน้อย 1 ช่อง)</p>
+          <div><label>อีเมลที่ใช้สมัคร</label><input type="email" id="fp-email" class="dungeon-input" value="${preEmail.replace(/"/g, '&quot;')}" placeholder="example@school.ac.th" /></div>
+          <div><label>รหัสสมาชิก (ถ้าจำได้)</label><input type="text" id="fp-mid" class="dungeon-input font-num" placeholder="เช่น MSH-0001" /></div>
+          <div><label>ชื่อ - นามสกุล / ชั้น</label><input type="text" id="fp-name" class="dungeon-input" placeholder="เช่น ด.ช.สมชาย ใจดี ม.5/1" /></div>
+          <div><label>ข้อความเพิ่มเติมถึงครู</label><input type="text" id="fp-note" class="dungeon-input" placeholder="เช่น ลืมรหัสผ่าน ขอตั้งใหม่ครับ" /></div>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: 'ส่งคำขอถึงแอดมิน',
+      confirmButtonColor: '#f59e0b',
+      preConfirm: () => {
+        const email = document.getElementById('fp-email').value.trim();
+        const memberId = document.getElementById('fp-mid').value.trim();
+        const fullName = document.getElementById('fp-name').value.trim();
+        const note = document.getElementById('fp-note').value.trim();
+        if (!email && !memberId) {
+          Swal.showValidationMessage('กรุณากรอกอีเมล หรือรหัสสมาชิกอย่างน้อย 1 อย่าง');
+          return false;
+        }
+        return { email, memberId, fullName, note };
+      }
+    });
+    if (!r.isConfirmed) return;
+    const loader = document.getElementById('global-loader');
+    loader.style.display = 'flex';
+    try {
+      const res = await submitPasswordResetRequest(r.value);
+      loader.style.display = 'none';
+      await Swal.fire('ส่งคำขอแล้ว!', res.message, 'success');
+    } catch (err) {
+      loader.style.display = 'none';
+      Swal.fire('ไม่สามารถส่งคำขอได้', err.message, 'error');
+    }
   };
 
   formLogin.onsubmit = async (e) => {

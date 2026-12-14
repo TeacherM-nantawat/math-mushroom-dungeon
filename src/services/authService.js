@@ -53,6 +53,65 @@ export async function updateOwnNickname(nickname) {
   return data;
 }
 
+export async function updateOwnIdentity({ nickname, englishName }) {
+  const { data, error } = await supabase.rpc('rpc_update_own_identity', {
+    p_nickname: nickname,
+    p_english_name: englishName
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function submitPasswordResetRequest({ email, memberId, fullName, note }) {
+  const { data, error } = await supabase.rpc('rpc_submit_password_reset_request', {
+    p_email: email || '',
+    p_member_id: memberId || '',
+    p_full_name: fullName || '',
+    p_note: note || ''
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function fetchPendingPasswordResets() {
+  const { data, error } = await supabase.rpc('rpc_admin_list_password_resets');
+  if (error || data?.status !== 'success') return [];
+  return data.requests || [];
+}
+
+export async function adminResetStudentPassword({ targetUserId, newPassword, requestId = null, email = '', memberId = '' }) {
+  const { data, error } = await supabase.functions.invoke('admin-reset-password', {
+    body: { targetUserId, newPassword, requestId }
+  });
+  if (error) throw new Error(error.message || 'ไม่สามารถเชื่อมต่อฟังก์ชันรีเซ็ตรหัสผ่าน (กรุณา deploy edge function admin-reset-password)');
+  if (data?.status !== 'success') throw new Error(data?.message || 'รีเซ็ตรหัสผ่านไม่สำเร็จ');
+
+  let mailStatus = 'skipped';
+  if (email) {
+    try {
+      const mRes = await sendPasswordMailToStudent({
+        email,
+        memberId: memberId || 'STUDENT',
+        password: newPassword
+      });
+      mailStatus = mRes?.status || 'sent';
+    } catch (e) {}
+  }
+  return { ...data, mailStatus };
+}
+
+export async function adminResolvePasswordReset(requestId, status = 'resolved') {
+  const { data, error } = await supabase.rpc('rpc_admin_resolve_password_reset', {
+    p_request_id: requestId,
+    p_status: status
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
 export async function updateOwnProfile({ fullName, className, room, studentSid }) {
   const { data, error } = await supabase.rpc('rpc_update_own_profile', {
     p_full_name: fullName,

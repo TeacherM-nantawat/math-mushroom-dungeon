@@ -1,7 +1,10 @@
 import Swal from 'sweetalert2';
 import { supabase } from '../lib/supabaseClient.js';
 import { iconHtml, refreshIcons } from '../lib/icons.js';
-import { logoutUser, onSessionReset, fetchPendingRegistrations, approveRegistrationRequest, rejectRegistrationRequest } from '../services/authService.js';
+import {
+  logoutUser, onSessionReset, fetchPendingRegistrations, approveRegistrationRequest, rejectRegistrationRequest,
+  fetchPendingPasswordResets, adminResetStudentPassword, adminResolvePasswordReset
+} from '../services/authService.js';
 import { checkAutoSchedules } from '../services/rpgService.js';
 import { getAdminFullBundle, adminSetUseAcademic, adminUpdateStudentProfile, adminSetUserStatus, adminGetAuditLogs } from '../services/adminService.js';
 import { renderAdminCsvPanel } from './adminCsvPanel.js';
@@ -47,15 +50,16 @@ const ADMIN_MENU_GROUPS = [
 
 export async function renderAdminShell(rootEl, profile, onLogout) {
   await checkAutoSchedules();
-  const [bundle, regCountRes] = await Promise.all([
+  const [bundle, regCountRes, pwrCountRes] = await Promise.all([
     getAdminFullBundle(),
-    supabase.from('registration_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending')
+    supabase.from('registration_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+    supabase.from('password_reset_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending')
   ]);
 
   const counts = {
     sub: bundle.pendingSubmissions?.length || 0,
     loan: bundle.pendingLoans?.length || 0,
-    reg: regCountRes?.count || 0
+    reg: (regCountRes?.count || 0) + (pwrCountRes?.count || 0)
   };
   const totalAlerts = counts.sub + counts.loan + counts.reg;
 
@@ -211,9 +215,10 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
 async function renderRegistrationsTab(containerEl) {
   containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังโหลดคำขอสมัคร...</p></div>`;
   try {
-    const [reqs, membersRes] = await Promise.all([
+    const [reqs, pwrReqs, membersRes] = await Promise.all([
       fetchPendingRegistrations(),
-      supabase.from('profiles').select('id, member_id, email, student_sid, full_name, nickname, class_name, room, role, status, has_pin, use_academic').order('created_at', { ascending: false })
+      fetchPendingPasswordResets(),
+      supabase.from('profiles').select('id, member_id, email, student_sid, full_name, nickname, english_name, class_name, room, role, status, has_pin, use_academic').order('created_at', { ascending: false })
     ]);
     const members = membersRes.data || [];
     const distinctClasses = [...new Set(members.map((m) => m.class_name).filter(Boolean))].sort();
@@ -234,7 +239,28 @@ async function renderRegistrationsTab(containerEl) {
           </tr>
         `).join('');
 
+    const pwrRowsHtml = pwrReqs.length === 0
+      ? `<tr><td colspan="5" style="text-align:center; padding:16px; color:var(--text-muted);">ไม่มีคำขอรีเซ็ตรหัสผ่าน</td></tr>`
+      : pwrReqs.map((pr) => `
+          <tr>
+            <td class="font-num" style="color:var(--arcane-gold-light);">${pr.member_id || '-'}</td>
+            <td><b>${pr.full_name || '-'}</b><br><span class="font-num" style="font-size:0.74rem; color:var(--text-secondary);">${pr.email || '-'}</span></td>
+            <td style="font-size:0.78rem;">${pr.note || '-'}</td>
+            <td class="font-num" style="font-size:0.74rem;">${new Date(pr.created_at).toLocaleString('th-TH')}</td>
+            <td>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                ${pr.matched_user_id ? `<button class="btn-gold" style="padding:5px 10px; font-size:0.74rem;" data-pwr-reset="${pr.id}" data-uid="${pr.matched_user_id}" data-email="${pr.email}" data-mid="${pr.member_id}" data-name="${pr.full_name}">ตั้งรหัสใหม่ & ส่งเมล</button>` : '<span class="badge-arcane badge-danger">ไม่พบบัญชีในระบบ</span>'}
+                <button class="btn-ghost" style="padding:5px 9px; font-size:0.72rem;" data-pwr-done="${pr.id}">ปิดคำขอ</button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+
     containerEl.innerHTML = `
+      <div class="dungeon-panel fade-in" style="margin-bottom:18px; border-color:rgba(245,158,11,0.4);">
+        <h3 style="color:var(--arcane-gold-light); margin-bottom:12px;">คำขอรีเซ็ตรหัสผ่าน (ลืมรหัสผ่าน) (${pwrReqs.length})</h3>
+        <div style="overflow-x:auto;"><table class="dungeon-table"><thead><tr><th>Member ID</th><th>ชื่อ / อีเมล</th><th>ข้อความ</th><th>เวลาแจ้ง</th><th>จัดการ</th></tr></thead><tbody>${pwrRowsHtml}</tbody></table></div>
+      </div>
       <div class="dungeon-panel fade-in" style="margin-bottom:18px;">
         <h3 style="color:var(--spore-cyan); margin-bottom:12px;">คำขอสมัครสมาชิกใหม่ (${reqs.length})</h3>
         <div style="overflow-x:auto;"><table class="dungeon-table"><thead><tr><th>Member ID</th><th>ชื่อ-สกุล</th><th>ชั้น</th><th>อีเมล</th><th>หมายเหตุ</th><th>จัดการ</th></tr></thead><tbody>${reqRowsHtml}</tbody></table></div>
@@ -288,6 +314,78 @@ async function renderRegistrationsTab(containerEl) {
             Swal.fire('ผิดพลาด', err.message, 'error');
           }
         };
+      });
+
+      const openAdminPasswordResetDialog = async ({ targetUserId, requestId = null, email = '', memberId = '', fullName = '' }) => {
+        const defaultPass = 'Math' + Math.floor(100000 + Math.random() * 900000);
+        const r = await Swal.fire({
+          title: `ตั้งรหัสผ่านใหม่: ${fullName || memberId}`,
+          html: `
+            <div style="text-align:left; font-size:0.82rem; display:grid; gap:8px;">
+              <div>อีเมลปลายทาง: <b class="font-num" style="color:#2dd4bf;">${email || '-'}</b></div>
+              <div><label>กำหนดรหัสผ่านใหม่ (อย่างน้อย 6 ตัว):</label><input type="text" id="arp-newpass" class="dungeon-input font-num" value="${defaultPass}" /></div>
+              <label style="display:flex; align-items:center; gap:7px; cursor:pointer;">
+                <input type="checkbox" id="arp-send-mail" ${email ? 'checked' : ''} />
+                <span>ส่งรหัสผ่านใหม่เข้าอีเมลนักเรียนอัตโนมัติ</span>
+              </label>
+            </div>
+          `,
+          showCancelButton: true,
+          confirmButtonText: 'ยืนยันเปลี่ยนรหัสผ่าน',
+          confirmButtonColor: '#f59e0b',
+          preConfirm: () => {
+            const p = document.getElementById('arp-newpass').value.trim();
+            if (p.length < 6) { Swal.showValidationMessage('รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร'); return false; }
+            return { p, sendMail: document.getElementById('arp-send-mail').checked };
+          }
+        });
+        if (!r.isConfirmed) return;
+        document.getElementById('global-loader').style.display = 'flex';
+        try {
+          const res = await adminResetStudentPassword({
+            targetUserId,
+            newPassword: r.value.p,
+            requestId,
+            email: r.value.sendMail ? email : '',
+            memberId
+          });
+          document.getElementById('global-loader').style.display = 'none';
+          await Swal.fire(
+            'เปลี่ยนรหัสผ่านสำเร็จ!',
+            `รหัสผ่านใหม่คือ: <b class="font-num">${r.value.p}</b>${res.mailStatus === 'skipped' ? ' (ระบบบันทึกแล้ว กรุณาแจ้งรหัสให้นักเรียนด้วยตนเอง)' : ' และส่งเข้าอีเมลนักเรียนแล้ว!'}`,
+            'success'
+          );
+          renderRegistrationsTab(containerEl);
+        } catch (err) {
+          document.getElementById('global-loader').style.display = 'none';
+          Swal.fire('ผิดพลาด', err.message, 'error');
+        }
+      };
+
+      containerEl.querySelectorAll('[data-pwr-reset]').forEach((btn) => {
+        btn.onclick = () => openAdminPasswordResetDialog({
+          targetUserId: btn.dataset.uid,
+          requestId: btn.dataset.pwrReset,
+          email: btn.dataset.email,
+          memberId: btn.dataset.mid,
+          fullName: btn.dataset.name
+        });
+      });
+
+      containerEl.querySelectorAll('[data-pwr-done]').forEach((btn) => {
+        btn.onclick = async () => {
+          await adminResolvePasswordReset(btn.dataset.pwrDone, 'resolved');
+          renderRegistrationsTab(containerEl);
+        };
+      });
+
+      containerEl.querySelectorAll('[data-reset-pass-uid]').forEach((btn) => {
+        btn.onclick = () => openAdminPasswordResetDialog({
+          targetUserId: btn.dataset.resetPassUid,
+          email: btn.dataset.email,
+          memberId: btn.dataset.mid,
+          fullName: btn.dataset.name
+        });
       });
 
       containerEl.querySelectorAll('[data-edit-member]').forEach((btn) => {
@@ -384,6 +482,7 @@ async function renderRegistrationsTab(containerEl) {
             <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
               ${m.has_pin ? `<button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-reset-pin="${m.id}" data-name="${m.full_name}">รีเซ็ต PIN</button>` : '<span style="font-size:0.72rem;color:var(--text-muted);">ยังไม่ตั้ง PIN</span>'}
               ${m.role === 'student' ? `
+                <button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-reset-pass-uid="${m.id}" data-email="${m.email}" data-mid="${m.member_id}" data-name="${m.full_name}">รีเซ็ตรหัส</button>
                 <button class="btn-arcane" style="padding:4px 8px; font-size:0.72rem;" data-edit-member="${m.id}">แก้ไข</button>
                 <button class="${m.status === 'suspended' ? 'btn-gold' : 'btn-danger-outline'}" style="padding:4px 8px; font-size:0.72rem;" data-toggle-status="${m.id}" data-cur-status="${m.status || 'active'}">
                   ${m.status === 'suspended' ? 'ปลดระงับ' : 'ระงับบัญชี'}

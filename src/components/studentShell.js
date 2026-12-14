@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabaseClient.js';
 import { iconHtml, refreshIcons } from '../lib/icons.js';
 import { normalizeDriveImageUrl } from '../lib/driveUtils.js';
 import { showArcaneToast } from '../lib/toastUtils.js';
+import { getScreenNotificationStatus, enableScreenNotifications } from '../lib/pushNotifications.js';
 import { setAmbientWorldMode } from '../main.js';
 import { logoutUser, onSessionReset } from '../services/authService.js';
 import { checkAutoSchedules, getStudentDashboardBundle, getUserNotifications, markNotificationsRead } from '../services/rpgService.js';
@@ -145,11 +146,29 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
       markNotificationsRead(unreadIds);
     }
 
+    const pushSt = getScreenNotificationStatus();
+    const pushBannerHtml = pushSt === 'granted'
+      ? `<div style="margin-bottom:10px; padding:8px 12px; border-radius:10px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.4); color:#6ee7b7; font-size:0.78rem;">เปิดแจ้งเตือนขึ้นหน้าจอเรียบร้อยแล้ว ✓</div>`
+      : `<div style="margin-bottom:10px; padding:8px 12px; border-radius:10px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+           <span style="font-size:0.76rem; color:#fde047;">รับแจ้งเตือนเด้งขึ้นหน้าจอแบบ IG/FB เมื่อมีข่าวหรือตรวจงาน</span>
+           <button type="button" class="btn-gold" id="btn-enable-screen-push" style="padding:5px 11px; font-size:0.74rem;">เปิดแจ้งเตือนขึ้นหน้าจอ</button>
+         </div>`;
+
     await Swal.fire({
       title: 'ศูนย์แจ้งเตือน (Notifications)',
-      html: `<div style="max-height:52vh; overflow-y:auto; padding-right:4px;">${htmlList}</div>`,
+      html: `${pushBannerHtml}<div style="max-height:50vh; overflow-y:auto; padding-right:4px;">${htmlList}</div>`,
       confirmButtonText: 'ปิด',
-      confirmButtonColor: '#2dd4bf'
+      confirmButtonColor: '#2dd4bf',
+      didOpen: () => {
+        document.getElementById('btn-enable-screen-push')?.addEventListener('click', async () => {
+          try {
+            await enableScreenNotifications();
+            Swal.close();
+          } catch (err) {
+            Swal.showValidationMessage(err.message);
+          }
+        });
+      }
     });
   };
 

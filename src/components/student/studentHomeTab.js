@@ -2,7 +2,7 @@ import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { ACTIVE_ACHIEVEMENTS_LIST, DEFERRED_ACHIEVEMENTS_REPORT } from '../../services/titlesConfig.js';
 import { uploadStudentProfilePic, upgradeStats, syncAndEquipTitle, getMyAcademicArchives } from '../../services/rpgService.js';
-import { updateOwnNickname, changeOwnPin, changeOwnPassword } from '../../services/authService.js';
+import { updateOwnIdentity, changeOwnPin, changeOwnPassword } from '../../services/authService.js';
 import { normalizeDriveImageUrl } from '../../lib/driveUtils.js';
 import { prepareUploadPayload } from '../../lib/imageUtils.js';
 import { buildPinBoxesHtml, bindPinBoxEvents, readPinBoxesValue } from '../../lib/pinBoxUtils.js';
@@ -31,10 +31,11 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
           <input type="file" id="input-avatar-file" accept="image/*" style="display:none;" />
         </div>
 
-        <h3 style="font-size:1.15rem; color:#fff; margin-bottom:6px;">
+        <h3 style="font-size:1.15rem; color:#fff; margin-bottom:4px;">
           ${profile.full_name}
           ${profile.nickname ? `<span style="color:var(--spore-cyan); font-weight:500;">(${profile.nickname})</span>` : ''}
         </h3>
+        ${profile.english_name ? `<div class="font-num" style="font-size:0.84rem; color:var(--arcane-gold-light); margin-bottom:6px;">${profile.english_name}</div>` : ''}
 
         <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
           <button id="btn-open-titles" class="badge-arcane badge-gold" style="cursor:pointer; padding:6px 12px;">
@@ -42,7 +43,7 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
           </button>
           <span class="badge-arcane badge-cyan">${iconHtml('briefcase', 13)} ${rpg.career_name || 'นักเดินทางฝึกหัด'}</span>
           <button id="btn-edit-own-profile" class="badge-arcane badge-violet" style="cursor:pointer; padding:6px 12px;">
-            ${iconHtml('user-cog', 14)} ชื่อเล่น / รหัสผ่าน / PIN
+            ${iconHtml('user-cog', 14)} ชื่อเล่น / ชื่ออังกฤษ / รหัส / PIN
           </button>
           <button id="btn-view-my-archives" class="badge-arcane badge-cyan" style="cursor:pointer; padding:6px 12px;">
             ${iconHtml('award', 14)} เกียรติประวัติเทอมก่อน
@@ -438,14 +439,18 @@ async function openEditProfileModal(profile, onReload) {
         <div id="ep-pane-info" style="display:grid; gap:10px;">
           <div>
             <label style="color:var(--spore-cyan); font-weight:600;">ชื่อเล่น (แก้ไขได้)</label>
-            <input type="text" id="ep-nickname" class="dungeon-input" maxlength="40" placeholder="เช่น น้องเห็ด, กัปตัน" value="${profile.nickname || ''}" />
+            <input type="text" id="ep-nickname" class="dungeon-input" maxlength="40" placeholder="เช่น น้องเห็ด, กัปตัน" value="${String(profile.nickname || '').replace(/"/g, '&quot;')}" />
+          </div>
+          <div>
+            <label style="color:var(--arcane-gold-light); font-weight:600;">ชื่อภาษาอังกฤษ (English Name)</label>
+            <input type="text" id="ep-english-name" class="dungeon-input font-num" maxlength="60" placeholder="เช่น Somchai Jaidee" value="${String(profile.english_name || '').replace(/"/g, '&quot;')}" />
           </div>
           <div style="background:rgba(7,10,16,0.62); border:1px solid var(--border-subtle); border-radius:12px; padding:10px 12px; display:grid; gap:6px; opacity:0.85;">
             <div style="font-size:0.72rem; color:#fcd34d;">* ข้อมูลทางการด้านล่างล็อกไว้เพื่อความถูกต้องของผลการเรียน (หากผิดพลาดกรุณาแจ้งครูผู้สอน)</div>
             <div><b>ชื่อ - สกุล:</b> ${profile.full_name || '-'}</div>
             <div class="font-num"><b>ชั้น/ห้อง:</b> ${profile.class_name || '-'} ${profile.room || ''} &bull; <b>รหัสนักเรียน:</b> ${profile.student_sid || '-'}</div>
           </div>
-          <button type="button" class="btn-arcane" id="btn-save-ep-info" style="margin-top:4px;">บันทึกชื่อเล่น</button>
+          <button type="button" class="btn-arcane" id="btn-save-ep-info" style="margin-top:4px;">บันทึกข้อมูล</button>
         </div>
 
         <div id="ep-pane-sec" style="display:none; gap:12px; max-height:56vh; overflow-y:auto;">
@@ -498,10 +503,12 @@ async function openEditProfileModal(profile, onReload) {
 
       document.getElementById('btn-save-ep-info').onclick = async () => {
         const nickname = document.getElementById('ep-nickname').value.trim();
+        const englishName = document.getElementById('ep-english-name').value.trim();
         document.getElementById('global-loader').style.display = 'flex';
         try {
-          const out = await updateOwnNickname(nickname);
+          const out = await updateOwnIdentity({ nickname, englishName });
           profile.nickname = out.nickname ?? nickname;
+          profile.english_name = out.english_name ?? englishName;
           document.getElementById('global-loader').style.display = 'none';
           await Swal.fire('สำเร็จ', out.message, 'success');
           onReload();

@@ -116,7 +116,7 @@ const openGraveyardViewerModal = (myGrave = [], oppGrave = [], oppName = 'คู
 export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onReload }) {
   const { dungeons, tcgProfile, decks, cardMap, allCards, playerClass } = bundle;
   const activeDeck = decks.find((d) => d.id === tcgProfile.active_deck_id) || decks[0] || null;
-  const playerDisplayName = profile?.full_name || 'ผู้เล่น';
+  const playerDisplayName = tcgProfile.character_name || profile?.english_name || profile?.full_name || 'ผู้เล่น';
   const curStamina = Number(tcgProfile.game_stamina ?? 20);
 
   const renderTowerList = async () => {

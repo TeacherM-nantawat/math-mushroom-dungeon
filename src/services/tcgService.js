@@ -48,6 +48,13 @@ export async function getTcgBundle(userId) {
   };
 }
 
+export async function setMathWorldCharacterName(name) {
+  const { data, error } = await supabase.rpc('rpc_mw_set_character_name', { p_name: name });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
 export async function selectMathWorldClass(classCode) {
   const { data, error } = await supabase.rpc('rpc_mw_select_class', { p_class_code: classCode });
   if (error) throw new Error(error.message);
