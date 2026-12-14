@@ -19,6 +19,62 @@ export function getScreenNotificationStatus() {
   return Notification.permission; // 'default' | 'granted' | 'denied'
 }
 
+export async function subscribeAndSaveWebPush({ throwOnMissingKey = false, forceResubscribe = false } = {}) {
+  const vapidPub = (import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim();
+  if (!vapidPub) {
+    if (throwOnMissingKey) {
+      throw new Error('ยังไม่ได้ตั้งค่า VITE_VAPID_PUBLIC_KEY ในไฟล์ .env หรือ Environment Variables ของโฮสต์');
+    }
+    return { saved: false, reason: 'missing_vapid_key' };
+  }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    return { saved: false, reason: 'unsupported_push_manager' };
+  }
+
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+
+  if (sub && forceResubscribe) {
+    try {
+      await sub.unsubscribe();
+    } catch (e) {}
+    sub = null;
+  }
+
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(vapidPub)
+    });
+  }
+
+  const json = sub.toJSON();
+  if (!json?.endpoint || !json?.keys?.p256dh || !json?.keys?.auth) {
+    throw new Error('เบราว์เซอร์ไม่ส่งค่า Push Keys กลับมา');
+  }
+
+  const { error } = await supabase.rpc('rpc_save_push_subscription', {
+    p_endpoint: json.endpoint,
+    p_p256dh: json.keys.p256dh,
+    p_auth: json.keys.auth,
+    p_user_agent: navigator.userAgent || ''
+  });
+  if (error) {
+    throw new Error('บันทึก Push ลงฐานข้อมูลไม่สำเร็จ: ' + error.message);
+  }
+
+  return { saved: true };
+}
+
+export async function syncPushSubscriptionIfGranted() {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    await subscribeAndSaveWebPush({ throwOnMissingKey: false, forceResubscribe: false });
+  } catch (e) {
+    console.warn('Auto sync push skipped:', e.message);
+  }
+}
+
 export async function enableScreenNotifications() {
   const status = getScreenNotificationStatus();
   if (status === 'ios-need-install') {
@@ -33,31 +89,7 @@ export async function enableScreenNotifications() {
     throw new Error('คุณยังไม่ได้อนุญาตสิทธิ์การแจ้งเตือน (สามารถเปิดได้ที่ตั้งค่าเบราว์เซอร์)');
   }
 
-  // หากตั้งค่า VITE_VAPID_PUBLIC_KEY ไว้ จะผูก Web Push Subscribe สำหรับแจ้งเตือนตอนปิดแอปด้วย
-  const vapidPub = import.meta.env.VITE_VAPID_PUBLIC_KEY;
-  if (vapidPub && 'serviceWorker' in navigator && 'PushManager' in window) {
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      let sub = await reg.pushManager.getSubscription();
-      if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidPub)
-        });
-      }
-      const json = sub.toJSON();
-      if (json?.endpoint && json?.keys?.p256dh && json?.keys?.auth) {
-        await supabase.rpc('rpc_save_push_subscription', {
-          p_endpoint: json.endpoint,
-          p_p256dh: json.keys.p256dh,
-          p_auth: json.keys.auth,
-          p_user_agent: navigator.userAgent || ''
-        });
-      }
-    } catch (e) {
-      console.warn('Web Push subscribe skipped:', e.message);
-    }
-  }
+  await subscribeAndSaveWebPush({ throwOnMissingKey: true, forceResubscribe: true });
 
   await showOsScreenNotification({
     title: 'เปิดรับแจ้งเตือนสำเร็จ!',

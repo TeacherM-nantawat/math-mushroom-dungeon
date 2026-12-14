@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabaseClient.js';
 import { iconHtml, refreshIcons } from '../lib/icons.js';
 import { normalizeDriveImageUrl } from '../lib/driveUtils.js';
 import { showArcaneToast } from '../lib/toastUtils.js';
-import { getScreenNotificationStatus, enableScreenNotifications } from '../lib/pushNotifications.js';
+import { getScreenNotificationStatus, enableScreenNotifications, syncPushSubscriptionIfGranted } from '../lib/pushNotifications.js';
 import { setAmbientWorldMode } from '../main.js';
 import { logoutUser, onSessionReset } from '../services/authService.js';
 import { checkAutoSchedules, getStudentDashboardBundle, getUserNotifications, markNotificationsRead } from '../services/rpgService.js';
@@ -125,6 +125,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
     badgeEl.textContent = unread > 99 ? '99+' : String(unread);
   };
   syncNotifBadge();
+  syncPushSubscriptionIfGranted();
 
   document.getElementById('btn-stu-notifs').onclick = async () => {
     const unreadIds = notifList.filter((n) => !n.is_read).map((n) => n.id);
@@ -148,7 +149,10 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
 
     const pushSt = getScreenNotificationStatus();
     const pushBannerHtml = pushSt === 'granted'
-      ? `<div style="margin-bottom:10px; padding:8px 12px; border-radius:10px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.4); color:#6ee7b7; font-size:0.78rem;">เปิดแจ้งเตือนขึ้นหน้าจอเรียบร้อยแล้ว ✓</div>`
+      ? `<div style="margin-bottom:10px; padding:8px 12px; border-radius:10px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.4); color:#6ee7b7; font-size:0.78rem; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+           <span>เปิดแจ้งเตือนขึ้นหน้าจอเรียบร้อยแล้ว ✓</span>
+           <button type="button" class="btn-ghost" id="btn-enable-screen-push" style="padding:4px 10px; font-size:0.72rem;">ซิงก์เครื่องใหม่</button>
+         </div>`
       : `<div style="margin-bottom:10px; padding:8px 12px; border-radius:10px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
            <span style="font-size:0.76rem; color:#fde047;">รับแจ้งเตือนเด้งขึ้นหน้าจอแบบ IG/FB เมื่อมีข่าวหรือตรวจงาน</span>
            <button type="button" class="btn-gold" id="btn-enable-screen-push" style="padding:5px 11px; font-size:0.74rem;">เปิดแจ้งเตือนขึ้นหน้าจอ</button>
