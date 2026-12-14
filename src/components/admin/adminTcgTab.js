@@ -37,6 +37,7 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
             </p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-violet" id="btn-adm-sandbox-tcg">${iconHtml('flame', 15)} โหมดทดลอง: Stamina & 10 ด่าน</button>
             <button class="btn-arcane" id="btn-adm-grant-tcg">${iconHtml('gift', 15)} แจกการ์ด / TCG EXP ให้นักเรียน</button>
             <button class="btn-gold" id="btn-adm-add-card">${iconHtml('plus-circle', 15)} เพิ่ม / แก้ไขการ์ด</button>
           </div>
@@ -154,6 +155,68 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
     refreshIcons();
 
     // ปุ่มแจกการ์ด / EXP
+    document.getElementById('btn-adm-sandbox-tcg').onclick = async () => {
+      const stuOpts = `<option value="__ALL__">ทุกคน (${bundle.students.length} คน)</option>` +
+        bundle.students.map((s) => `<option value="${s.id}">${s.member_id} - ${s.full_name}</option>`).join('');
+
+      const r = await Swal.fire({
+        title: 'โหมดทดลอง Math TCG (Stamina & ด่าน)',
+        width: 'min(94vw, 520px)',
+        html: `
+          <div class="tcg-modal-form-single">
+            <div><label>บัญชีเป้าหมาย:</label><select id="sb-stu" class="dungeon-input">${stuOpts}</select></div>
+            <div class="tcg-modal-form-2col">
+              <div><label>ตั้งค่า Stamina:</label><input type="number" id="sb-stam" class="dungeon-input font-num" value="999" min="0" /></div>
+              <div><label>ปลดล็อกถึงชั้น (1-10):</label><input type="number" id="sb-floor" class="dungeon-input font-num" value="10" min="1" max="10" /></div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn-ghost" id="btn-sb-preset-test" style="padding:5px 10px; font-size:0.74rem;">ค่าทดลอง (999 Stamina / 10 ด่าน)</button>
+              <button type="button" class="btn-danger-outline" id="btn-sb-preset-real" style="padding:5px 10px; font-size:0.74rem;">รีเซ็ตใช้งานจริง (20 Stamina / ด่าน 1)</button>
+            </div>
+          </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'อัปเดตทันที',
+        confirmButtonColor: '#8b5cf6',
+        didOpen: () => {
+          document.getElementById('btn-sb-preset-test').onclick = () => {
+            document.getElementById('sb-stam').value = '999';
+            document.getElementById('sb-floor').value = '10';
+          };
+          document.getElementById('btn-sb-preset-real').onclick = () => {
+            document.getElementById('sb-stam').value = '20';
+            document.getElementById('sb-floor').value = '1';
+          };
+        },
+        preConfirm: () => {
+          const target = document.getElementById('sb-stu').value;
+          const userIds = target === '__ALL__' ? bundle.students.map((s) => s.id) : [target];
+          return {
+            userIds,
+            stamina: Number(document.getElementById('sb-stam').value) || 20,
+            floor: Number(document.getElementById('sb-floor').value) || 1
+          };
+        }
+      });
+      if (!r.isConfirmed) return;
+      document.getElementById('global-loader').style.display = 'flex';
+      try {
+        const { data, error } = await supabase.rpc('rpc_admin_tcg_sandbox_boost', {
+          p_user_ids: r.value.userIds,
+          p_stamina: r.value.stamina,
+          p_floor: r.value.floor
+        });
+        document.getElementById('global-loader').style.display = 'none';
+        if (error) throw new Error(error.message);
+        if (data?.status !== 'success') throw new Error(data?.message || 'อัปเดตไม่สำเร็จ');
+        await Swal.fire('สำเร็จ', data.message, 'success');
+        reloadAdmin();
+      } catch (err) {
+        document.getElementById('global-loader').style.display = 'none';
+        Swal.fire('ผิดพลาด', err.message, 'error');
+      }
+    };
+
     document.getElementById('btn-adm-grant-tcg').onclick = async () => {
       const stuOpts = `<option value="__ALL__">แจกนักเรียนทุกคน (${bundle.students.length} คน)</option>` +
         bundle.students.map((s) => `<option value="${s.id}">${s.member_id} - ${s.full_name}</option>`).join('');

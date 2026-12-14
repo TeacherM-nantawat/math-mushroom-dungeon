@@ -68,7 +68,7 @@ export function openTcgCardInspectModal(card, maxWidth = '295px') {
           <span class="tcg-rarity-badge tcg-rarity-${card.rarity || 'C'}">${card.rarity || 'C'}</span>
           ${card.card_type !== 'Domain Character' ? `<span class="tcg-mana-orb">${card.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
         </div>
-        <div class="inspect-art-box">${renderTcgArtHtml(card, 40)}</div>
+        <div class="inspect-art-box ${String(card?.card_code || '').startsWith('DM-BS') ? 'is-square-full' : ''}">${renderTcgArtHtml(card, 40)}</div>
         <div>
           <b style="color:#fff; font-size:0.98rem;">${card.name}</b>
           <div style="font-size:0.72rem; color:var(--text-secondary);">${card.card_type} &bull; ${card.color}</div>

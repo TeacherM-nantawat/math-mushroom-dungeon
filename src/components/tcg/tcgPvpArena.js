@@ -18,6 +18,61 @@ const savedPvpMatchIds = new Set();
 
 const openPvpCardInspect = (card) => openTcgCardInspectModal(card, '265px');
 
+function openPvpGraveyardModal(myGrave = [], oppGrave = [], oppName = 'คู่ต่อสู้', initialTab = 'my') {
+  let activeTab = initialTab;
+  const renderList = (list) => {
+    if (!list || list.length === 0) {
+      return '<div style="grid-column:1/-1; text-align:center; padding:28px; color:var(--text-muted); font-size:0.84rem;">ยังไม่มีการ์ดในสุสานฝั่งนี้</div>';
+    }
+    return [...list].reverse().map((c, idx) => `
+      <button type="button" class="grave-mini-card tcg-color-${c.color || 'Yellow'}" data-pvp-grave-idx="${list.length - 1 - idx}">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="tcg-mana-orb" style="width:18px;height:18px;font-size:0.66rem;">${c.mana_cost ?? 0}</span>
+          <span style="font-size:0.62rem; color:var(--text-secondary);">${c.card_type}</span>
+        </div>
+        <div class="grave-mini-art">${renderPvpArtHtml(c, 18)}</div>
+        <div style="font-size:0.74rem; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.name}</div>
+        <div class="font-num" style="font-size:0.64rem; color:var(--text-secondary);">
+          ${c.card_type === 'Unit' ? `ATK ${c.atk} / HP ${c.hp}` : (c.spell_timing || c.card_type)}
+        </div>
+      </button>
+    `).join('');
+  };
+
+  Swal.fire({
+    title: 'สุสานการ์ด PvP (Graveyard)',
+    width: 'min(94vw, 680px)',
+    html: `
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+        <button type="button" id="pgv-tab-my" class="${activeTab === 'my' ? 'btn-arcane' : 'btn-ghost'}" style="padding:7px; font-size:0.8rem;">สุสานของเรา (${myGrave.length})</button>
+        <button type="button" id="pgv-tab-opp" class="${activeTab === 'opp' ? 'btn-gold' : 'btn-ghost'}" style="padding:7px; font-size:0.8rem;">สุสาน ${oppName} (${oppGrave.length})</button>
+      </div>
+      <div id="pgv-grid" class="grave-viewer-grid">${renderList(activeTab === 'my' ? myGrave : oppGrave)}</div>
+    `,
+    confirmButtonText: 'ปิด',
+    confirmButtonColor: '#2dd4bf',
+    didOpen: () => {
+      const bindCards = () => {
+        refreshIcons();
+        const curList = activeTab === 'my' ? myGrave : oppGrave;
+        document.querySelectorAll('#pgv-grid [data-pvp-grave-idx]').forEach((el) => {
+          el.onclick = () => openPvpCardInspect(curList[Number(el.dataset.pvpGraveIdx)]);
+        });
+      };
+      const switchTab = (t) => {
+        activeTab = t;
+        document.getElementById('pgv-tab-my').className = t === 'my' ? 'btn-arcane' : 'btn-ghost';
+        document.getElementById('pgv-tab-opp').className = t === 'opp' ? 'btn-gold' : 'btn-ghost';
+        document.getElementById('pgv-grid').innerHTML = renderList(t === 'my' ? myGrave : oppGrave);
+        bindCards();
+      };
+      document.getElementById('pgv-tab-my').onclick = () => switchTab('my');
+      document.getElementById('pgv-tab-opp').onclick = () => switchTab('opp');
+      bindCards();
+    }
+  });
+}
+
 function cleanupSubscriptions() {
   if (activeRoomUnsub) { activeRoomUnsub(); activeRoomUnsub = null; }
   if (activeLobbyUnsub) { activeLobbyUnsub(); activeLobbyUnsub = null; }
@@ -392,7 +447,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                     <span class="font-num">${Math.max(0, opp.hp)} / ${opp.maxHp}</span>
                   </div>
                   <div class="arena-mark-line font-num" style="justify-content:flex-end; color:#fca5a5;">
-                    Mark <b>${opp.marks}/6</b> &bull; ATK <b>${opp.atk}</b>
+                    <span>Mark <b>${opp.marks}/6</b> &bull; ATK <b>${opp.atk}</b></span> <button type="button" class="arena-grave-chip" id="btn-pvp-opp-grave">${iconHtml('skull', 10)} สุสาน ${(opp.graveyard || []).length}</button>
                   </div>
                 </div>
                 <div class="arena-avatar-ring tcg-color-${opp.domain.color}" data-pvp-inspect-opp-dom="1" style="cursor:pointer;">
@@ -415,7 +470,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                   <div class="pile-card-stack-real">${renderPvpCardBackHtml()}</div>
                   <span>เด็ค <b>${me.deck.length}</b></span>
                 </div>
-                <div class="arena-pile-box">
+                <div class="arena-pile-box is-clickable" id="btn-pvp-my-grave" title="คลิกดูสุสานการ์ด">
                   <span style="color:#94a3b8;">${iconHtml('skull', 16)}</span>
                   <span>สุสาน <b>${(me.graveyard || []).length}</b></span>
                 </div>
@@ -537,6 +592,11 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       };
       logBtnEl.onclick = () => syncLogDrawer(!isLogOpen);
       document.getElementById('btn-close-pvp-log').onclick = () => syncLogDrawer(false);
+      document.getElementById('btn-pvp-my-grave').onclick = () => openPvpGraveyardModal(me.graveyard || [], opp.graveyard || [], opp.name, 'my');
+      document.getElementById('btn-pvp-opp-grave').onclick = (e) => {
+        e.stopPropagation();
+        openPvpGraveyardModal(me.graveyard || [], opp.graveyard || [], opp.name, 'opp');
+      };
 
       containerEl.querySelectorAll('[data-pvp-inspect-hand]').forEach((b) => {
         b.onclick = (e) => { e.stopPropagation(); openPvpCardInspect(me.hand[Number(b.dataset.pvpInspectHand)]); };

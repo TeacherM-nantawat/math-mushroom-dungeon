@@ -10,6 +10,10 @@ import {
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
+// ใส่ลิงก์รูปเหรียญเองได้เลย (รองรับ Google Drive หรือวางไฟล์ใน public เช่น /coin-heads.png) ถ้าปล่อยว่างจะใช้เหรียญไอคอนเริ่มต้น
+export const COIN_HEADS_IMAGE_URL = '/coin-heads.png';
+export const COIN_TAILS_IMAGE_URL = '/coin-tails.png';
+
 const BOSS_DROP_META_BY_FLOOR = {
   1: { domainCode: 'DM-BS01', domainRarity: 'R', ratePct: '3.0%' },
   2: { domainCode: 'DM-BS02', domainRarity: 'R', ratePct: '3.0%' },
@@ -60,7 +64,7 @@ function openBossInspectModal(dungeon, G, allCards = []) {
           <span class="badge-arcane badge-danger font-num">BOSS FLOOR ${dungeon.floor}</span>
           <span class="badge-arcane badge-violet">${dungeon.difficulty}</span>
         </div>
-        <div class="inspect-art-box">
+        <div class="inspect-art-box is-square-full">
           ${artUrl
             ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${dungeon.boss_name}"
                     onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
@@ -74,8 +78,10 @@ function openBossInspectModal(dungeon, G, allCards = []) {
         <div class="font-num" style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:rgba(7,10,16,0.85); padding:8px 10px; border-radius:10px; font-size:0.82rem;">
           <div>ATK: <b style="color:#f59e0b;">${G.b.atk}</b></div>
           <div>HP: <b style="color:#ef4444;">${G.b.hp}/${G.b.maxHp}</b></div>
-          <div>การ์ดบนมือ: <b style="color:#38bdf8;">${G.b.hand.length}</b></div>
+          <div>Mana: <b style="color:#38bdf8;">${G.b.mana}/15</b></div>
+          <div>การ์ดบนมือ: <b style="color:#c4b5fd;">${G.b.hand.length}</b></div>
           <div>เด็คคงเหลือ: <b style="color:#2dd4bf;">${G.b.deck.length}</b></div>
+          <div>Field: <b style="color:#fcd34d;">${G.b.fieldCard ? G.b.fieldCard.name : 'ไม่มี'}</b></div>
         </div>
         <div style="background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); border-radius:10px; padding:8px 10px; font-size:0.74rem; line-height:1.45;">
           <b style="color:#fcd34d;">สกิลบอส: ${G.b.skillName || 'พลังบอสประจำชั้น'}</b>
@@ -93,6 +99,61 @@ function openBossInspectModal(dungeon, G, allCards = []) {
     confirmButtonText: 'ปิด',
     confirmButtonColor: '#2dd4bf',
     didOpen: () => refreshIcons()
+  });
+}
+
+function openGraveyardViewerModal(myGrave = [], oppGrave = [], oppName = 'คู่ต่อสู้', initialTab = 'my') {
+  let activeTab = initialTab;
+  const renderList = (list) => {
+    if (!list || list.length === 0) {
+      return '<div style="grid-column:1/-1; text-align:center; padding:28px; color:var(--text-muted); font-size:0.84rem;">ยังไม่มีการ์ดในสุสานฝั่งนี้</div>';
+    }
+    return [...list].reverse().map((c, idx) => `
+      <button type="button" class="grave-mini-card tcg-color-${c.color || 'Yellow'}" data-grave-idx="${list.length - 1 - idx}">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="tcg-mana-orb" style="width:18px;height:18px;font-size:0.66rem;">${c.mana_cost ?? 0}</span>
+          <span style="font-size:0.62rem; color:var(--text-secondary);">${c.card_type}</span>
+        </div>
+        <div class="grave-mini-art">${renderCardArtHtml(c, 18)}</div>
+        <div style="font-size:0.74rem; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.name}</div>
+        <div class="font-num" style="font-size:0.64rem; color:var(--text-secondary);">
+          ${c.card_type === 'Unit' ? `ATK ${c.atk} / HP ${c.hp}` : (c.spell_timing || c.card_type)}
+        </div>
+      </button>
+    `).join('');
+  };
+
+  Swal.fire({
+    title: 'สุสานการ์ด (Graveyard)',
+    width: 'min(94vw, 680px)',
+    html: `
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+        <button type="button" id="gv-tab-my" class="${activeTab === 'my' ? 'btn-arcane' : 'btn-ghost'}" style="padding:7px; font-size:0.8rem;">สุสานของเรา (${myGrave.length})</button>
+        <button type="button" id="gv-tab-opp" class="${activeTab === 'opp' ? 'btn-gold' : 'btn-ghost'}" style="padding:7px; font-size:0.8rem;">สุสาน ${oppName} (${oppGrave.length})</button>
+      </div>
+      <div id="gv-grid" class="grave-viewer-grid">${renderList(activeTab === 'my' ? myGrave : oppGrave)}</div>
+    `,
+    confirmButtonText: 'ปิด',
+    confirmButtonColor: '#2dd4bf',
+    didOpen: () => {
+      const bindCards = () => {
+        refreshIcons();
+        const curList = activeTab === 'my' ? myGrave : oppGrave;
+        document.querySelectorAll('#gv-grid [data-grave-idx]').forEach((el) => {
+          el.onclick = () => openTcgCardInspect(curList[Number(el.dataset.graveIdx)]);
+        });
+      };
+      const switchTab = (t) => {
+        activeTab = t;
+        document.getElementById('gv-tab-my').className = t === 'my' ? 'btn-arcane' : 'btn-ghost';
+        document.getElementById('gv-tab-opp').className = t === 'opp' ? 'btn-gold' : 'btn-ghost';
+        document.getElementById('gv-grid').innerHTML = renderList(t === 'my' ? myGrave : oppGrave);
+        bindCards();
+      };
+      document.getElementById('gv-tab-my').onclick = () => switchTab('my');
+      document.getElementById('gv-tab-opp').onclick = () => switchTab('opp');
+      bindCards();
+    }
   });
 }
 
@@ -246,10 +307,11 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         dmgText: '',
         isDrawingFly: false,
         reactionPrompt: '',
-        reactionResolve: null
+        reactionResolve: null,
+        diceOverlay: null
       },
       logs: [
-        'เตรียมเข้าสู่สนามประลอง! สุ่มสิทธิ์เริ่มก่อนเรียบร้อย',
+        'เตรียมเข้าสู่สนามประลอง! ทอยเหรียญตัดสินสิทธิ์เริ่มก่อนเรียบร้อย',
         ...(dungeon.boss_skill_name ? [`สกิลบอส: ${dungeon.boss_skill_name} — ${dungeon.boss_skill_desc}`] : []),
         ...(tcgProfile.class_selected && playerClass ? [`เปิดใช้งานคลาส ${playerClass.name}: ${playerClass.pve_summary}`] : [])
       ],
@@ -263,7 +325,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       },
       b: {
         hp: Number(dungeon.boss_hp), maxHp: Number(dungeon.boss_hp), atk: Number(dungeon.boss_atk),
-        name: dungeon.boss_name, mana: 0, deck: bDeck, hand: bDeck.splice(0, 5), field: [], fieldCard: null,
+        name: dungeon.boss_name, mana: 0, deck: bDeck, hand: bDeck.splice(0, 5), field: [], fieldCard: null, graveyard: [],
         skillCode: dungeon.boss_skill_code || 'none',
         skillName: dungeon.boss_skill_name || '',
         skillDesc: dungeon.boss_skill_desc || '',
@@ -277,6 +339,84 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       G.logs.unshift(`[T${G.turn}] ${msg}`);
       if (G.logs.length > 30) G.logs.pop();
     };
+
+    // ขั้นตอนทอยเหรียญตัดสินผู้เริ่มก่อน (Coin Toss)
+    await Swal.fire({
+      title: 'ทอยเหรียญตัดสินผู้เริ่มก่อน',
+      width: 'min(92vw, 440px)',
+      html: `
+        <div class="coin-toss-stage">
+          <p style="font-size:0.82rem; color:var(--text-secondary);">
+            เลือกทายผลเหรียญ <b>หัว</b> หรือ <b>ก้อย</b> (ทายถูก = คุณได้เริ่มก่อน!)
+          </p>
+          <div class="coin-3d-wrap">
+            <div id="pve-coin-disc" class="coin-3d-disc">
+              <div class="coin-face coin-face-heads">
+                ${COIN_HEADS_IMAGE_URL
+                  ? `<img src="${normalizeCardArtUrl(COIN_HEADS_IMAGE_URL)}" data-fb="${getCardArtFallbackUrl(COIN_HEADS_IMAGE_URL)}" referrerpolicy="no-referrer" alt="หัว" class="coin-face-img" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                     <div style="display:none; flex-direction:column; align-items:center; gap:3px;">${iconHtml('crown', 32)}<span style="font-size:0.86rem;">หัว</span></div>`
+                  : `${iconHtml('crown', 32)}<span style="font-size:0.86rem;">หัว</span>`}
+              </div>
+              <div class="coin-face coin-face-tails">
+                ${COIN_TAILS_IMAGE_URL
+                  ? `<img src="${normalizeCardArtUrl(COIN_TAILS_IMAGE_URL)}" data-fb="${getCardArtFallbackUrl(COIN_TAILS_IMAGE_URL)}" referrerpolicy="no-referrer" alt="ก้อย" class="coin-face-img" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                     <div style="display:none; flex-direction:column; align-items:center; gap:3px;">${iconHtml('skull', 32)}<span style="font-size:0.86rem;">ก้อย</span></div>`
+                  : `${iconHtml('skull', 32)}<span style="font-size:0.86rem;">ก้อย</span>`}
+              </div>
+            </div>
+          </div>
+          <div id="pve-coin-status" style="font-size:0.86rem; font-weight:600; color:#fcd34d; min-height:24px;">
+            เลือกด้านที่ต้องการทายด้านล่าง
+          </div>
+          <div class="coin-pick-row" id="pve-coin-buttons">
+            <button type="button" class="btn-gold" data-coin-pick="heads" style="padding:10px;">
+              ${iconHtml('crown', 16)} เลือก หัว
+            </button>
+            <button type="button" class="btn-danger-outline" data-coin-pick="tails" style="padding:10px; background:rgba(239,68,68,0.16); color:#fecaca;">
+              ${iconHtml('skull', 16)} เลือก ก้อย
+            </button>
+          </div>
+        </div>
+      `,
+      showConfirmButton: false,
+      allowOutsideClick: false,
+      allowEscapeKey: false,
+      didOpen: () => {
+        refreshIcons();
+        const disc = document.getElementById('pve-coin-disc');
+        const statusEl = document.getElementById('pve-coin-status');
+        const btns = document.querySelectorAll('#pve-coin-buttons [data-coin-pick]');
+
+        btns.forEach((btn) => {
+          btn.onclick = async () => {
+            const picked = btn.dataset.coinPick;
+            btns.forEach((b) => { b.disabled = true; });
+            statusEl.innerHTML = `<span style="color:#38bdf8;">คุณเลือก "${picked === 'heads' ? 'หัว' : 'ก้อย'}" — กำลังทอยเหรียญ...</span>`;
+            disc.classList.add('is-spinning');
+
+            await sleep(1050);
+            const outcome = Math.random() < 0.5 ? 'heads' : 'tails';
+            const playerWonToss = picked === outcome;
+            G.firstPlayer = playerWonToss ? 'player' : 'boss';
+
+            disc.classList.remove('is-spinning');
+            disc.classList.add(outcome === 'heads' ? 'land-heads' : 'land-tails');
+
+            const outTh = outcome === 'heads' ? 'หัว' : 'ก้อย';
+            if (playerWonToss) {
+              statusEl.innerHTML = `<span style="color:#10b981;">ออก "${outTh}"! ทายถูก — คุณได้สิทธิ์เริ่มก่อน!</span>`;
+              G.logs.unshift(`[ทอยเหรียญ] ออก "${outTh}" — คุณทายถูก! ได้สิทธิ์เริ่มก่อน`);
+            } else {
+              statusEl.innerHTML = `<span style="color:#fca5a5;">ออก "${outTh}"! — ${G.b.name} ได้สิทธิ์เริ่มก่อน!</span>`;
+              G.logs.unshift(`[ทอยเหรียญ] ออก "${outTh}" — ${G.b.name} ได้สิทธิ์เริ่มก่อน`);
+            }
+
+            await sleep(1300);
+            Swal.close();
+          };
+        });
+      }
+    });
 
     // ช่วง Mulligan: การ์ดจริงเด้งขึ้นเมื่อเลือก
     const pickedMulligan = new Set();
@@ -489,13 +629,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         drawCard('player', 1, false);
         addLog(`${playerClass.name}: เริ่มหลังจั่วเพิ่ม +1 ใบ!`);
       }
-      const skipT1Draw = G.turn === 1 && G.firstPlayer === 'player';
-      if (skipT1Draw || G.p.deck.length === 0) {
+      if (G.p.deck.length === 0) {
         G.phase = 'Main';
-        addLog(`เทิร์นของคุณ (รอบ ${G.turn}) | Mana +${manaAdd + fieldManaBonus} (${G.p.mana}/15)${skipT1Draw ? ' [รอบ 1 ไม่จั่ว]' : ''}`);
+        addLog(`เทิร์นของคุณ (รอบ ${G.turn}) | Mana +${manaAdd + fieldManaBonus} (${G.p.mana}/15)`);
       } else {
         G.phase = 'Draw';
-        addLog(`เทิร์นของคุณ (รอบ ${G.turn}) — แตะกองเด็คเพื่อจั่วการ์ด!`);
+        addLog(`เทิร์นของคุณ (รอบ ${G.turn}) | Mana +${manaAdd + fieldManaBonus} (${G.p.mana}/15) — แตะกองเด็คเพื่อจั่วการ์ด!`);
       }
       renderBoard();
     };
@@ -589,22 +728,49 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         }
       } else if (G.b.skillCode === 'skill_dice_oracle') {
         const dice = Math.floor(Math.random() * 6) + 1;
+        const pipLayouts = {
+          1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
+        };
+        const buildPips = (v) => Array.from({ length: 9 }, (_, i) =>
+          (pipLayouts[v] || [4]).includes(i) ? '<span class="dice-pip"></span>' : '<span></span>'
+        ).join('');
+
+        G.anim.diceOverlay = { rolling: true, value: 1, tone: '', title: `${G.b.name} กำลังทอยลูกเต๋า...`, sub: 'ลุ้นผลพยากรณ์ 1 - 6' };
+        renderBoard();
+        const rollTimer = setInterval(() => {
+          const cube = document.getElementById('boss-dice-cube');
+          if (cube) cube.innerHTML = buildPips(Math.floor(Math.random() * 6) + 1);
+        }, 85);
+        await sleep(1050);
+        clearInterval(rollTimer);
+        if (G.ended) return;
+
+        let tone = 'draw';
+        let resultSub = '';
         if (dice <= 2) {
+          tone = 'heal';
           G.b.hp = Math.min(G.b.maxHp, G.b.hp + 3);
+          resultSub = 'บอสฟื้นฟู +3 HP!';
           G.anim.bannerText = `${G.b.name} ทอยเต๋าได้ [${dice}] — ฟื้นฟู +3 HP!`;
         } else if (dice <= 4) {
+          tone = 'draw';
           drawCard('boss', 1, false);
+          resultSub = 'บอสจั่วการ์ดเพิ่ม +1 ใบ!';
           G.anim.bannerText = `${G.b.name} ทอยเต๋าได้ [${dice}] — จั่วการ์ดเพิ่ม +1 ใบ!`;
         } else {
+          tone = 'dmg';
           G.p.hp -= 2;
           G.anim.hitFlashKey = 'p_dom';
           G.anim.dmgKey = 'p_dom';
           G.anim.dmgText = '-2 HP';
+          resultSub = 'ยิง Domain ของคุณ -2 HP!';
           G.anim.bannerText = `${G.b.name} ทอยเต๋าได้ [${dice}] — ยิงคุณ -2 HP!`;
         }
+        G.anim.diceOverlay = { rolling: false, value: dice, tone, title: `ทอยได้แต้ม ${dice}!`, sub: resultSub };
         addLog(`สกิลบอส [ทอยเต๋าพยากรณ์]: ${G.anim.bannerText}`);
         renderBoard();
-        await sleep(950);
+        await sleep(1450);
+        G.anim.diceOverlay = null;
         G.anim.hitFlashKey = ''; G.anim.dmgKey = ''; G.anim.dmgText = '';
         if (G.p.hp <= 0) return await endGame(false, `${G.b.name} โค่นคุณด้วยลูกเต๋าพยากรณ์`);
       } else if (G.b.skillCode === 'skill_bell_curve' && G.turn % 3 === 0) {
@@ -647,8 +813,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       }
 
       // ขั้นที่ 1: บอสจั่วการ์ด
-      const skipT1Draw = G.turn === 1 && G.firstPlayer === 'boss';
-      if (!skipT1Draw && G.b.deck.length > 0) {
+      if (G.b.deck.length > 0) {
         G.anim.bannerText = `${G.b.name} กำลังจั่วการ์ด...`;
         renderBoard();
         await sleep(850);
@@ -662,6 +827,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       if (fIdx >= 0) {
         const fCard = G.b.hand.splice(fIdx, 1)[0];
         G.b.mana -= fCard.mana_cost;
+        if (G.b.fieldCard) G.b.graveyard.push(G.b.fieldCard);
         G.b.fieldCard = fCard;
         if (fCard.effect_type === 'field_atk_boost') {
           const bAtk = Number(fCard.effect_data?.atk || 1);
@@ -690,6 +856,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         if (sIdx < 0) break;
         const sp = G.b.hand.splice(sIdx, 1)[0];
         G.b.mana -= sp.mana_cost;
+        G.b.graveyard.push(sp);
         bossSpellsCast += 1;
         const ed = sp.effect_data || {};
         const ef = sp.effect_type;
@@ -828,7 +995,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           if (G.p.hp <= 0) return await endGame(false, `${G.b.name} ลด HP ของคุณเหลือ 0`);
         }
 
-        G.b.field = G.b.field.filter((u) => u.curHp > 0);
+        G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
 
         if (G.ended) return;
         G.anim.attackerKey = 'boss_dom';
@@ -906,7 +1073,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         if (targetSide === 'enemy' && G.b.field[targetIdx]) {
           const targetName = G.b.field[targetIdx].name;
           G.b.field[targetIdx].curHp -= dmgVal;
-          G.b.field = G.b.field.filter((u) => u.curHp > 0);
+          G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
           addLog(`ลง Unit: ${card.name} ยิง ${targetName} -${dmgVal} HP!`);
         }
       } else {
@@ -928,7 +1095,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           const val = (d.damage || 4) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0);
           const targetName = G.b.field[targetIdx].name;
           G.b.field[targetIdx].curHp -= val;
-          G.b.field = G.b.field.filter((u) => u.curHp > 0);
+          G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
           addLog(`ร่าย Spell: ${card.name} โจมตี ${targetName} -${val} HP!`);
         }
         if (G.p.domain.effect_type === 'domain_mark_spell' && !eff.startsWith('add_domain_mark')) {
@@ -994,7 +1161,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         } else if (eff === 'damage_all_enemy_units') {
           const spBonus = tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0;
           G.b.field.forEach((u) => { u.curHp -= ((d.damage || 3) + spBonus); });
-          G.b.field = G.b.field.filter((u) => u.curHp > 0);
+          G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
         } else if (eff === 'add_domain_mark_and_buff') {
           G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));
           G.p.atk += (d.atk || 2);
@@ -1020,7 +1187,49 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       if (card.mana_cost > G.p.mana) return Swal.fire('Mana ไม่พอ', `ต้องใช้ ${card.mana_cost} Mana`, 'warning');
 
       if (card.card_type === 'Unit') {
-        if (G.p.field.length >= 5) return Swal.fire('สนามเต็ม', 'ลง Unit ได้สูงสุด 5 ใบ', 'warning');
+        if (G.p.field.length >= 5) {
+          let pickedSacIdx = null;
+          await Swal.fire({
+            title: 'สนามเต็ม (5/5) — เลือก Unit ส่งลงสุสาน',
+            width: 'min(95vw, 680px)',
+            html: `
+              <p style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:10px;">
+                เลือก Unit บนสนามของคุณ 1 ใบเพื่อส่งลงสุสาน เปิดพื้นที่อัญเชิญ <b style="color:#2dd4bf;">${card.name}</b>
+              </p>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(112px, 1fr)); gap:8px;" id="pve-sac-grid">
+                ${G.p.field.map((u, idx) => `
+                  <button type="button" class="grave-mini-card tcg-color-${u.color}" data-sac-idx="${idx}" style="align-items:stretch;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                      <span class="tcg-mana-orb" style="width:18px;height:18px;font-size:0.66rem;">${u.mana_cost}</span>
+                      <span style="font-size:0.62rem; color:#fca5a5;">ส่งลงสุสาน</span>
+                    </div>
+                    <div class="grave-mini-art">${renderCardArtHtml(u, 18)}</div>
+                    <div style="font-size:0.74rem; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${u.name}</div>
+                    <div class="font-num" style="font-size:0.68rem; color:#fcd34d; text-align:center;">ATK ${u.curAtk} / HP ${u.curHp}</div>
+                  </button>
+                `).join('')}
+              </div>
+            `,
+            showConfirmButton: false,
+            showCancelButton: true,
+            cancelButtonText: 'ยกเลิก',
+            didOpen: () => {
+              refreshIcons();
+              document.querySelectorAll('#pve-sac-grid [data-sac-idx]').forEach((b) => {
+                b.onclick = () => {
+                  pickedSacIdx = Number(b.dataset.sacIdx);
+                  Swal.close();
+                };
+              });
+            }
+          });
+          if (pickedSacIdx === null) return;
+          const removedUnit = G.p.field.splice(pickedSacIdx, 1)[0];
+          if (removedUnit) {
+            G.p.graveyard.push(removedUnit);
+            addLog(`สับเปลี่ยนสนาม: ส่ง ${removedUnit.name} ลงสุสานเพื่อลง ${card.name}`);
+          }
+        }
         if (card.effect_type === 'damage_enemy_unit' && G.b.field.length > 0) {
           G.pendingSpell = { handIdx, card, targetSide: 'enemy', isUnitSummon: true };
           renderBoard();
@@ -1053,7 +1262,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         }
         if (card.effect_type === 'damage_all_enemy_units') {
           G.b.field.forEach((u) => { u.curHp -= (card.effect_data?.damage || 2); });
-          G.b.field = G.b.field.filter((u) => u.curHp > 0);
+          G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
         }
         G.p.field.push(unit);
         addLog(`ลง Unit: ${card.name} (${unit.curAtk}/${unit.curHp})`);
@@ -1105,7 +1314,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         } else if (eff === 'damage_all_enemy_units') {
           const spBonus = tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0;
           G.b.field.forEach((u) => { u.curHp -= ((d.damage || 3) + spBonus); });
-          G.b.field = G.b.field.filter((u) => u.curHp > 0);
+          G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
         } else if (eff === 'add_domain_mark_and_buff') {
           G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));
           G.p.atk += (d.atk || 2);
@@ -1162,7 +1371,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       }
 
       G.p.field = G.p.field.filter((u) => u.curHp > 0);
-      G.b.field = G.b.field.filter((u) => u.curHp > 0);
+      G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
       G.selectedAttacker = null;
 
       if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
@@ -1173,6 +1382,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
     const renderBoard = () => {
       const canAttackPhase = G.phase === 'Battle' && !(G.turn === 1 && G.firstPlayer === 'player');
       const bossHpPct = Math.max(0, Math.min(100, (G.b.hp / (G.b.maxHp || 1)) * 100));
+      const bossManaPct = Math.max(0, Math.min(100, (G.b.mana / 15) * 100));
       const pHpPct = Math.max(0, Math.min(100, (G.p.hp / (G.p.maxHp || 1)) * 100));
       const manaPct = Math.max(0, Math.min(100, (G.p.mana / 15) * 100));
       const bossHandCnt = Math.min(7, G.b.hand.length);
@@ -1253,6 +1463,20 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
           <!-- แอนิเมชันการ์ดลอยเข้ามือตอนจั่ว -->
           ${G.anim.isDrawingFly ? `<div class="draw-fly-card">${renderCardBackHtml('is-fly')}</div>` : ''}
+          ${G.anim.diceOverlay ? (() => {
+            const d = G.anim.diceOverlay;
+            const pipsMap = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+            const pipsHtml = Array.from({ length: 9 }, (_, i) => (pipsMap[d.value] || [4]).includes(i) ? '<span class="dice-pip"></span>' : '<span></span>').join('');
+            return `
+              <div class="boss-dice-backdrop">
+                <div id="boss-dice-cube" class="boss-dice-cube ${d.rolling ? 'is-rolling' : 'is-landed'} ${d.tone ? `tone-${d.tone}` : ''}">${pipsHtml}</div>
+                <div class="boss-dice-banner">
+                  <div style="font-weight:700; color:#fff; font-size:0.95rem;">${d.title}</div>
+                  <div style="font-size:0.78rem; color:${d.tone === 'dmg' ? '#fca5a5' : (d.tone === 'heal' ? '#6ee7b7' : '#7dd3fc')};">${d.sub}</div>
+                </div>
+              </div>
+            `;
+          })() : ''}
 
           <!-- แถวบน -->
           <div class="arena-top-hud">
@@ -1290,8 +1514,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
                     <div class="arena-hp-fill is-red" style="width:${bossHpPct}%;"></div>
                     <span class="font-num">${Math.max(0, G.b.hp)} / ${G.b.maxHp}</span>
                   </div>
+                  <div class="arena-boss-mana-bar" title="Mana ของบอส">
+                    <div class="arena-boss-mana-fill" style="width:${bossManaPct}%;"></div>
+                    <span class="font-num">${iconHtml('gem', 10)} MANA ${G.b.mana}/15</span>
+                  </div>
                   <div class="arena-mark-line font-num" style="justify-content:flex-end; color:#fca5a5;">
-                    ATK <b>${G.b.atk}</b> &bull; เด็ค ${G.b.deck.length}
+                    <span>ATK <b>${G.b.atk}</b> &bull; เด็ค ${G.b.deck.length}</span> <button type="button" class="arena-grave-chip" id="btn-pve-opp-grave" title="คลิกดูสุสานบอส">${iconHtml('skull', 10)} สุสาน ${G.b.graveyard.length}</button>
                   </div>
                 </div>
                 ${renderBossPortraitHtml(dungeon)}
@@ -1331,7 +1559,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
                   <div class="pile-card-stack-real">${renderCardBackHtml()}</div>
                   <span>เด็ค <b>${G.p.deck.length}</b></span>
                 </button>
-                <div class="arena-pile-box">
+                <div class="arena-pile-box is-clickable" id="btn-pve-my-grave" title="คลิกดูสุสานการ์ด">
                   <span style="color:#94a3b8;">${iconHtml('skull', 16)}</span>
                   <span>สุสาน <b>${G.p.graveyard.length}</b></span>
                 </div>
@@ -1463,6 +1691,11 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       };
       logBtnEl.onclick = () => syncLogDrawer(!G.isLogOpen);
       document.getElementById('btn-close-pve-log').onclick = () => syncLogDrawer(false);
+document.getElementById('btn-pve-my-grave').onclick = () => openGraveyardViewerModal(G.p.graveyard, G.b.graveyard, G.b.name, 'my');
+document.getElementById('btn-pve-opp-grave').onclick = (e) => {
+  e.stopPropagation();
+  openGraveyardViewerModal(G.p.graveyard, G.b.graveyard, G.b.name, 'opp');
+};
 
       if (G.phase === 'Draw') {
         document.getElementById('btn-deck-draw').onclick = performPlayerDraw;
