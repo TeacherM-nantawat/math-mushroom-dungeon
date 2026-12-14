@@ -320,6 +320,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         maxHp: Number(pDomain.hp) + (tcgProfile.class_selected ? Number(playerClass?.bonus_hp || 0) : 0),
         atk: Number(pDomain.atk) + (tcgProfile.class_selected ? Number(playerClass?.bonus_atk || 0) : 0),
         domain: pDomain, domainAttacked: false, marks: 0,
+        turnMarks: 0, markCounts: {},
+        attacksThisTurn: 0, zeroManaMarkDone: false, lostUnitThisTurn: false,
         mana: tcgProfile.class_selected ? Number(playerClass?.bonus_start_mana || 0) : 0,
         deck: pDeck, hand: pDeck.splice(0, 5), field: [], fieldCard: null, graveyard: []
       },
@@ -391,14 +393,26 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           btn.onclick = async () => {
             const picked = btn.dataset.coinPick;
             btns.forEach((b) => { b.disabled = true; });
+            const headsFace = disc.querySelector('.coin-face-heads');
+            const tailsFace = disc.querySelector('.coin-face-tails');
             statusEl.innerHTML = `<span style="color:#38bdf8;">คุณเลือก "${picked === 'heads' ? 'หัว' : 'ก้อย'}" — กำลังทอยเหรียญ...</span>`;
             disc.classList.add('is-spinning');
 
-            await sleep(1050);
+            let showHeads = true;
+            const flipTimer = setInterval(() => {
+              showHeads = !showHeads;
+              if (headsFace) headsFace.style.display = showHeads ? 'flex' : 'none';
+              if (tailsFace) tailsFace.style.display = showHeads ? 'none' : 'flex';
+            }, 110);
+
+            await sleep(1100);
+            clearInterval(flipTimer);
             const outcome = Math.random() < 0.5 ? 'heads' : 'tails';
             const playerWonToss = picked === outcome;
             G.firstPlayer = playerWonToss ? 'player' : 'boss';
 
+            if (headsFace) headsFace.style.display = outcome === 'heads' ? 'flex' : 'none';
+            if (tailsFace) tailsFace.style.display = outcome === 'tails' ? 'flex' : 'none';
             disc.classList.remove('is-spinning');
             disc.classList.add(outcome === 'heads' ? 'land-heads' : 'land-tails');
 
@@ -582,6 +596,100 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       }
     };
 
+    const triggerPlayerDomainEvent = (evType, ctx = {}) => {
+      const domEff = G.p.domain?.effect_type || '';
+      if (!G.p.markCounts) G.p.markCounts = {};
+      if (typeof G.p.turnMarks !== 'number') G.p.turnMarks = 0;
+
+      const addMarkCapped = (key, n, maxPerKey, maxTotalTurn, msg) => {
+        if (n <= 0 || G.p.marks >= 6) return;
+        const usedKey = G.p.markCounts[key] || 0;
+        if (usedKey >= maxPerKey) return;
+        const remainTurn = maxTotalTurn - G.p.turnMarks;
+        if (remainTurn <= 0) return;
+        const actual = Math.min(n, remainTurn, 6 - G.p.marks);
+        if (actual <= 0) return;
+
+        G.p.markCounts[key] = usedKey + 1;
+        G.p.turnMarks += actual;
+        G.p.marks = Math.min(6, G.p.marks + actual);
+        addLog(`${G.p.domain.name}: ${msg} (+${actual} Domain Mark)`);
+      };
+
+      if (evType === 'extra_draw') {
+        if (domEff === 'domain_mark_spell') addMarkCapped('extra_draw', 1, 1, 2, 'จั่วการ์ดเพิ่มเติม');
+        else if (domEff === 'domain_mark_boss_05' || domEff === 'domain_mark_boss_10') addMarkCapped('extra_draw', 1, 1, 3, 'จั่วการ์ดเพิ่มเติม');
+      } else if (evType === 'summon_unit') {
+        if (domEff === 'domain_mark_boss_01' && Number(ctx.cost) <= 2) {
+          addMarkCapped('summon_low', 1, 1, 2, `อัญเชิญ Unit ค่าร่าย ${ctx.cost}`);
+        }
+      } else if (evType === 'play_field') {
+        if (domEff === 'domain_mark_boss_06' && ctx.isNewFieldName !== false) {
+          addMarkCapped('play_field', 2, 1, 3, 'เปิดใช้งาน Field ใหม่');
+        }
+      } else if (evType === 'cast_spell') {
+        if (domEff === 'domain_mark_spell') {
+          addMarkCapped('cast_spell', 1, 1, 2, 'ร่ายเวท Spell');
+        } else if (domEff === 'domain_mark_boss_06' && ctx.isDamage) {
+          addMarkCapped('cast_spell', 1, 1, 3, 'ร่ายเวทโจมตี');
+        } else if (domEff === 'domain_mark_boss_09') {
+          if (ctx.isInstant && (G.p.markCounts.cast_instant || 0) < 1) {
+            addMarkCapped('cast_instant', 2, 1, 3, ctx.isReaction ? 'ร่าย Instant สวนกลับ' : 'ร่ายเวท Instant');
+          } else {
+            addMarkCapped('cast_spell', 1, 2, 3, 'ร่ายเวท Spell');
+          }
+        } else if (domEff === 'domain_mark_boss_10') {
+          addMarkCapped('cast_spell', 1, 1, 3, 'ร่ายเวท Spell');
+        }
+      } else if (evType === 'hp_support') {
+        if (domEff === 'domain_mark_survive') addMarkCapped('hp_support', 1, 1, 2, 'เสริม/ฟื้นฟูพลังชีวิต');
+        else if (domEff === 'domain_mark_boss_04' || domEff === 'domain_mark_boss_10') addMarkCapped('hp_support', 1, 1, 3, 'เสริม/ฟื้นฟูพลังชีวิต');
+      } else if (evType === 'attack_made') {
+        if ((domEff === 'domain_mark_damage' || domEff === 'domain_mark_atk') && Number(ctx.dmg) >= 4) {
+          addMarkCapped('dmg_hit', 1, 1, 2, `โจมตีแรง ${ctx.dmg} หน่วย`);
+        } else if (domEff === 'domain_mark_boss_02' && Number(ctx.dmg) >= 5) {
+          addMarkCapped('dmg_hit', 1, 1, 2, `โจมตีแรง ${ctx.dmg} หน่วย`);
+        } else if (domEff === 'domain_mark_boss_07') {
+          if (Number(ctx.dmg) >= 5) addMarkCapped('dmg_hit', 1, 1, 3, `โจมตีแรง ${ctx.dmg} หน่วย`);
+          if (G.p.attacksThisTurn === 2) addMarkCapped('multi_atk_2', 1, 1, 3, 'โจมตีต่อเนื่องครบ 2 ครั้ง');
+          if (G.p.attacksThisTurn === 3) addMarkCapped('multi_atk_3', 1, 1, 3, 'โจมตีต่อเนื่องครบ 3 ครั้ง');
+        } else if (domEff === 'domain_mark_boss_10' && Number(ctx.dmg) >= 5) {
+          addMarkCapped('dmg_hit', 1, 1, 3, `โจมตีแรง ${ctx.dmg} หน่วย`);
+        }
+      } else if (evType === 'kill_enemy_unit') {
+        if (['domain_mark_damage', 'domain_mark_atk', 'domain_mark_boss_01'].includes(domEff)) {
+          addMarkCapped('kill_unit', 1, 1, 2, 'ทำลาย Unit ศัตรู');
+        }
+      } else if (evType === 'unit_survive') {
+        if (domEff === 'domain_mark_survive' || domEff === 'domain_mark_boss_03') {
+          addMarkCapped('unit_survive', 1, 1, 2, 'Unit รอดชีวิตจากการต่อสู้');
+        } else if (domEff === 'domain_mark_boss_08') {
+          addMarkCapped('unit_survive', 1, 2, 3, 'Unit รอดชีวิตจากการต่อสู้');
+        } else if (domEff === 'domain_mark_boss_10') {
+          addMarkCapped('unit_survive', 1, 1, 3, 'Unit รอดชีวิตจากการต่อสู้');
+        }
+      } else if (evType === 'leave_main') {
+        if (domEff === 'domain_mark_boss_02' && G.p.mana === 0) {
+          G.p.zeroManaMarkDone = true;
+          addMarkCapped('zero_mana', 1, 1, 2, 'ใช้ Mana เหลือ 0 พอดี');
+        }
+      } else if (evType === 'end_turn') {
+        if (domEff === 'domain_mark_boss_03' && G.p.field.length >= 3) {
+          addMarkCapped('end_turn', 1, 1, 2, 'มี Unit บนสนามครบ 3+ ตัว');
+        }
+        if (domEff === 'domain_mark_boss_04' && G.p.field.length >= 1 && G.p.field.length === G.b.field.length) {
+          addMarkCapped('end_turn', 2, 1, 3, 'จำนวน Unit สมมาตรเท่าศัตรู');
+        }
+        if (domEff === 'domain_mark_boss_08' && G.p.hp >= 22 && !G.p.lostUnitThisTurn) {
+          const pts = G.p.field.length >= 2 ? 2 : 1;
+          addMarkCapped('end_turn', pts, 1, 3, G.p.field.length >= 2 ? 'ป้อมปราการ 4 มิติแข็งแกร่ง (HP≥22 & Unit≥2)' : 'ป้องกันป้อมปราการไร้ความสูญเสีย');
+        }
+        if (domEff === 'domain_mark_boss_10' && new Set(G.p.field.map((u) => u.color)).size >= 2) {
+          addMarkCapped('end_turn', 1, 1, 3, 'มี Unit บนสนามตั้งแต่ 2 สีขึ้นไป');
+        }
+      }
+    };
+
     const drawCard = (side, count = 1, isExtra = false, grantMark = true) => {
       const target = side === 'player' ? G.p : G.b;
       let lastAdded = null;
@@ -594,9 +702,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       if (side === 'player' && lastAdded) {
         G.lastDrawnUid = lastAdded.uid;
       }
-      if (side === 'player' && isExtra && grantMark && G.p.domain.effect_type === 'domain_mark_spell') {
-        G.p.marks = Math.min(6, G.p.marks + 1);
-        addLog('Probabilix Effect: จั่วการ์ดเพิ่ม รับ +1 Domain Mark!');
+      if (side === 'player' && isExtra && grantMark) {
+        triggerPlayerDomainEvent('extra_draw');
       }
     };
 
@@ -615,6 +722,79 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       setTimeout(() => { G.lastDrawnUid = null; }, 1200);
     };
 
+    const performPlayerOracleDiceRoll = async () => {
+      if (G.phase !== 'Dice' || G.ended || G.anim.diceOverlay) return;
+      const pipLayouts = {
+        1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
+      };
+      const buildPips = (v) => Array.from({ length: 9 }, (_, i) =>
+        (pipLayouts[v] || [4]).includes(i) ? '<span class="dice-pip"></span>' : '<span></span>'
+      ).join('');
+
+      G.anim.diceOverlay = {
+        rolling: true,
+        value: 1,
+        tone: '',
+        title: `${G.p.domain.name} กำลังทอยลูกเต๋า...`,
+        sub: 'ลุ้น 1-2 (+1 Mana) / 3-5 (+1 Mark) / 6 (+2 Marks)!'
+      };
+      renderBoard();
+
+      const rollTimer = setInterval(() => {
+        const cube = document.getElementById('boss-dice-cube');
+        if (cube) cube.innerHTML = buildPips(Math.floor(Math.random() * 6) + 1);
+      }, 85);
+      await sleep(1050);
+      clearInterval(rollTimer);
+      if (G.ended) return;
+
+      const dice = Math.floor(Math.random() * 6) + 1;
+      let tone = 'draw';
+      let add = 0;
+      let resultSub = '';
+      if (dice === 6) {
+        tone = 'heal';
+        add = Math.min(2, 6 - G.p.marks);
+        resultSub = 'สุดยอด! ได้รับ +2 Domain Marks!';
+      } else if (dice >= 3) {
+        tone = 'draw';
+        add = Math.min(1, 6 - G.p.marks);
+        resultSub = 'เยี่ยม! ได้รับ +1 Domain Mark!';
+      } else {
+        tone = 'dmg';
+        add = 0;
+        G.p.mana = Math.min(15, G.p.mana + 1);
+        resultSub = 'ได้แต้มน้อย — รับโบนัส +1 Mana แทน!';
+      }
+
+      if (add > 0) {
+        G.p.turnMarks = (G.p.turnMarks || 0) + add;
+        G.p.marks = Math.min(6, G.p.marks + add);
+        addLog(`${G.p.domain.name}: ทอยเต๋าได้ [${dice}]! (+${add} Domain Mark)`);
+      } else {
+        addLog(`${G.p.domain.name}: ทอยเต๋าได้ [${dice}] — รับโบนัส +1 Mana!`);
+      }
+
+      G.anim.diceOverlay = {
+        rolling: false,
+        value: dice,
+        tone,
+        title: `ทอยได้แต้ม ${dice}!`,
+        sub: resultSub
+      };
+      renderBoard();
+      await sleep(1400);
+      G.anim.diceOverlay = null;
+      if (G.ended) return;
+
+      if (G.p.marks >= 6) {
+        return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
+      }
+
+      G.phase = G.p.deck.length === 0 ? 'Main' : 'Draw';
+      renderBoard();
+    };
+
     const startPlayerTurn = () => {
       G.activeSide = 'player';
       G.pendingSpell = null;
@@ -623,18 +803,30 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       const fieldManaBonus = G.p.fieldCard?.effect_type === 'field_mana_boost' ? 1 : 0;
       G.p.mana = Math.min(15, G.p.mana + manaAdd + fieldManaBonus);
       G.p.domainAttacked = false;
+      G.p.turnMarks = 0;
+      G.p.markCounts = {};
+      G.p.attacksThisTurn = 0;
+      G.p.zeroManaMarkDone = false;
+      G.p.lostUnitThisTurn = false;
       G.p.field.forEach((u) => { u.summonedThisTurn = false; u.attacked = false; });
 
       if (G.turn === 1 && G.firstPlayer === 'boss' && tcgProfile.class_selected && playerClass?.extra_draw_second) {
         drawCard('player', 1, false);
         addLog(`${playerClass.name}: เริ่มหลังจั่วเพิ่ม +1 ใบ!`);
       }
-      if (G.p.deck.length === 0) {
-        G.phase = 'Main';
-        addLog(`เทิร์นของคุณ (รอบ ${G.turn}) | Mana +${manaAdd + fieldManaBonus} (${G.p.mana}/15)`);
+
+      if (G.p.domain?.effect_type === 'domain_mark_boss_05' && G.p.marks < 6) {
+        G.phase = 'Dice';
+        addLog(`เทิร์นของคุณ (รอบ ${G.turn}) | Mana +${manaAdd + fieldManaBonus} (${G.p.mana}/15) — กดปุ่มทอยลูกเต๋าเทพพยากรณ์!`);
       } else {
-        G.phase = 'Draw';
-        addLog(`เทิร์นของคุณ (รอบ ${G.turn}) | Mana +${manaAdd + fieldManaBonus} (${G.p.mana}/15) — แตะกองเด็คเพื่อจั่วการ์ด!`);
+        triggerPlayerDomainEvent('turn_start');
+        if (G.p.deck.length === 0) {
+          G.phase = 'Main';
+          addLog(`เทิร์นของคุณ (รอบ ${G.turn}) | Mana +${manaAdd + fieldManaBonus} (${G.p.mana}/15)`);
+        } else {
+          G.phase = 'Draw';
+          addLog(`เทิร์นของคุณ (รอบ ${G.turn}) | Mana +${manaAdd + fieldManaBonus} (${G.p.mana}/15) — แตะกองเด็คเพื่อจั่วการ์ด!`);
+        }
       }
       renderBoard();
     };
@@ -965,10 +1157,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             G.anim.dmgText = `-${u.curAtk}`;
             G.anim.bannerText = `${u.name} ปะทะ ${pu.name}! (-${u.curAtk} / -${pu.curAtk})`;
             addLog(`${u.name} ปะทะ ${pu.name} (-${u.curAtk} / -${pu.curAtk})`);
-            if (pu.curHp > 0 && G.p.domain.effect_type === 'domain_mark_survive') {
-              G.p.marks = Math.min(6, G.p.marks + 1);
-              addLog(`Geometra Effect: ${pu.name} รอดชีวิตจากการป้องกัน รับ +1 Domain Mark!`);
-            }
+            if (pu.curHp > 0) triggerPlayerDomainEvent('unit_survive');
             renderBoard();
             await sleep(1200);
             if (G.p.marks >= 6 && !G.ended) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
@@ -989,6 +1178,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           G.anim.dmgText = '';
 
           const deadP = G.p.field.filter((x) => x.curHp <= 0);
+          if (deadP.length > 0) G.p.lostUnitThisTurn = true;
           deadP.forEach((x) => G.p.graveyard.push(x));
           G.p.field = G.p.field.filter((x) => x.curHp > 0);
 
@@ -1034,15 +1224,86 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
     const endPlayerTurn = async () => {
       if (G.phase === 'BossTurn' || G.ended) return;
+      if (G.phase === 'Dice') {
+        return Swal.fire('ยังไม่ได้ทอยลูกเต๋า', 'กรุณากดปุ่มทอยลูกเต๋าเทพพยากรณ์ก่อนครับ', 'info');
+      }
       if (G.phase === 'Draw') {
         return Swal.fire('ยังไม่ได้จั่วการ์ด', 'กรุณาคลิกที่กองเด็คด้านซ้ายเพื่อจั่วการ์ดก่อนครับ', 'info');
       }
-      if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
-      while (G.p.hand.length > 7) {
-        const dropped = G.p.hand.pop();
-        G.p.graveyard.push(dropped);
-        addLog(`มือเกิน 7 ใบ: ทิ้ง ${dropped.name} ลงสุสาน`);
+
+      if (G.p.hand.length > 7) {
+        const needDrop = G.p.hand.length - 7;
+        const pickedDrop = new Set();
+        const dRes = await Swal.fire({
+          title: `การ์ดบนมือเกิน 7 ใบ (ต้องทิ้ง ${needDrop} ใบ)`,
+          width: 'min(95vw, 720px)',
+          html: `
+            <p style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:10px;">
+              แตะเลือกการ์ดที่ต้องการทิ้งลงสุสานให้ครบ <b style="color:#fcd34d;">${needDrop} ใบ</b> (<span id="pve-drop-cnt" class="font-num">0/${needDrop}</span>)
+            </p>
+            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px; max-height:48vh; overflow-y:auto; padding:4px;" id="pve-discard-grid">
+              ${G.p.hand.map((c, idx) => `
+                <button type="button" class="tcg-mulligan-card tcg-color-${c.color}" data-drop-idx="${idx}" style="margin:0;">
+                  <span class="mulligan-pick-pill" style="background:linear-gradient(135deg,#f87171,#dc2626); color:#fff;">ทิ้งใบนี้</span>
+                  <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+                    <span class="tcg-mana-orb" style="width:20px;height:20px;font-size:0.68rem;">${c.mana_cost}</span>
+                    <span class="tcg-rarity-badge tcg-rarity-${c.rarity || 'C'}">${c.rarity || 'C'}</span>
+                  </div>
+                  <div class="mulligan-art-box is-full-contain">${renderCardArtHtml(c, 20)}</div>
+                  <div style="font-weight:700; color:#fff; font-size:0.74rem; line-height:1.2;">${c.name}</div>
+                  <div class="font-num" style="font-size:0.64rem; color:var(--text-secondary);">
+                    ${c.card_type === 'Unit' ? `ATK ${c.atk} / HP ${c.hp}` : (c.spell_timing || c.card_type)}
+                  </div>
+                </button>
+              `).join('')}
+            </div>
+          `,
+          showCancelButton: true,
+          confirmButtonText: `ทิ้งการ์ดที่เลือก (0/${needDrop})`,
+          cancelButtonText: 'ยกเลิก (กลับไปเล่นต่อ)',
+          confirmButtonColor: '#ef4444',
+          didOpen: () => {
+            refreshIcons();
+            const okBtn = Swal.getConfirmButton();
+            const cntEl = document.getElementById('pve-drop-cnt');
+            okBtn.disabled = true;
+            document.querySelectorAll('#pve-discard-grid [data-drop-idx]').forEach((el) => {
+              el.onclick = () => {
+                const idx = Number(el.dataset.dropIdx);
+                if (pickedDrop.has(idx)) {
+                  pickedDrop.delete(idx);
+                  el.classList.remove('is-picked');
+                } else if (pickedDrop.size < needDrop) {
+                  pickedDrop.add(idx);
+                  el.classList.add('is-picked');
+                }
+                if (cntEl) cntEl.textContent = `${pickedDrop.size}/${needDrop}`;
+                okBtn.disabled = pickedDrop.size !== needDrop;
+                okBtn.textContent = `ทิ้งการ์ดที่เลือก (${pickedDrop.size}/${needDrop})`;
+              };
+            });
+          },
+          preConfirm: () => {
+            if (pickedDrop.size !== needDrop) {
+              Swal.showValidationMessage(`กรุณาเลือกให้ครบ ${needDrop} ใบ`);
+              return false;
+            }
+            return [...pickedDrop].sort((a, b) => b - a);
+          }
+        });
+        if (!dRes.isConfirmed || !dRes.value) return;
+        dRes.value.forEach((idx) => {
+          const dropped = G.p.hand.splice(idx, 1)[0];
+          if (dropped) {
+            G.p.graveyard.push(dropped);
+            addLog(`มือเกิน 7 ใบ: เลือกทิ้ง ${dropped.name} ลงสุสาน`);
+          }
+        });
       }
+
+      triggerPlayerDomainEvent('leave_main');
+      triggerPlayerDomainEvent('end_turn');
+      if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
       if (G.firstPlayer === 'boss') G.turn += 1;
       await runBossTurn();
     };
@@ -1051,7 +1312,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
     const resolvePendingSpellTarget = async (targetIdx) => {
       const ps = G.pendingSpell;
       if (!ps) return;
-      const { handIdx, card, targetSide, isUnitSummon } = ps;
+      const { handIdx, card, targetSide, isUnitSummon, isReaction } = ps;
       const d = card.effect_data || {};
 
       G.p.mana -= card.mana_cost;
@@ -1070,43 +1331,50 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         };
         G.p.field.push(unit);
         const dmgVal = d.damage || 2;
-        if (targetSide === 'enemy' && G.b.field[targetIdx]) {
-          const targetName = G.b.field[targetIdx].name;
-          G.b.field[targetIdx].curHp -= dmgVal;
-          G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
-          addLog(`ลง Unit: ${card.name} ยิง ${targetName} -${dmgVal} HP!`);
+        const enemyUnit = G.b.field[targetIdx];
+        if (enemyUnit) {
+          enemyUnit.curHp -= dmgVal;
+          if (enemyUnit.curHp <= 0) triggerPlayerDomainEvent('kill_enemy_unit');
+          addLog(`ลง Unit: ${card.name} (${unit.curAtk}/${unit.curHp}) และยิง ${enemyUnit.name} -${dmgVal} HP!`);
+        } else {
+          addLog(`ลง Unit: ${card.name} (${unit.curAtk}/${unit.curHp})`);
         }
+        G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u));
+        G.b.field = G.b.field.filter((u) => u.curHp > 0);
+        triggerPlayerDomainEvent('summon_unit', { cost: card.mana_cost });
       } else {
         G.p.graveyard.push(card);
         const eff = card.effect_type;
-        if (eff === 'buff_unit_atk' && G.p.field[targetIdx]) {
-          const val = d.atk || 3;
-          G.p.field[targetIdx].curAtk += val;
-          addLog(`ร่าย Spell: ${card.name} เพิ่มให้ ${G.p.field[targetIdx].name} +${val} ATK!`);
-        } else if (eff === 'buff_unit_hp' && G.p.field[targetIdx]) {
-          const val = d.hp || 4;
-          G.p.field[targetIdx].curHp += val;
-          addLog(`ร่าย Spell: ${card.name} เพิ่มให้ ${G.p.field[targetIdx].name} +${val} HP!`);
-          if (G.p.domain.effect_type === 'domain_mark_survive') {
-            G.p.marks = Math.min(6, G.p.marks + 1);
-            addLog('Geometra Effect: เพิ่ม HP ให้ Unit รับ +1 Domain Mark!');
+        if (targetSide === 'ally') {
+          const allyUnit = G.p.field[targetIdx];
+          if (allyUnit) {
+            if (eff === 'buff_unit_atk') allyUnit.curAtk += (d.atk || 3);
+            else if (eff === 'buff_unit_hp') {
+              allyUnit.curHp += (d.hp || 4);
+              triggerPlayerDomainEvent('hp_support');
+            }
           }
-        } else if (eff === 'damage_enemy_unit' && G.b.field[targetIdx]) {
-          const val = (d.damage || 4) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0);
-          const targetName = G.b.field[targetIdx].name;
-          G.b.field[targetIdx].curHp -= val;
-          G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
-          addLog(`ร่าย Spell: ${card.name} โจมตี ${targetName} -${val} HP!`);
+        } else {
+          const spBonus = tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0;
+          const enemyUnit = G.b.field[targetIdx];
+          if (enemyUnit) {
+            enemyUnit.curHp -= ((d.damage || 4) + spBonus);
+            if (enemyUnit.curHp <= 0) triggerPlayerDomainEvent('kill_enemy_unit');
+          }
+          G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u));
+          G.b.field = G.b.field.filter((u) => u.curHp > 0);
         }
-        if (G.p.domain.effect_type === 'domain_mark_spell' && !eff.startsWith('add_domain_mark')) {
-          G.p.marks = Math.min(6, G.p.marks + 1);
-        }
+        triggerPlayerDomainEvent('cast_spell', {
+          isReaction: Boolean(isReaction),
+          isInstant: Boolean(isReaction) || /instant|counter|quick/i.test(String(card.spell_timing || '')),
+          isDamage: eff === 'damage_enemy_unit'
+        });
+        addLog(`${isReaction ? 'ร่าย Instant สวนกลับ' : 'ร่าย Spell'}: ${card.name}!`);
       }
 
-      const wasReaction = Boolean(ps.isReaction);
       G.pendingSpell = null;
       if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
-      if (wasReaction && G.anim.reactionResolve) {
+      if (isReaction && G.anim.reactionResolve) {
         G.anim.reactionResolve('cast');
         return;
       }
@@ -1144,24 +1412,22 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         if (eff === 'draw') drawCard('player', d.count || 2, true, false);
         else if (eff === 'gain_mana') G.p.mana = Math.min(15, G.p.mana + (d.mana || 3));
         else if (eff === 'direct_damage_enemy') applyBossDamage((d.damage || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0), false);
-        else if (eff === 'heal_domain') G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
-        else if (eff === 'buff_all_atk') G.p.field.forEach((u) => { u.curAtk += (d.atk || 2); });
+        else if (eff === 'heal_domain') {
+          G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
+          triggerPlayerDomainEvent('hp_support');
+        } else if (eff === 'buff_all_atk') G.p.field.forEach((u) => { u.curAtk += (d.atk || 2); });
         else if (eff === 'buff_all_hp') {
           G.p.field.forEach((u) => { u.curHp += (d.hp || 3); });
-          if (G.p.field.length > 0 && G.p.domain.effect_type === 'domain_mark_survive') {
-            G.p.marks = Math.min(6, G.p.marks + 1);
-            addLog('Geometra Effect: เพิ่ม HP ให้ Unit รับ +1 Domain Mark!');
-          }
+          if (G.p.field.length > 0) triggerPlayerDomainEvent('hp_support');
         } else if (eff === 'heal_all_units') {
           G.p.field.forEach((u) => { u.curHp += (d.heal || 3); });
-          if (G.p.field.length > 0 && G.p.domain.effect_type === 'domain_mark_survive') {
-            G.p.marks = Math.min(6, G.p.marks + 1);
-            addLog('Geometra Effect: ฟื้นฟู HP ให้ Unit รับ +1 Domain Mark!');
-          }
+          if (G.p.field.length > 0) triggerPlayerDomainEvent('hp_support');
         } else if (eff === 'damage_all_enemy_units') {
           const spBonus = tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0;
+          const beforeB = G.b.field.length;
           G.b.field.forEach((u) => { u.curHp -= ((d.damage || 3) + spBonus); });
           G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
+          if (G.b.field.length < beforeB) triggerPlayerDomainEvent('kill_enemy_unit');
         } else if (eff === 'add_domain_mark_and_buff') {
           G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));
           G.p.atk += (d.atk || 2);
@@ -1173,11 +1439,16 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           drawCard('player', d.count || 2, true, false);
         }
 
-        if (G.p.domain.effect_type === 'domain_mark_spell' && !eff.startsWith('add_domain_mark')) {
-          G.p.marks = Math.min(6, G.p.marks + 1);
+        if (!eff.startsWith('add_domain_mark')) {
+          triggerPlayerDomainEvent('cast_spell', {
+            isReaction: true,
+            isInstant: true,
+            isDamage: ['direct_damage_enemy', 'damage_enemy_unit', 'damage_all_enemy_units'].includes(eff)
+          });
         }
         addLog(`ร่าย Instant สวนกลับ: ${card.name}!`);
         if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
+        if (G.b.hp <= 0) return await endGame(true, `Combat Victory! โค่น ${G.b.name} สำเร็จ!`);
         if (G.anim.reactionResolve) G.anim.reactionResolve('cast');
         return;
       }
@@ -1252,26 +1523,31 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         if (card.effect_type === 'add_domain_mark') G.p.marks = Math.min(6, G.p.marks + 1);
         if (card.effect_type === 'draw') drawCard('player', card.effect_data?.count || 1, true);
         if (card.effect_type === 'gain_mana') G.p.mana = Math.min(15, G.p.mana + (card.effect_data?.mana || 1));
-        if (card.effect_type === 'heal_domain') G.p.hp = Math.min(G.p.maxHp, G.p.hp + (card.effect_data?.heal || 3));
+        if (card.effect_type === 'heal_domain') {
+          G.p.hp = Math.min(G.p.maxHp, G.p.hp + (card.effect_data?.heal || 3));
+          triggerPlayerDomainEvent('hp_support');
+        }
         if (card.effect_type === 'heal_all_units') {
           G.p.field.forEach((u) => { u.curHp += (card.effect_data?.heal || 2); });
-          if (G.p.field.length > 0 && G.p.domain.effect_type === 'domain_mark_survive') {
-            G.p.marks = Math.min(6, G.p.marks + 1);
-            addLog('Geometra Effect: ฟื้นฟู HP ให้ Unit รับ +1 Domain Mark!');
-          }
+          if (G.p.field.length > 0) triggerPlayerDomainEvent('hp_support');
         }
         if (card.effect_type === 'damage_all_enemy_units') {
+          const beforeB = G.b.field.length;
           G.b.field.forEach((u) => { u.curHp -= (card.effect_data?.damage || 2); });
           G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
+          if (G.b.field.length < beforeB) triggerPlayerDomainEvent('kill_enemy_unit');
         }
         G.p.field.push(unit);
         addLog(`ลง Unit: ${card.name} (${unit.curAtk}/${unit.curHp})`);
+        triggerPlayerDomainEvent('summon_unit', { cost: card.mana_cost });
       } else if (card.card_type === 'Field') {
+        const prevFieldName = G.p.fieldCard?.name || '';
         G.p.mana -= card.mana_cost;
         G.p.hand.splice(handIdx, 1);
         if (G.p.fieldCard) G.p.graveyard.push(G.p.fieldCard);
         G.p.fieldCard = card;
         addLog(`เปิดใช้งาน Field: ${card.name}`);
+        triggerPlayerDomainEvent('play_field', { isNewFieldName: prevFieldName !== card.name });
       } else if (card.card_type === 'Spell') {
         const eff = card.effect_type;
         const d = card.effect_data || {};
@@ -1297,24 +1573,22 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         if (eff === 'draw') drawCard('player', d.count || 2, true, false);
         else if (eff === 'gain_mana') G.p.mana = Math.min(15, G.p.mana + (d.mana || 3));
         else if (eff === 'direct_damage_enemy') applyBossDamage((d.damage || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0), false);
-        else if (eff === 'heal_domain') G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
-        else if (eff === 'buff_all_atk') G.p.field.forEach((u) => { u.curAtk += (d.atk || 2); });
+        else if (eff === 'heal_domain') {
+          G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
+          triggerPlayerDomainEvent('hp_support');
+        } else if (eff === 'buff_all_atk') G.p.field.forEach((u) => { u.curAtk += (d.atk || 2); });
         else if (eff === 'buff_all_hp') {
           G.p.field.forEach((u) => { u.curHp += (d.hp || 3); });
-          if (G.p.field.length > 0 && G.p.domain.effect_type === 'domain_mark_survive') {
-            G.p.marks = Math.min(6, G.p.marks + 1);
-            addLog('Geometra Effect: เพิ่ม HP ให้ Unit รับ +1 Domain Mark!');
-          }
+          if (G.p.field.length > 0) triggerPlayerDomainEvent('hp_support');
         } else if (eff === 'heal_all_units') {
           G.p.field.forEach((u) => { u.curHp += (d.heal || 3); });
-          if (G.p.field.length > 0 && G.p.domain.effect_type === 'domain_mark_survive') {
-            G.p.marks = Math.min(6, G.p.marks + 1);
-            addLog('Geometra Effect: ฟื้นฟู HP ให้ Unit รับ +1 Domain Mark!');
-          }
+          if (G.p.field.length > 0) triggerPlayerDomainEvent('hp_support');
         } else if (eff === 'damage_all_enemy_units') {
           const spBonus = tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0;
+          const beforeB = G.b.field.length;
           G.b.field.forEach((u) => { u.curHp -= ((d.damage || 3) + spBonus); });
           G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
+          if (G.b.field.length < beforeB) triggerPlayerDomainEvent('kill_enemy_unit');
         } else if (eff === 'add_domain_mark_and_buff') {
           G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));
           G.p.atk += (d.atk || 2);
@@ -1326,8 +1600,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           drawCard('player', d.count || 2, true, false);
         }
 
-        if (G.p.domain.effect_type === 'domain_mark_spell' && !eff.startsWith('add_domain_mark')) {
-          G.p.marks = Math.min(6, G.p.marks + 1);
+        if (!eff.startsWith('add_domain_mark')) {
+          triggerPlayerDomainEvent('cast_spell', {
+            isReaction: false,
+            isInstant: /instant|counter|quick/i.test(String(card.spell_timing || '')),
+            isDamage: ['direct_damage_enemy', 'damage_enemy_unit', 'damage_all_enemy_units'].includes(eff)
+          });
         }
         addLog(`ร่าย Spell: ${card.name}`);
       }
@@ -1357,18 +1635,17 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           const myUnit = G.p.field[atkObj.idx];
           myUnit.curHp -= enemyUnit.curAtk;
           addLog(`${myUnit.name} ปะทะ ${enemyUnit.name} (-${dmg} / -${enemyUnit.curAtk})`);
-          if (myUnit.curHp > 0 && G.p.domain.effect_type === 'domain_mark_survive') {
-            G.p.marks = Math.min(6, G.p.marks + 1);
-            addLog('Geometra Effect: Unit รอดชีวิต รับ +1 Domain Mark!');
+          if (myUnit.curHp > 0) triggerPlayerDomainEvent('unit_survive');
+          if (myUnit.curHp <= 0) {
+            G.p.lostUnitThisTurn = true;
+            G.p.graveyard.push(myUnit);
           }
-          if (myUnit.curHp <= 0) G.p.graveyard.push(myUnit);
         }
+        if (enemyUnit.curHp <= 0) triggerPlayerDomainEvent('kill_enemy_unit');
       }
 
-      if (dmg >= 5 && G.p.domain.effect_type === 'domain_mark_damage') {
-        G.p.marks = Math.min(6, G.p.marks + 1);
-        addLog('Arithos Effect: ดาเมจ >= 5 รับ +1 Domain Mark!');
-      }
+      G.p.attacksThisTurn = (G.p.attacksThisTurn || 0) + 1;
+      triggerPlayerDomainEvent('attack_made', { dmg });
 
       G.p.field = G.p.field.filter((u) => u.curHp > 0);
       G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
@@ -1388,9 +1665,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       const bossHandCnt = Math.min(7, G.b.hand.length);
       const midIdx = (G.p.hand.length - 1) / 2;
 
-      let phaseTitle = G.phase === 'Draw' ? 'Draw Phase' : (G.phase === 'Main' ? 'Main Phase' : (G.phase === 'Battle' ? 'Battle Phase' : 'เทิร์นของบอส'));
+      let phaseTitle = G.phase === 'Dice' ? 'ทอยลูกเต๋า' : (G.phase === 'Draw' ? 'Draw Phase' : (G.phase === 'Main' ? 'Main Phase' : (G.phase === 'Battle' ? 'Battle Phase' : 'เทิร์นของบอส')));
       let phaseSub = 'กรุณารอสักครู่...';
-      if (G.phase === 'Draw') phaseSub = 'คลิกกองเด็คเพื่อจั่วการ์ด';
+      if (G.phase === 'Dice') phaseSub = 'กดปุ่ม "ทอยลูกเต๋า" เพื่อลุ้น Mark';
+      else if (G.phase === 'Draw') phaseSub = 'คลิกกองเด็คเพื่อจั่วการ์ด';
       else if (G.pendingSpell) phaseSub = `เลือก Unit เป้าหมายสำหรับ ${G.pendingSpell.card.name}`;
       else if (G.selectedAttacker) phaseSub = 'เลือกเป้าหมายการโจมตี (ฝั่งบอส)';
       else if (G.phase === 'Main') phaseSub = 'ลงการ์ดบนมือ หรือกดเข้า Battle';
@@ -1528,7 +1806,15 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             </div>
           </div>
 
-          ${G.pendingSpell ? `
+          ${G.phase === 'Dice' && !G.anim.diceOverlay ? `
+            <div class="reaction-banner" style="border-color:#fcd34d; background:linear-gradient(135deg, rgba(245,158,11,0.28), rgba(56,189,248,0.22));">
+              ${iconHtml('dices', 17)}
+              <span><b>สกิล ${G.p.domain.name}:</b> ทอยเต๋าเริ่มเทิร์น (1-2 = +1 Mana | 3-5 = +1 Mark | 6 = +2 Marks)</span>
+              <button type="button" class="btn-gold" style="padding:5px 14px; font-size:0.78rem;" id="btn-pve-banner-roll-dice">
+                ${iconHtml('dices', 15)} ทอยลูกเต๋าเลย!
+              </button>
+            </div>
+          ` : (G.pendingSpell ? `
             <div class="spell-target-banner">
               ${iconHtml('wand-sparkles', 16)}
               <span>กำลังใช้ <b>${G.pendingSpell.card.name}</b> — คลิกเลือก Unit เป้าหมายที่มีกรอบสีม่วงบนกระดาน!</span>
@@ -1542,7 +1828,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             </div>
           ` : (G.phase === 'BossTurn' && G.anim.bannerText ? `
             <div class="boss-turn-banner">${iconHtml('flame', 15)} <span>${G.anim.bannerText}</span></div>
-          ` : ''))}
+          ` : '')))}
 
           <!-- พื้นที่กลาง -->
           <div class="arena-center-stage">
@@ -1599,6 +1885,11 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
                   ${iconHtml('rotate-ccw', 15)} <span>ยกเลิกเป้า</span>
                 </button>
               ` : ''}
+              ${G.phase === 'Dice' ? `
+                <button type="button" class="btn-gold arena-theme-btn" id="btn-side-roll-dice">
+                  ${iconHtml('dices', 15)} <span>ทอยลูกเต๋า</span>
+                </button>
+              ` : ''}
               ${G.phase === 'Draw' ? `
                 <button type="button" class="btn-arcane arena-theme-btn" id="btn-side-draw">
                   ${iconHtml('layers', 15)} <span>จั่วการ์ด</span>
@@ -1644,7 +1935,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             </div>
 
             <div class="arena-hand-fan-wrap">
-              <div class="battle-hand-fan is-compact">
+              <button type="button" class="hand-scroll-btn is-left" id="btn-pve-hand-left" aria-label="เลื่อนซ้าย" style="display:none;">${iconHtml('chevron-left', 16)}</button>
+              <div class="battle-hand-fan is-compact" id="pve-hand-scroll">
                 ${G.p.hand.map((c, idx) => {
                   const offset = idx - midIdx;
                   const angle = (offset * 3.8).toFixed(2);
@@ -1671,6 +1963,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
                   `;
                 }).join('') || '<div style="color:var(--text-muted); font-size:0.8rem;">ไม่มีการ์ดบนมือ</div>'}
               </div>
+              <button type="button" class="hand-scroll-btn is-right" id="btn-pve-hand-right" aria-label="เลื่อนขวา" style="display:none;">${iconHtml('chevron-right', 16)}</button>
             </div>
 
             <div class="arena-hand-counter font-num" title="การ์ดบนมือ / สูงสุด 7">
@@ -1681,6 +1974,27 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         </div>
       `;
       refreshIcons();
+
+      const pveHandEl = document.getElementById('pve-hand-scroll');
+      const pveLeftBtn = document.getElementById('btn-pve-hand-left');
+      const pveRightBtn = document.getElementById('btn-pve-hand-right');
+      if (pveHandEl && pveLeftBtn && pveRightBtn) {
+        const syncHandArrows = () => {
+          const hasOverflow = pveHandEl.scrollWidth > pveHandEl.clientWidth + 6;
+          pveLeftBtn.style.display = hasOverflow && pveHandEl.scrollLeft > 4 ? 'flex' : 'none';
+          pveRightBtn.style.display = hasOverflow && pveHandEl.scrollLeft < (pveHandEl.scrollWidth - pveHandEl.clientWidth - 4) ? 'flex' : 'none';
+        };
+        pveHandEl.addEventListener('wheel', (e) => {
+          if (pveHandEl.scrollWidth > pveHandEl.clientWidth + 6 && Math.abs(e.deltaY) > 0) {
+            e.preventDefault();
+            pveHandEl.scrollLeft += e.deltaY;
+          }
+        }, { passive: false });
+        pveHandEl.addEventListener('scroll', syncHandArrows);
+        pveLeftBtn.onclick = () => pveHandEl.scrollBy({ left: -240, behavior: 'smooth' });
+        pveRightBtn.onclick = () => pveHandEl.scrollBy({ left: 240, behavior: 'smooth' });
+        setTimeout(syncHandArrows, 40);
+      }
 
       const drawerEl = document.getElementById('pve-left-log-drawer');
       const logBtnEl = document.getElementById('btn-toggle-pve-log');
@@ -1697,6 +2011,11 @@ document.getElementById('btn-pve-opp-grave').onclick = (e) => {
   openGraveyardViewerModal(G.p.graveyard, G.b.graveyard, G.b.name, 'opp');
 };
 
+      if (G.phase === 'Dice') {
+        document.getElementById('btn-pve-banner-roll-dice')?.addEventListener('click', performPlayerOracleDiceRoll);
+        document.getElementById('btn-side-roll-dice')?.addEventListener('click', performPlayerOracleDiceRoll);
+      }
+
       if (G.phase === 'Draw') {
         document.getElementById('btn-deck-draw').onclick = performPlayerDraw;
         document.getElementById('btn-side-draw')?.addEventListener('click', performPlayerDraw);
@@ -1711,11 +2030,13 @@ document.getElementById('btn-pve-opp-grave').onclick = (e) => {
       }
 
       if (document.getElementById('btn-to-battle')) {
-        document.getElementById('btn-to-battle').onclick = () => {
+        document.getElementById('btn-to-battle').onclick = async () => {
           if (G.turn === 1 && G.firstPlayer === 'player') {
             return Swal.fire('กติการอบที่ 1', 'ผู้เล่นคนแรกไม่สามารถโจมตีในเทิร์นที่ 1 ได้ กรุณากดจบเทิร์นครับ', 'info');
           }
-          G.phase = 'Battle';
+          triggerPlayerDomainEvent('leave_main');
+        if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
+        G.phase = 'Battle';
           renderBoard();
         };
       }
