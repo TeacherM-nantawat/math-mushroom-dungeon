@@ -121,7 +121,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
   const renderTowerList = async () => {
     const hasDeck = activeDeck && activeDeck.is_valid;
-    const activeRunData = await getActivePveRun().catch(() => null);
+    const activeRunData = await getActivePveRun().catch((err) => {
+      console.warn('โหลดรอบดันเจี้ยนค้างไม่สำเร็จ:', err.message);
+      return null;
+    });
     const savedRun = activeRunData?.run || null;
     const savedDun = activeRunData?.dungeon || null;
 
@@ -221,7 +224,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       if (!c.isConfirmed || !savedRun) return;
       document.getElementById('global-loader').style.display = 'flex';
       try {
-        await finishDungeonRun(savedRun.id, false);
+        await finishDungeonRun(savedRun.id, false).catch(async () => {
+          const { supabase } = await import('../../lib/supabaseClient.js');
+          await supabase.rpc('rpc_tcg_pve_abandon_run', { p_run_id: savedRun.id });
+        });
         document.getElementById('global-loader').style.display = 'none';
         renderTowerList();
       } catch (err) {
@@ -352,8 +358,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
     );
 
     const persistPveState = () => {
-      if (G.ended) return;
-      savePveBattleState(
+      if (G.ended) return Promise.resolve();
+      return savePveBattleState(
         runId,
         {
           turn: G.turn,
@@ -1297,6 +1303,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       triggerPlayerDomainEvent('end_turn');
       if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
       if (G.firstPlayer === 'boss') G.turn += 1;
+      G.phase = 'BossTurn';
+      await persistPveState();
       await runBossTurn();
     };
 
@@ -1618,6 +1626,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
     };
 
     const renderBoard = () => {
+      if (G.ended || !document.body.contains(containerEl)) return;
       const prevLogScroll = document.querySelector('#pve-left-log-drawer .left-log-body')?.scrollTop || 0;
       const prevHandScroll = document.getElementById('pve-hand-scroll')?.scrollLeft || 0;
       const canAttackPhase = G.phase === 'Battle' && !(G.turn === 1 && G.firstPlayer === 'player');
@@ -1945,13 +1954,18 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         drawerEl?.classList.toggle('open', open);
         logBtnEl?.classList.toggle('active', open);
       };
-      logBtnEl.onclick = () => syncLogDrawer(!G.isLogOpen);
-      document.getElementById('btn-close-pve-log').onclick = () => syncLogDrawer(false);
-document.getElementById('btn-pve-my-grave').onclick = () => openGraveyardViewerModal(G.p.graveyard, G.b.graveyard, G.b.name, 'my');
-document.getElementById('btn-pve-opp-grave').onclick = (e) => {
-  e.stopPropagation();
-  openGraveyardViewerModal(G.p.graveyard, G.b.graveyard, G.b.name, 'opp');
-};
+      if (logBtnEl) logBtnEl.onclick = () => syncLogDrawer(!G.isLogOpen);
+      const closeLogBtn = document.getElementById('btn-close-pve-log');
+      if (closeLogBtn) closeLogBtn.onclick = () => syncLogDrawer(false);
+      const myGraveBtn = document.getElementById('btn-pve-my-grave');
+      if (myGraveBtn) myGraveBtn.onclick = () => openGraveyardViewerModal(G.p.graveyard, G.b.graveyard, G.b.name, 'my');
+      const oppGraveBtn = document.getElementById('btn-pve-opp-grave');
+      if (oppGraveBtn) {
+        oppGraveBtn.onclick = (e) => {
+          e.stopPropagation();
+          openGraveyardViewerModal(G.p.graveyard, G.b.graveyard, G.b.name, 'opp');
+        };
+      }
 
       if (G.phase === 'Dice') {
         document.getElementById('btn-pve-banner-roll-dice')?.addEventListener('click', performPlayerOracleDiceRoll);
@@ -1959,7 +1973,8 @@ document.getElementById('btn-pve-opp-grave').onclick = (e) => {
       }
 
       if (G.phase === 'Draw') {
-        document.getElementById('btn-deck-draw').onclick = performPlayerDraw;
+        const deckDrawBtn = document.getElementById('btn-deck-draw');
+        if (deckDrawBtn) deckDrawBtn.onclick = performPlayerDraw;
         document.getElementById('btn-side-draw')?.addEventListener('click', performPlayerDraw);
       }
 
@@ -1984,10 +1999,13 @@ document.getElementById('btn-pve-opp-grave').onclick = (e) => {
       }
 
       document.getElementById('btn-end-turn')?.addEventListener('click', endPlayerTurn);
-      document.getElementById('btn-surrender').onclick = async () => {
-        const c = await Swal.fire({ icon: 'warning', title: 'ยอมแพ้การต่อสู้นี้?', showCancelButton: true });
-        if (c.isConfirmed) await endGame(false, 'คุณกดยอมแพ้');
-      };
+      const surrenderBtn = document.getElementById('btn-surrender');
+      if (surrenderBtn) {
+        surrenderBtn.onclick = async () => {
+          const c = await Swal.fire({ icon: 'warning', title: 'ยอมแพ้การต่อสู้นี้?', showCancelButton: true });
+          if (c.isConfirmed) await endGame(false, 'คุณกดยอมแพ้');
+        };
+      }
 
       // Inspect Handlers
       containerEl.querySelectorAll('[data-inspect-hand]').forEach((b) => {
@@ -2005,10 +2023,13 @@ document.getElementById('btn-pve-opp-grave').onclick = (e) => {
           openTcgCardInspect({ ...G.p.domain, curAtk: G.p.atk, curHp: G.p.hp });
         };
       });
-      document.getElementById('btn-inspect-boss-info').onclick = (e) => {
-        e.stopPropagation();
-        openBossInspectModal(dungeon, G, allCards);
-      };
+      const inspBossBtn = document.getElementById('btn-inspect-boss-info');
+      if (inspBossBtn) {
+        inspBossBtn.onclick = (e) => {
+          e.stopPropagation();
+          openBossInspectModal(dungeon, G, allCards);
+        };
+      }
       if (G.p.fieldCard) {
         document.getElementById('btn-inspect-p-field')?.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -2052,17 +2073,19 @@ document.getElementById('btn-pve-opp-grave').onclick = (e) => {
           }
         });
         if (!G.p.domainAttacked) {
-          document.getElementById('player-domain-atk').onclick = () => { G.selectedAttacker = { type: 'domain', idx: -1 }; renderBoard(); };
+          const pDomAtk = document.getElementById('player-domain-atk');
+          if (pDomAtk) pDomAtk.onclick = () => { G.selectedAttacker = { type: 'domain', idx: -1 }; renderBoard(); };
         }
       }
 
+      const bossTargetBox = document.getElementById('boss-target-box');
       if (G.selectedAttacker) {
-        document.getElementById('boss-target-box').onclick = () => resolveAttack('boss');
+        if (bossTargetBox) bossTargetBox.onclick = () => resolveAttack('boss');
         containerEl.querySelectorAll('[data-hit-boss-unit]').forEach((el) => {
           el.onclick = () => resolveAttack('unit', Number(el.dataset.hitBossUnit));
         });
       } else {
-        document.getElementById('boss-target-box').onclick = () => openBossInspectModal(dungeon, G, allCards);
+        if (bossTargetBox) bossTargetBox.onclick = () => openBossInspectModal(dungeon, G, allCards);
       }
     };
 
@@ -2070,6 +2093,7 @@ document.getElementById('btn-pve-opp-grave').onclick = (e) => {
       if (G.phase === 'BossTurn') await runBossTurn();
       else renderBoard();
     } else {
+      await persistPveState();
       if (G.firstPlayer === 'boss') await runBossTurn();
       else startPlayerTurn();
     }

@@ -1,7 +1,7 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { onSessionReset } from '../../services/authService.js';
-import { getTcgBundle, claimStarterDeck, getTcgMatchHistory, claimTcgLevelReward, topupMathCoins } from '../../services/tcgService.js';
+import { getTcgBundle, getActivePveRun, claimStarterDeck, getTcgMatchHistory, claimTcgLevelReward, topupMathCoins } from '../../services/tcgService.js';
 import { renderTcgGachaPane, renderTcgDeckAndVaultPane } from './tcgDeckAndShop.js';
 import { renderTcgDungeonPane } from './tcgDungeonBattle.js';
 import { renderTcgPvpPane } from './tcgPvpArena.js';
@@ -55,7 +55,12 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
   containerEl.innerHTML = `<div class="tcg-immersive-shell"><div class="dungeon-panel" style="margin:auto;"><p style="color:var(--text-secondary);">กำลังเข้าสู่ Math World...</p></div></div>`;
 
   try {
-    const bundle = await getTcgBundle(profile.id);
+    const [bundle, activePveRes] = await Promise.all([
+      getTcgBundle(profile.id),
+      getActivePveRun().catch(() => null)
+    ]);
+    const activePveRun = activePveRes?.run || null;
+    const activePveDun = activePveRes?.dungeon || null;
     const { tcgProfile, decks, cardMap, allCards, playerClass } = bundle;
     const activeDeck = decks.find((d) => d.id === tcgProfile.active_deck_id) || decks[0] || null;
     const activeDomain = activeDeck ? cardMap[activeDeck.domain_card_id] : null;
@@ -398,6 +403,15 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
         <div class="tcg-game-lobby fade-in">
           ${renderTopbarHtml()}
 
+          ${activePveRun && activePveDun ? `
+            <div class="tcg-starter-strip" style="border-color:#2dd4bf; background:linear-gradient(135deg, rgba(45,212,191,0.18), rgba(15,22,35,0.92));">
+              <div style="font-size:0.82rem;">
+                <b style="color:#2dd4bf;">พบดันเจี้ยนที่เล่นค้างอยู่!</b> (ชั้น ${activePveDun.floor}: ${activePveDun.boss_name} &bull; รอบ ${activePveRun.game_state?.turn || 1})
+              </div>
+              <button type="button" class="btn-arcane" style="padding:6px 14px; font-size:0.78rem;" data-tcgtab="dungeon">เข้าหน้าดันเจี้ยนเพื่อเล่นต่อ</button>
+            </div>
+          ` : ''}
+
           ${!tcgProfile.class_selected ? `
             <div class="tcg-starter-strip">
               <div style="font-size:0.82rem;">
@@ -495,6 +509,15 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
               ${iconHtml('book-open', 14)} กติกา
             </button>
           </div>
+
+          ${activePveRun && activePveDun ? `
+            <div class="tcg-starter-strip" style="border-color:#2dd4bf; background:linear-gradient(135deg, rgba(45,212,191,0.18), rgba(15,22,35,0.92));">
+              <div style="font-size:0.82rem;">
+                <b style="color:#2dd4bf;">พบดันเจี้ยนที่เล่นค้างอยู่!</b> (ชั้น ${activePveDun.floor}: ${activePveDun.boss_name} &bull; รอบ ${activePveRun.game_state?.turn || 1})
+              </div>
+              <button type="button" class="btn-arcane" style="padding:6px 14px; font-size:0.78rem;" data-tcgtab="dungeon">เข้าหน้าดันเจี้ยนเพื่อเล่นต่อ</button>
+            </div>
+          ` : ''}
 
           ${!tcgProfile.starter_claimed ? `
             <div class="tcg-starter-strip">

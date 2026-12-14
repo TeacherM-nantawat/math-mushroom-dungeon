@@ -145,7 +145,7 @@ export async function sendPveCheckpoint(runId, { turn, playerHp, bossHp, playerM
 
 export async function savePveBattleState(runId, stateObj, { turn, playerHp, bossHp, playerMarks }) {
   try {
-    await supabase.rpc('rpc_tcg_pve_save_state', {
+    const { data, error } = await supabase.rpc('rpc_tcg_pve_save_state', {
       p_run_id: runId,
       p_state: stateObj,
       p_turn: Number(turn) || 1,
@@ -153,12 +153,21 @@ export async function savePveBattleState(runId, stateObj, { turn, playerHp, boss
       p_boss_hp: Number(bossHp) || 0,
       p_player_marks: Number(playerMarks) || 0
     });
-  } catch (e) {}
+    if (error) console.warn('[PvE Save Error]:', error.message);
+    else if (data?.status === 'error') console.warn('[PvE Save Rejected]:', data.message);
+    return data;
+  } catch (e) {
+    console.warn('[PvE Save Exception]:', e.message);
+    return null;
+  }
 }
 
 export async function getActivePveRun() {
   const { data, error } = await supabase.rpc('rpc_tcg_pve_get_active_run');
-  if (error) throw new Error(error.message);
+  if (error) {
+    console.warn('[PvE GetActiveRun Error]:', error.message);
+    throw new Error(error.message);
+  }
   return data;
 }
 
