@@ -388,51 +388,34 @@ export async function getActivityLogs(userId) {
   return enriched;
 }
 
-// --- กระดานจัดอันดับ Top 5 + กราฟอันดับส่วนตัว ---
-export async function getLeaderboardBundle(myUserId) {
-  const [profilesRes, statsRes, rankHistRes] = await Promise.all([
-    supabase.from('profiles').select('id, full_name, class_name, room, profile_pic_url, role').eq('role', 'student'),
-    supabase.from('student_rpg_stats').select('user_id, bank_saving, bank_fixed, invest_value, net_worth, knowledge, happiness, credit, luck'),
-    supabase.from('weekly_history').select('week_num, rank_num').eq('user_id', myUserId).order('week_num', { ascending: true })
-  ]);
+// --- กระดานจัดอันดับ Top 5 + กราฟอันดับส่วนตัว (คำนวณฝั่ง Server ป้องกันการดึงข้อมูลเพื่อน) ---
+export async function getLeaderboardBundle() {
+  const { data, error } = await supabase.rpc('rpc_get_leaderboard');
+  if (error) throw new Error(error.message);
+  if (data?.status !== 'success') throw new Error(data?.message || 'โหลดอันดับไม่สำเร็จ');
+  return data;
+}
 
-  const profMap = {};
-  (profilesRes.data || []).forEach((p) => { profMap[p.id] = p; });
+// --- การแจ้งเตือน Real-time & ประวัติภาคเรียนเก่า ---
+export async function getUserNotifications(userId) {
+  const { data, error } = await supabase
+    .from('user_notifications')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(40);
+  if (error) return [];
+  return data || [];
+}
 
-  const merged = (statsRes.data || [])
-    .filter((s) => profMap[s.user_id])
-    .map((s) => ({
-      user_id: s.user_id,
-      name: profMap[s.user_id].full_name,
-      classLabel: `${profMap[s.user_id].class_name}${profMap[s.user_id].room ? '/' + profMap[s.user_id].room : ''}`,
-      pic: profMap[s.user_id].profile_pic_url,
-      bank: Number(s.bank_saving || 0) + Number(s.bank_fixed || 0),
-      invest: Number(s.invest_value || 0),
-      netWorth: Number(s.net_worth || 0),
-      knowledge: Number(s.knowledge || 0),
-      happiness: Number(s.happiness || 0),
-      credit: Number(s.credit || 0),
-      luck: Number(s.luck || 0)
-    }));
+export async function markNotificationsRead(ids = null) {
+  try {
+    await supabase.rpc('rpc_mark_notifications_read', { p_ids: ids });
+  } catch (e) {}
+}
 
-  const buildTop = (key) => {
-    const sorted = [...merged].sort((a, b) => b[key] - a[key]);
-    const myIdx = sorted.findIndex((x) => x.user_id === myUserId);
-    return {
-      top5: sorted.slice(0, 5).map((x) => ({ name: x.name, classLabel: x.classLabel, pic: x.pic, val: x[key] })),
-      myRank: myIdx >= 0 ? myIdx + 1 : '-',
-      myVal: myIdx >= 0 ? sorted[myIdx][key] : 0
-    };
-  };
-
-  return {
-    bank: buildTop('bank'),
-    invest: buildTop('invest'),
-    netWorth: buildTop('netWorth'),
-    knowledge: buildTop('knowledge'),
-    happiness: buildTop('happiness'),
-    credit: buildTop('credit'),
-    luck: buildTop('luck'),
-    rankHistory: rankHistRes.data || []
-  };
+export async function getMyAcademicArchives() {
+  const { data, error } = await supabase.rpc('rpc_get_my_archives');
+  if (error) throw new Error(error.message);
+  return data?.archives || [];
 }

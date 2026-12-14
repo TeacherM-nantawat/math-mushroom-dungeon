@@ -50,7 +50,7 @@ export function renderTcgArtHtml(card, iconSize = 22) {
     return `<div class="battle-art-fallback">${iconHtml(fallbackIcon, iconSize)}</div>`;
   }
   return `
-    <img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${String(card.name || '').replace(/"/g, '&quot;')}" loading="lazy"
+    <img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${String(card.name || '').replace(/"/g, '&quot;')}" decoding="async"
          onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
     <div class="battle-art-fallback" style="display:none;">${iconHtml(fallbackIcon, iconSize)}</div>
   `;

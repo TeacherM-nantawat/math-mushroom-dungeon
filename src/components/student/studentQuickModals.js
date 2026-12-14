@@ -2,6 +2,7 @@ import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { normalizeDriveImageUrl, getDriveFallbackUrl } from '../../lib/driveUtils.js';
 import { isAppInstalled, promptAddToHomeScreen } from '../../lib/pwaInstall.js';
+import { prepareUploadPayload } from '../../lib/imageUtils.js';
 import {
   performDailyCheckin,
   getShopBundle,
@@ -309,41 +310,41 @@ export async function openSpecialWorkModal(profile, onReload) {
   if (act.isConfirmed) {
     const fRes = await Swal.fire({
       title: 'อัปโหลดงานพิเศษ (Google Drive)',
-      html: `<input type="file" id="swal-spec-file" class="dungeon-input" accept="image/*,application/pdf" /><div style="font-size:0.75rem; color:#fca5a5; margin-top:8px;">รองรับรูปภาพหรือ PDF ไม่เกิน 3MB</div>`,
+      html: `<input type="file" id="swal-spec-file" class="dungeon-input" accept="image/*,application/pdf" /><div style="font-size:0.75rem; color:#2dd4bf; margin-top:8px;">รูปภาพจากมือถือจะถูกย่อขนาดอัตโนมัติ (PDF ไม่เกิน 3MB)</div>`,
       showCancelButton: true,
       confirmButtonText: 'ส่งงาน',
       preConfirm: () => {
         const f = document.getElementById('swal-spec-file').files[0];
         if (!f) { Swal.showValidationMessage('กรุณาเลือกไฟล์'); return false; }
-        if (f.size > 3 * 1024 * 1024) { Swal.showValidationMessage('ขนาดไฟล์เกิน 3MB'); return false; }
+        if (!f.type.startsWith('image/') && f.size > 3 * 1024 * 1024) {
+          Swal.showValidationMessage('ขนาดไฟล์ PDF เกิน 3MB');
+          return false;
+        }
         return f;
       }
     });
     if (!fRes.isConfirmed) return;
 
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      document.getElementById('global-loader').style.display = 'flex';
-      try {
-        await submitAssignmentToDriveAndDb({
-          userId: profile.id,
-          memberId: profile.member_id,
-          assignmentId: null,
-          taskCode: 'SPECIAL',
-          fileName: fRes.value.name,
-          mimeType: fRes.value.type,
-          base64Data: e.target.result,
-          isSpecial: true
-        });
-        document.getElementById('global-loader').style.display = 'none';
-        Swal.fire('ส่งสำเร็จ', 'ส่งงานพิเศษเรียบร้อย รอคุณครูตรวจครับ', 'success');
-        onReload();
-      } catch (err) {
-        document.getElementById('global-loader').style.display = 'none';
-        Swal.fire('ผิดพลาด', err.message, 'error');
-      }
-    };
-    reader.readAsDataURL(fRes.value);
+    document.getElementById('global-loader').style.display = 'flex';
+    try {
+      const payload = await prepareUploadPayload(fRes.value, 1400, 0.82);
+      await submitAssignmentToDriveAndDb({
+        userId: profile.id,
+        memberId: profile.member_id,
+        assignmentId: null,
+        taskCode: 'SPECIAL',
+        fileName: payload.fileName,
+        mimeType: payload.mimeType,
+        base64Data: payload.base64Data,
+        isSpecial: true
+      });
+      document.getElementById('global-loader').style.display = 'none';
+      Swal.fire('ส่งสำเร็จ', 'ส่งงานพิเศษเรียบร้อย รอคุณครูตรวจครับ', 'success');
+      onReload();
+    } catch (err) {
+      document.getElementById('global-loader').style.display = 'none';
+      Swal.fire('ผิดพลาด', err.message, 'error');
+    }
   } else if (act.isDenied) {
     const list = await getSpecialSubmissions(profile.id);
     const html = list.length === 0

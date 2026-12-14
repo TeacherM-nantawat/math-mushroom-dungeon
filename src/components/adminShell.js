@@ -1,9 +1,9 @@
 import Swal from 'sweetalert2';
 import { supabase } from '../lib/supabaseClient.js';
 import { iconHtml, refreshIcons } from '../lib/icons.js';
-import { logoutUser, fetchPendingRegistrations, approveRegistrationRequest, rejectRegistrationRequest } from '../services/authService.js';
+import { logoutUser, onSessionReset, fetchPendingRegistrations, approveRegistrationRequest, rejectRegistrationRequest } from '../services/authService.js';
 import { checkAutoSchedules } from '../services/rpgService.js';
-import { getAdminFullBundle, adminSetUseAcademic } from '../services/adminService.js';
+import { getAdminFullBundle, adminSetUseAcademic, adminUpdateStudentProfile, adminSetUserStatus, adminGetAuditLogs } from '../services/adminService.js';
 import { renderAdminCsvPanel } from './adminCsvPanel.js';
 import {
   renderAdminDashboardTab, renderAdminTrackingTab, renderAdminStudentsTab,
@@ -13,6 +13,7 @@ import {
 import { renderAdminTcgTab } from './admin/adminTcgTab.js';
 
 let activeAdminTab = 'dashboard';
+onSessionReset(() => { activeAdminTab = 'dashboard'; });
 
 const ADMIN_MENU_GROUPS = [
   {
@@ -37,7 +38,8 @@ const ADMIN_MENU_GROUPS = [
     items: [
       { id: 'progress', icon: 'line-chart', label: 'กราฟพัฒนาการ' },
       { id: 'registrations', icon: 'user-plus', label: 'คำขอสมัคร & บัญชี', badgeKey: 'reg' },
-      { id: 'csv', icon: 'file-spreadsheet', label: 'นำเข้า CSV' },
+      { id: 'csv', icon: 'file-spreadsheet', label: 'นำเข้า / Export CSV' },
+      { id: 'audit', icon: 'shield-alert', label: 'ประวัติผู้ดูแล (Audit)' },
       { id: 'tcg-lock', icon: 'swords', label: 'จัดการ Math TCG', gold: true }
     ]
   }
@@ -196,6 +198,7 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
     else if (tabName === 'progress') renderAdminProgressTab(tabBody, bundle);
     else if (tabName === 'registrations') renderRegistrationsTab(tabBody);
     else if (tabName === 'csv') renderAdminCsvPanel(tabBody);
+    else if (tabName === 'audit') renderAdminAuditTab(tabBody);
     else {
       renderAdminTcgTab(tabBody, bundle, reloadAdmin);
     }
@@ -210,9 +213,10 @@ async function renderRegistrationsTab(containerEl) {
   try {
     const [reqs, membersRes] = await Promise.all([
       fetchPendingRegistrations(),
-      supabase.from('profiles').select('id, member_id, email, student_sid, full_name, class_name, room, role, has_pin, use_academic').order('created_at', { ascending: false })
+      supabase.from('profiles').select('id, member_id, email, student_sid, full_name, nickname, class_name, room, role, status, has_pin, use_academic').order('created_at', { ascending: false })
     ]);
     const members = membersRes.data || [];
+    const distinctClasses = [...new Set(members.map((m) => m.class_name).filter(Boolean))].sort();
 
     const reqRowsHtml = reqs.length === 0
       ? `<tr><td colspan="6" style="text-align:center; padding:18px; color:var(--text-muted);">ไม่มีคำขอสมัครใหม่</td></tr>`
@@ -230,30 +234,173 @@ async function renderRegistrationsTab(containerEl) {
           </tr>
         `).join('');
 
-    const memberRowsHtml = members.map((m) => `
-      <tr>
-        <td class="font-num" style="color:var(--arcane-gold-light);">${m.member_id}</td>
-        <td><b>${m.full_name}</b></td><td>${m.class_name} ${m.room || ''}</td>
-        <td class="font-num">${m.email}</td>
-        <td>
-          ${m.role}
-          ${m.role === 'student' ? `<br><button class="badge-arcane ${m.use_academic !== false ? 'badge-cyan' : 'badge-gold'}" style="cursor:pointer; margin-top:3px;" data-toggle-acad="${m.id}" data-cur="${m.use_academic !== false}">${m.use_academic !== false ? 'ใช้ผลการเรียน' : 'ไม่ใช้ผลเรียน (ทดลอง)'}</button>` : ''}
-        </td>
-        <td>${m.has_pin ? `<button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-reset-pin="${m.id}" data-name="${m.full_name}">รีเซ็ต PIN</button>` : 'ยังไม่ตั้ง'}</td>
-      </tr>
-    `).join('');
-
     containerEl.innerHTML = `
       <div class="dungeon-panel fade-in" style="margin-bottom:18px;">
         <h3 style="color:var(--spore-cyan); margin-bottom:12px;">คำขอสมัครสมาชิกใหม่ (${reqs.length})</h3>
         <div style="overflow-x:auto;"><table class="dungeon-table"><thead><tr><th>Member ID</th><th>ชื่อ-สกุล</th><th>ชั้น</th><th>อีเมล</th><th>หมายเหตุ</th><th>จัดการ</th></tr></thead><tbody>${reqRowsHtml}</tbody></table></div>
       </div>
       <div class="dungeon-panel fade-in">
-        <h3 style="color:var(--arcane-gold-light); margin-bottom:12px;">สมาชิกทั้งหมด (${members.length})</h3>
-        <div style="overflow-x:auto;"><table class="dungeon-table"><thead><tr><th>Member ID</th><th>ชื่อ-สกุล</th><th>ชั้น</th><th>อีเมล</th><th>บทบาท</th><th>2FA</th></tr></thead><tbody>${memberRowsHtml}</tbody></table></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <h3 style="color:var(--arcane-gold-light);">จัดการสมาชิกทั้งหมด (<span id="adm-mem-count">${members.length}</span> / ${members.length})</h3>
+          <div class="admin-ctrl-row" style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input type="text" id="adm-mem-search" class="dungeon-input" style="width:190px; padding:7px 12px;" placeholder="ค้นหาชื่อ / รหัส / อีเมล..." />
+            <select id="adm-mem-cls" class="dungeon-input" style="width:auto; padding:7px 12px;">
+              <option value="all">ทุกชั้นเรียน</option>
+              ${distinctClasses.map((c) => `<option value="${c}">${c}</option>`).join('')}
+            </select>
+            <select id="adm-mem-status" class="dungeon-input" style="width:auto; padding:7px 12px;">
+              <option value="all">ทุกสถานะ</option>
+              <option value="active">ใช้งานปกติ</option>
+              <option value="suspended">ถูกระงับบัญชี</option>
+            </select>
+          </div>
+        </div>
+        <div style="overflow-x:auto;"><table class="dungeon-table"><thead><tr><th>Member ID</th><th>ชื่อ-สกุล / ชื่อเล่น</th><th>ชั้น</th><th>อีเมล</th><th>บทบาท</th><th>จัดการ & 2FA</th></tr></thead><tbody id="adm-mem-tbody"></tbody></table></div>
       </div>
     `;
     refreshIcons();
+
+    const bindMemberRowActions = () => {
+      containerEl.querySelectorAll('[data-reset-pin]').forEach((btn) => {
+        btn.onclick = async () => {
+          const c = await Swal.fire({
+            icon: 'warning',
+            title: `รีเซ็ต PIN ของ ${btn.dataset.name}?`,
+            text: 'นักเรียนจะต้องตั้งรหัส PIN 6 หลักใหม่ในการเข้าสู่ระบบครั้งถัดไป',
+            showCancelButton: true,
+            confirmButtonText: 'ยืนยันรีเซ็ต'
+          });
+          if (!c.isConfirmed) return;
+          const { data } = await supabase.rpc('admin_reset_user_pin', { p_target_uid: btn.dataset.resetPin });
+          Swal.fire(data?.status === 'success' ? 'สำเร็จ' : 'ผิดพลาด', data?.message, data?.status === 'success' ? 'success' : 'error');
+          renderRegistrationsTab(containerEl);
+        };
+      });
+
+      containerEl.querySelectorAll('[data-toggle-acad]').forEach((btn) => {
+        btn.onclick = async () => {
+          const nextVal = btn.dataset.cur !== 'true';
+          try {
+            const data = await adminSetUseAcademic(btn.dataset.toggleAcad, nextVal);
+            Swal.fire({ icon: 'success', title: 'อัปเดตแล้ว', text: data?.message, timer: 1400, showConfirmButton: false });
+            renderRegistrationsTab(containerEl);
+          } catch (err) {
+            Swal.fire('ผิดพลาด', err.message, 'error');
+          }
+        };
+      });
+
+      containerEl.querySelectorAll('[data-edit-member]').forEach((btn) => {
+        btn.onclick = async () => {
+          const m = members.find((x) => x.id === btn.dataset.editMember);
+          if (!m) return;
+          const r = await Swal.fire({
+            title: `แก้ไขข้อมูล: ${m.member_id}`,
+            html: `
+              <div style="text-align:left; display:grid; gap:8px; font-size:0.82rem;">
+                <div><label>ชื่อ-สกุล</label><input type="text" id="em-name" class="dungeon-input" value="${String(m.full_name || '').replace(/"/g, '&quot;')}" /></div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                  <div><label>ชั้น</label><input type="text" id="em-cls" class="dungeon-input" value="${String(m.class_name || '').replace(/"/g, '&quot;')}" /></div>
+                  <div><label>ห้อง</label><input type="text" id="em-room" class="dungeon-input" value="${String(m.room || '').replace(/"/g, '&quot;')}" /></div>
+                </div>
+                <div><label>รหัสนักเรียน (SID)</label><input type="text" id="em-sid" class="dungeon-input font-num" value="${String(m.student_sid || '').replace(/"/g, '&quot;')}" /></div>
+              </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'บันทึก',
+            preConfirm: () => ({
+              userId: m.id,
+              fullName: document.getElementById('em-name').value.trim(),
+              className: document.getElementById('em-cls').value.trim(),
+              room: document.getElementById('em-room').value.trim(),
+              studentSid: document.getElementById('em-sid').value.trim()
+            })
+          });
+          if (!r.isConfirmed) return;
+          try {
+            await adminUpdateStudentProfile(r.value);
+            Swal.fire({ icon: 'success', title: 'บันทึกแล้ว', timer: 1200, showConfirmButton: false });
+            renderRegistrationsTab(containerEl);
+          } catch (err) { Swal.fire('ผิดพลาด', err.message, 'error'); }
+        };
+      });
+
+      containerEl.querySelectorAll('[data-toggle-status]').forEach((btn) => {
+        btn.onclick = async () => {
+          const nextStatus = btn.dataset.curStatus === 'suspended' ? 'active' : 'suspended';
+          const c = await Swal.fire({
+            icon: 'warning',
+            title: nextStatus === 'suspended' ? 'ยืนยันระงับบัญชีนี้?' : 'ปลดระงับบัญชีนี้?',
+            text: nextStatus === 'suspended' ? 'หากนักเรียนออนไลน์อยู่ ระบบจะดีดออกจากระบบทันที' : '',
+            showCancelButton: true
+          });
+          if (!c.isConfirmed) return;
+          try {
+            const res = await adminSetUserStatus(btn.dataset.toggleStatus, nextStatus);
+            Swal.fire({ icon: 'success', title: res.message, timer: 1300, showConfirmButton: false });
+            renderRegistrationsTab(containerEl);
+          } catch (err) { Swal.fire('ผิดพลาด', err.message, 'error'); }
+        };
+      });
+    };
+
+    const renderMemberRows = () => {
+      const q = (document.getElementById('adm-mem-search')?.value || '').trim().toLowerCase();
+      const cls = document.getElementById('adm-mem-cls')?.value || 'all';
+      const st = document.getElementById('adm-mem-status')?.value || 'all';
+
+      const filtered = members.filter((m) => {
+        if (cls !== 'all' && m.class_name !== cls) return false;
+        const curSt = m.status || 'active';
+        if (st !== 'all' && curSt !== st) return false;
+        if (q) {
+          const hit = String(m.full_name || '').toLowerCase().includes(q)
+            || String(m.nickname || '').toLowerCase().includes(q)
+            || String(m.member_id || '').toLowerCase().includes(q)
+            || String(m.student_sid || '').toLowerCase().includes(q)
+            || String(m.email || '').toLowerCase().includes(q);
+          if (!hit) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('adm-mem-count').textContent = String(filtered.length);
+      document.getElementById('adm-mem-tbody').innerHTML = filtered.map((m) => `
+        <tr style="${m.status === 'suspended' ? 'opacity:0.65;' : ''}">
+          <td class="font-num" style="color:var(--arcane-gold-light);">${m.member_id}</td>
+          <td>
+            <b>${m.full_name}</b>
+            ${m.nickname ? `<span style="color:var(--spore-cyan); font-size:0.78rem;">(${m.nickname})</span>` : ''}
+            ${m.student_sid ? `<div class="font-num" style="font-size:0.7rem; color:var(--text-muted);">SID: ${m.student_sid}</div>` : ''}
+          </td>
+          <td>${m.class_name} ${m.room || ''}</td>
+          <td class="font-num" style="font-size:0.78rem;">${m.email}</td>
+          <td>
+            ${m.role}
+            ${m.status === 'suspended' ? '<span class="badge-arcane badge-danger" style="margin-left:4px;">ระงับ</span>' : ''}
+            ${m.role === 'student' ? `<br><button class="badge-arcane ${m.use_academic !== false ? 'badge-cyan' : 'badge-gold'}" style="cursor:pointer; margin-top:3px;" data-toggle-acad="${m.id}" data-cur="${m.use_academic !== false}">${m.use_academic !== false ? 'ใช้ผลการเรียน' : 'ไม่ใช้ผลเรียน (ทดลอง)'}</button>` : ''}
+          </td>
+          <td>
+            <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+              ${m.has_pin ? `<button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-reset-pin="${m.id}" data-name="${m.full_name}">รีเซ็ต PIN</button>` : '<span style="font-size:0.72rem;color:var(--text-muted);">ยังไม่ตั้ง PIN</span>'}
+              ${m.role === 'student' ? `
+                <button class="btn-arcane" style="padding:4px 8px; font-size:0.72rem;" data-edit-member="${m.id}">แก้ไข</button>
+                <button class="${m.status === 'suspended' ? 'btn-gold' : 'btn-danger-outline'}" style="padding:4px 8px; font-size:0.72rem;" data-toggle-status="${m.id}" data-cur-status="${m.status || 'active'}">
+                  ${m.status === 'suspended' ? 'ปลดระงับ' : 'ระงับบัญชี'}
+                </button>
+              ` : ''}
+            </div>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" style="text-align:center; padding:18px; color:var(--text-muted);">ไม่พบสมาชิกตามเงื่อนไขที่กรอง</td></tr>';
+
+      bindMemberRowActions();
+    };
+
+    document.getElementById('adm-mem-search').oninput = renderMemberRows;
+    document.getElementById('adm-mem-cls').onchange = renderMemberRows;
+    document.getElementById('adm-mem-status').onchange = renderMemberRows;
+    renderMemberRows();
 
     reqs.forEach((r) => {
       const appBtn = containerEl.querySelector(`[data-approve="${r.id}"]`);
@@ -303,26 +450,54 @@ async function renderRegistrationsTab(containerEl) {
       if (rejBtn) rejBtn.onclick = async () => { await rejectRegistrationRequest(r.id); renderRegistrationsTab(containerEl); };
     });
 
-    containerEl.querySelectorAll('[data-reset-pin]').forEach((btn) => {
-      btn.onclick = async () => {
-        const { data } = await supabase.rpc('admin_reset_user_pin', { p_target_uid: btn.dataset.resetPin });
-        Swal.fire(data?.status === 'success' ? 'สำเร็จ' : 'ผิดพลาด', data?.message, data?.status === 'success' ? 'success' : 'error');
-        renderRegistrationsTab(containerEl);
-      };
-    });
+    } catch (err) {
+    containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:#ef4444;">Error: ${err.message}</p></div>`;
+  }
+}
 
-    containerEl.querySelectorAll('[data-toggle-acad]').forEach((btn) => {
-      btn.onclick = async () => {
-        const nextVal = btn.dataset.cur !== 'true';
-        try {
-          const data = await adminSetUseAcademic(btn.dataset.toggleAcad, nextVal);
-          Swal.fire({ icon: 'success', title: 'อัปเดตแล้ว', text: data?.message, timer: 1400, showConfirmButton: false });
-          renderRegistrationsTab(containerEl);
-        } catch (err) {
-          Swal.fire('ผิดพลาด', err.message, 'error');
-        }
-      };
-    });
+async function renderAdminAuditTab(containerEl) {
+  containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังโหลดประวัติการทำงานผู้ดูแล (Audit Logs)...</p></div>`;
+  try {
+    const logs = await adminGetAuditLogs(150);
+    containerEl.innerHTML = `
+      <div class="dungeon-panel fade-in">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <h3 style="color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">
+            ${iconHtml('shield-alert', 20)} ประวัติการทำงานผู้ดูแลระบบ (Admin Audit Log)
+          </h3>
+          <input type="text" id="adm-audit-search" class="dungeon-input" style="width:220px; padding:7px 12px;" placeholder="ค้นหากิจกรรม / เป้าหมาย..." />
+        </div>
+        <div style="overflow-x:auto; max-height:65vh;">
+          <table class="dungeon-table">
+            <thead><tr><th>วัน-เวลา</th><th>ผู้ดูแล</th><th>ประเภทคำสั่ง</th><th>เป้าหมาย</th><th>รายละเอียด</th></tr></thead>
+            <tbody id="adm-audit-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    refreshIcons();
+
+    const drawAudit = () => {
+      const q = (document.getElementById('adm-audit-search')?.value || '').trim().toLowerCase();
+      const list = logs.filter((l) => !q ||
+        String(l.action_type || '').toLowerCase().includes(q) ||
+        String(l.target_info || '').toLowerCase().includes(q) ||
+        String(l.detail || '').toLowerCase().includes(q) ||
+        String(l.admin_name || '').toLowerCase().includes(q)
+      );
+      document.getElementById('adm-audit-tbody').innerHTML = list.map((l) => `
+        <tr>
+          <td class="font-num" style="font-size:0.74rem; white-space:nowrap;">${new Date(l.created_at).toLocaleString('th-TH')}</td>
+          <td>${l.admin_name || 'Admin'}</td>
+          <td><span class="badge-arcane badge-violet font-num">${l.action_type}</span></td>
+          <td><b>${l.target_info || '-'}</b></td>
+          <td style="font-size:0.8rem; color:#cbd5e1;">${l.detail || '-'}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" style="text-align:center; padding:18px; color:var(--text-muted);">ยังไม่มีประวัติการทำงาน</td></tr>';
+    };
+
+    document.getElementById('adm-audit-search').oninput = drawAudit;
+    drawAudit();
   } catch (err) {
     containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:#ef4444;">Error: ${err.message}</p></div>`;
   }

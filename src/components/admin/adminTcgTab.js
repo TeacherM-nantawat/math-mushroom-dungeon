@@ -2,6 +2,7 @@ import Swal from 'sweetalert2';
 import { supabase } from '../../lib/supabaseClient.js';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { adminSaveTcgCard, adminSaveTcgDungeon, adminSaveMathWorldClass, adminGrantTcgReward } from '../../services/tcgService.js';
+import { adminListActivePvpRooms, adminForceClosePvpRoom, adminDeleteTcgCard, adminDeleteTcgDungeon } from '../../services/adminService.js';
 import { renderCardMiniHtml } from '../tcg/tcgDeckAndShop.js';
 import { normalizeCardArtUrl, getCardArtFallbackUrl } from '../tcg/tcgPackOpener.js';
 
@@ -9,11 +10,12 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
   containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังโหลดข้อมูลระบบ Math TCG...</p></div>`;
 
   try {
-    const [cardsRes, profsRes, dunRes, clsRes] = await Promise.all([
+    const [cardsRes, profsRes, dunRes, clsRes, activePvpRooms] = await Promise.all([
       supabase.from('tcg_cards').select('*').order('color', { ascending: true }).order('mana_cost', { ascending: true }),
       supabase.from('tcg_player_profiles').select('*').order('tcg_level', { ascending: false }).order('wins', { ascending: false }),
       supabase.from('tcg_dungeons').select('*').order('floor', { ascending: true }),
-      supabase.from('math_world_classes').select('*').order('base_group', { ascending: true }).order('tier', { ascending: true })
+      supabase.from('math_world_classes').select('*').order('base_group', { ascending: true }).order('tier', { ascending: true }),
+      adminListActivePvpRooms().catch(() => [])
     ]);
 
     const cards = cardsRes.data || [];
@@ -40,6 +42,33 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
             <button class="btn-violet" id="btn-adm-sandbox-tcg">${iconHtml('flame', 15)} โหมดทดลอง: Stamina & 10 ด่าน</button>
             <button class="btn-arcane" id="btn-adm-grant-tcg">${iconHtml('gift', 15)} แจกการ์ด / TCG EXP ให้นักเรียน</button>
             <button class="btn-gold" id="btn-adm-add-card">${iconHtml('plus-circle', 15)} เพิ่ม / แก้ไขการ์ด</button>
+          </div>
+        </div>
+
+        <!-- จัดการห้อง PvP ที่กำลังเปิด/ค้างอยู่ -->
+        <div class="dungeon-panel" style="border-color:rgba(239,68,68,0.35);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h4 style="color:#fca5a5; display:flex; align-items:center; gap:8px;">
+              ${iconHtml('radio', 18)} ห้อง PvP ที่กำลังเปิด / ค้างอยู่ (${activePvpRooms.length})
+            </h4>
+            <span style="font-size:0.74rem; color:var(--text-secondary);">กดปิดห้องเพื่อปลดล็อกนักเรียนที่ค้าง และคืนค่าเข้า 1,000 MTC + 2 พลังงาน</span>
+          </div>
+          <div style="display:grid; gap:8px;">
+            ${activePvpRooms.length === 0 ? '<p style="color:var(--text-muted); font-size:0.82rem;">ไม่มีห้อง PvP ที่ค้างอยู่ขณะนี้</p>' :
+              activePvpRooms.map((rm) => `
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(7,10,16,0.7); border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px;">
+                  <div>
+                    <b class="font-num" style="color:var(--arcane-gold-light);">${rm.room_code}</b>
+                    <span class="badge-arcane ${rm.status === 'playing' ? 'badge-danger' : 'badge-cyan'}" style="margin-left:6px;">${rm.status}</span>
+                    <div style="font-size:0.78rem; color:#cbd5e1; margin-top:2px;">
+                      ${rm.host_name} ${rm.guest_id ? `VS ${rm.guest_name} (รอบ ${rm.turn} · ${rm.phase})` : '(กำลังรอคู่ต่อสู้)'}
+                    </div>
+                  </div>
+                  <button type="button" class="btn-danger-outline" data-force-close-pvp="${rm.id}" data-code="${rm.room_code}">
+                    ${iconHtml('x-circle', 14)} บังคับปิดห้อง & คืนเงิน
+                  </button>
+                </div>
+              `).join('')}
           </div>
         </div>
 
@@ -283,6 +312,9 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
           </div>
         `,
         showCancelButton: true,
+        showDenyButton: Boolean(prefill),
+        denyButtonText: 'ลบการ์ดนี้',
+        denyButtonColor: '#ef4444',
         confirmButtonText: 'บันทึกการ์ด',
         preConfirm: () => {
           const code = document.getElementById('ac-code').value.trim();
@@ -310,6 +342,26 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
           };
         }
       });
+      if (r.isDenied && prefill) {
+        const conf = await Swal.fire({
+          icon: 'warning',
+          title: `ยืนยันลบการ์ด ${prefill.card_code}?`,
+          text: `ต้องการลบ "${prefill.name}" ออกจากฐานข้อมูลอย่างถาวรหรือไม่?`,
+          showCancelButton: true,
+          confirmButtonText: 'ยืนยันลบการ์ด'
+        });
+        if (!conf.isConfirmed) return;
+        document.getElementById('global-loader').style.display = 'flex';
+        try {
+          const res = await adminDeleteTcgCard(prefill.id);
+          document.getElementById('global-loader').style.display = 'none';
+          await Swal.fire('ลบแล้ว', res.message, 'success');
+          return reloadAdmin();
+        } catch (err) {
+          document.getElementById('global-loader').style.display = 'none';
+          return Swal.fire('ลบไม่สำเร็จ', err.message, 'error');
+        }
+      }
       if (!r.isConfirmed) return;
       document.getElementById('global-loader').style.display = 'flex';
       try {
@@ -360,6 +412,9 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
           </div>
         `,
         showCancelButton: true,
+        showDenyButton: Boolean(prefill),
+        denyButtonText: 'ลบชั้นดันเจี้ยนนี้',
+        denyButtonColor: '#ef4444',
         confirmButtonText: 'บันทึกบอส',
         preConfirm: () => {
           const boss_name = document.getElementById('ad-boss').value.trim();
@@ -385,6 +440,26 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
           };
         }
       });
+      if (r.isDenied && prefill) {
+        const conf = await Swal.fire({
+          icon: 'warning',
+          title: `ยืนยันลบชั้นที่ ${prefill.floor}?`,
+          text: `ต้องการลบ "${prefill.name}" (${prefill.boss_name}) ใช่หรือไม่?`,
+          showCancelButton: true,
+          confirmButtonText: 'ยืนยันลบชั้นนี้'
+        });
+        if (!conf.isConfirmed) return;
+        document.getElementById('global-loader').style.display = 'flex';
+        try {
+          const res = await adminDeleteTcgDungeon(prefill.floor);
+          document.getElementById('global-loader').style.display = 'none';
+          await Swal.fire('ลบแล้ว', res.message, 'success');
+          return reloadAdmin();
+        } catch (err) {
+          document.getElementById('global-loader').style.display = 'none';
+          return Swal.fire('ลบไม่สำเร็จ', err.message, 'error');
+        }
+      }
       if (!r.isConfirmed) return;
       document.getElementById('global-loader').style.display = 'flex';
       try {
@@ -428,6 +503,29 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
           await adminSaveMathWorldClass(r.value);
           document.getElementById('global-loader').style.display = 'none';
           await Swal.fire('สำเร็จ', 'บันทึกรูปและข้อมูลคลาสแล้ว', 'success');
+          reloadAdmin();
+        } catch (err) {
+          document.getElementById('global-loader').style.display = 'none';
+          Swal.fire('ผิดพลาด', err.message, 'error');
+        }
+      };
+    });
+
+    containerEl.querySelectorAll('[data-force-close-pvp]').forEach((b) => {
+      b.onclick = async () => {
+        const c = await Swal.fire({
+          icon: 'warning',
+          title: `บังคับปิดห้อง ${b.dataset.code}?`,
+          text: 'ระบบจะลบห้องและคืนค่าเข้าห้อง (1,000 MTC + 2 พลังงาน) ให้นักเรียนที่เกี่ยวข้อง',
+          showCancelButton: true,
+          confirmButtonText: 'ยืนยันปิดห้อง'
+        });
+        if (!c.isConfirmed) return;
+        document.getElementById('global-loader').style.display = 'flex';
+        try {
+          const res = await adminForceClosePvpRoom(b.dataset.forceClosePvp);
+          document.getElementById('global-loader').style.display = 'none';
+          await Swal.fire('สำเร็จ', res.message, 'success');
           reloadAdmin();
         } catch (err) {
           document.getElementById('global-loader').style.display = 'none';

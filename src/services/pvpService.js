@@ -1,5 +1,19 @@
 import { supabase } from '../lib/supabaseClient.js';
 
+export async function fetchServerTimeOffsetMs() {
+  try {
+    const t0 = Date.now();
+    const { data, error } = await supabase.rpc('rpc_get_server_time');
+    const t1 = Date.now();
+    if (error || !data?.server_now) return 0;
+    const serverMs = new Date(data.server_now).getTime();
+    if (!Number.isFinite(serverMs)) return 0;
+    return serverMs - Math.round((t0 + t1) / 2);
+  } catch (e) {
+    return 0;
+  }
+}
+
 export async function fetchWaitingRooms() {
   const { data, error } = await supabase
     .from('tcg_duel_rooms')
@@ -69,6 +83,15 @@ export async function sendPvpAction(roomId, action, payload = {}) {
     p_room_id: roomId,
     p_action: action,
     p_payload: payload
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function claimPvpAfkVictory(roomId) {
+  const { data, error } = await supabase.rpc('rpc_tcg_pvp_claim_afk', {
+    p_room_id: roomId
   });
   if (error) throw new Error(error.message);
   if (data.status !== 'success') throw new Error(data.message);

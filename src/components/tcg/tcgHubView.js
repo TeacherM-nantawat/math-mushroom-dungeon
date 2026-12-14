@@ -1,5 +1,6 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
+import { onSessionReset } from '../../services/authService.js';
 import { getTcgBundle, claimStarterDeck, getTcgMatchHistory, claimTcgLevelReward, topupMathCoins } from '../../services/tcgService.js';
 import { renderTcgGachaPane, renderTcgDeckAndVaultPane } from './tcgDeckAndShop.js';
 import { renderTcgDungeonPane } from './tcgDungeonBattle.js';
@@ -9,6 +10,7 @@ import { renderMathWorldClassPane } from './mathWorldClassView.js';
 import { openInteractivePackModal, normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
 
 let activeTcgSubTab = 'hub';
+onSessionReset(() => { activeTcgSubTab = 'hub'; });
 
 const TCG_LEVEL_MILESTONES = [
   { level: 2, title: 'นักดวลฝึกหัด', rewardText: '2,000 MTC + การ์ดสุ่ม UC ขึ้นไป 3 ใบ' },

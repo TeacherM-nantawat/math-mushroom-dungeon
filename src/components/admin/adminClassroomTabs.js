@@ -5,14 +5,17 @@ import {
   normalizeDriveImageUrl as normalizeEvPicUrl,
   getDriveFallbackUrl as getEvFallbackUrl
 } from '../../lib/driveUtils.js';
+import { supabase } from '../../lib/supabaseClient.js';
 import {
   adminUpdateWeek, adminPostNews, adminDeleteNews, adminGrantStatus,
   adminGrantCustomTitle, adminDistributeWelfare, adminProcessLoan,
   adminRandomizeStocks, adminManualStockPrice, adminApplyGlobalEvent,
-  adminCreateLottoPeriod, adminCloseLottoSales, adminAnnounceLotto,
-  adminCreateAssignment, adminGetMissingTracking, adminGradeSubmissions,
-  adminRunWeeklySettlement
+  adminCreateLottoPeriod, adminDeleteLottoPeriod, adminCloseLottoSales, adminAnnounceLotto,
+  adminCreateAssignment, adminUpdateAssignment, adminDeleteAssignment,
+  adminGetMissingTracking, adminGradeSubmissions, adminRunWeeklySettlement,
+  adminCloseTerm, adminStartNewSeason, adminGetAcademicArchives, adminLogAction
 } from '../../services/adminService.js';
+import { exportDataToCsv } from '../../services/csvService.js';
 import { getActivityLogs } from '../../services/rpgService.js';
 import { renderProStockBoard } from '../student/studentInvestTab.js';
 
@@ -47,6 +50,7 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
           </button>
           <button class="btn-ghost" style="padding:7px 12px; font-size:0.78rem;" id="btn-rep-acad">${iconHtml('file-text', 14)} รายงานคะแนน</button>
           <button class="btn-danger-outline" id="btn-rep-risk">${iconHtml('alert-triangle', 14)} สรุปกลุ่มเสี่ยง</button>
+          <button class="btn-arcane" style="padding:7px 12px; font-size:0.78rem;" id="btn-rep-csv">${iconHtml('download', 14)} Export CSV</button>
           <select id="adm-dash-class" class="dungeon-input" style="width:auto; padding:7px 12px;">
             <option value="all">ทุกชั้น</option>
             ${classes.map((c) => `<option value="${c}">${c}</option>`).join('')}
@@ -191,6 +195,17 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
 
   document.getElementById('btn-rep-acad').onclick = () => openReport('academic');
   document.getElementById('btn-rep-risk').onclick = () => openReport('risk');
+  document.getElementById('btn-rep-csv').onclick = async () => {
+    document.getElementById('global-loader').style.display = 'flex';
+    try {
+      const cnt = await exportDataToCsv('students_summary');
+      document.getElementById('global-loader').style.display = 'none';
+      Swal.fire({ icon: 'success', title: 'Export CSV สำเร็จ!', text: `ส่งออกข้อมูลนักเรียน ${cnt} คนเรียบร้อย`, timer: 1800, showConfirmButton: false });
+    } catch (err) {
+      document.getElementById('global-loader').style.display = 'none';
+      Swal.fire('ผิดพลาด', err.message, 'error');
+    }
+  };
 }
 
 // ============================================================================
@@ -263,16 +278,49 @@ export function renderAdminTrackingTab(containerEl, bundle, reloadAdmin) {
     const grid = document.getElementById('trk-missing-grid');
     grid.innerHTML = tasks.length === 0 ? '<p style="color:var(--text-muted);">ยังไม่มีงานที่สั่ง</p>' : tasks.map((t, idx) => `
       <div style="background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px;">
-        <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-          <b style="color:#fff;">${t.title}</b>
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px; margin-bottom:6px;">
+          <div>
+            <b style="color:#fff;">${t.title}</b>
+            <div class="font-num" style="font-size:0.7rem; color:var(--text-muted);">${t.code}</div>
+          </div>
           <span class="badge-arcane ${t.missing.length ? 'badge-danger' : 'badge-cyan'} font-num">ค้าง ${t.missing.length}</span>
         </div>
         <div style="font-size:0.75rem; color:var(--text-secondary); max-height:110px; overflow-y:auto;">
           ${t.missing.length === 0 ? '<span style="color:#10b981;">ส่งครบทุกคนแล้ว!</span>' : t.missing.map((m) => `<div>${m.student_sid || ''} ${m.full_name}</div>`).join('')}
         </div>
-        ${t.missing.length > 0 ? `<button class="btn-ghost" style="width:100%; margin-top:8px; padding:6px; font-size:0.75rem;" data-copy-miss="${idx}">คัดลอกรายชื่อค้างส่ง</button>` : ''}
+        <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
+          ${t.missing.length > 0 ? `<button class="btn-ghost" style="flex:1; padding:5px 8px; font-size:0.72rem;" data-copy-miss="${idx}">คัดลอกค้างส่ง</button>` : ''}
+          <button class="btn-arcane" style="padding:5px 9px; font-size:0.72rem;" data-edit-task="${t.id}" data-code="${t.code}" data-title="${t.title}">แก้ไข</button>
+          <button class="btn-danger-outline" style="padding:5px 9px; font-size:0.72rem;" data-del-task="${t.id}" data-title="${t.title}">ลบ</button>
+        </div>
       </div>
     `).join('');
+    grid.querySelectorAll('[data-edit-task]').forEach((b) => {
+      b.onclick = async () => {
+        const r = await Swal.fire({
+          title: 'แก้ไขรายการงาน',
+          html: `<input id="et-code" class="dungeon-input font-num" value="${b.dataset.code}" style="margin-bottom:8px;" />
+                 <input id="et-title" class="dungeon-input" value="${b.dataset.title}" />`,
+          showCancelButton: true,
+          preConfirm: () => ({ code: document.getElementById('et-code').value.trim(), title: document.getElementById('et-title').value.trim() })
+        });
+        if (r.isConfirmed && r.value.code && r.value.title) {
+          await runAdminCall(() => adminUpdateAssignment(b.dataset.editTask, r.value.title, r.value.code), () => document.getElementById('btn-trk-load').click());
+        }
+      };
+    });
+    grid.querySelectorAll('[data-del-task]').forEach((b) => {
+      b.onclick = async () => {
+        const c = await Swal.fire({
+          icon: 'warning',
+          title: `ลบงาน "${b.dataset.title}"?`,
+          text: 'งานและประวัติการส่งงานในรายการนี้จะถูกลบออกทั้งหมด ยืนยันหรือไม่?',
+          showCancelButton: true,
+          confirmButtonText: 'ยืนยันลบงาน'
+        });
+        if (c.isConfirmed) await runAdminCall(() => adminDeleteAssignment(b.dataset.delTask), () => document.getElementById('btn-trk-load').click());
+      };
+    });
     grid.querySelectorAll('[data-copy-miss]').forEach((b) => {
       b.onclick = () => {
         const t = tasks[Number(b.dataset.copyMiss)];
@@ -522,7 +570,8 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
           <h3 style="color:#fff;">สัปดาห์ปัจจุบัน: <span class="font-num" style="color:var(--arcane-gold-light);">Week ${bundle.settings.current_week}</span></h3>
           <div style="font-size:0.78rem; color:var(--text-secondary);">การสุ่มหุ้นอัตโนมัติทำงานทุก <b>วันพุธ & วันอาทิตย์</b> (หรือกดสุ่มเองด้านล่าง)</div>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn-arcane" id="btn-adm-catalog-mgr">${iconHtml('sliders', 15)} จัดการอาชีพ / ธุรกิจ / สินค้า</button>
           <button class="btn-ghost" id="btn-adm-edit-wk">แก้ไขเลขสัปดาห์</button>
           <button class="btn-violet" id="btn-adm-global-ev">${iconHtml('globe', 16)} สุ่มเหตุการณ์โลก (เหลือ ${bundle.availableEvents.length})</button>
         </div>
@@ -587,6 +636,226 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
     const r = await Swal.fire({ title: 'แก้ไขสัปดาห์ปัจจุบัน', input: 'number', inputValue: bundle.settings.current_week, showCancelButton: true });
     if (r.isConfirmed) await runAdminCall(() => adminUpdateWeek(r.value), reloadAdmin);
   };
+
+  const openCatalogManagerModal = async (initialCat = 'shop_items') => {
+    const [shopRes, bizRes, carRes] = await Promise.all([
+      supabase.from('shop_items').select('*').order('code'),
+      supabase.from('businesses').select('*').order('code'),
+      supabase.from('careers').select('*').order('code')
+    ]);
+    let curCat = initialCat;
+    const dataMap = {
+      shop_items: shopRes.data || [],
+      businesses: bizRes.data || [],
+      careers: carRes.data || []
+    };
+
+    const openItemForm = async (prefill = null) => {
+      let formHtml = '';
+      if (curCat === 'shop_items') {
+        formHtml = `
+          <div class="tcg-modal-form-2col" style="font-size:0.78rem;">
+            <div><label>รหัสสินค้า</label><input id="cat-code" class="dungeon-input font-num" value="${prefill?.code || ''}" ${prefill ? 'readonly' : ''} /></div>
+            <div><label>ชื่อสินค้า</label><input id="cat-name" class="dungeon-input" value="${prefill?.name || ''}" /></div>
+            <div><label>ราคา (MTB)</label><input type="number" id="cat-price" class="dungeon-input font-num" value="${prefill?.price ?? 500}" /></div>
+            <div><label>จำนวนจำกัด (ชิ้น)</label><input type="number" id="cat-max" class="dungeon-input font-num" value="${prefill?.max_qty ?? 5}" /></div>
+            <div><label>+พลังงาน</label><input type="number" id="cat-se" class="dungeon-input font-num" value="${prefill?.stat_energy ?? 0}" /></div>
+            <div><label>+ความรู้</label><input type="number" id="cat-sk" class="dungeon-input font-num" value="${prefill?.stat_knowledge ?? 0}" /></div>
+            <div><label>+ความสุข</label><input type="number" id="cat-sh" class="dungeon-input font-num" value="${prefill?.stat_happiness ?? 0}" /></div>
+            <div><label>+เครดิต</label><input type="number" id="cat-sc" class="dungeon-input font-num" value="${prefill?.stat_credit ?? 0}" /></div>
+            <div style="grid-column:1/-1;"><label>เอฟเฟกต์พิเศษ (เช่น โชค25)</label><input id="cat-eff" class="dungeon-input" value="${prefill?.special_effect || ''}" /></div>
+            <div style="grid-column:1/-1;"><label>ลิงก์รูปภาพ (/assets/... หรือ Drive URL)</label><input id="cat-pic" class="dungeon-input font-num" value="${prefill?.pic_url || ''}" /></div>
+          </div>
+        `;
+      } else if (curCat === 'businesses') {
+        formHtml = `
+          <div class="tcg-modal-form-2col" style="font-size:0.78rem;">
+            <div><label>รหัสธุรกิจ</label><input id="cat-code" class="dungeon-input font-num" value="${prefill?.code || ''}" ${prefill ? 'readonly' : ''} /></div>
+            <div><label>ชื่อธุรกิจ</label><input id="cat-name" class="dungeon-input" value="${prefill?.name || ''}" /></div>
+            <div><label>ราคาเปิดสาขา (MTB)</label><input type="number" id="cat-price" class="dungeon-input font-num" value="${prefill?.price ?? 8000}" /></div>
+            <div><label>รายได้/สัปดาห์ (MTB)</label><input type="number" id="cat-inc" class="dungeon-input font-num" value="${prefill?.weekly_income ?? 1200}" /></div>
+            <div><label>สาขาสูงสุด</label><input type="number" id="cat-maxb" class="dungeon-input font-num" value="${prefill?.max_branches ?? 3}" /></div>
+            <div><label>โซนแผนที่</label><input id="cat-zone" class="dungeon-input" value="${prefill?.map_zone || 'ตลาดเริ่มต้น'}" /></div>
+            <div style="grid-column:1/-1;"><label>คำอธิบาย</label><input id="cat-desc" class="dungeon-input" value="${prefill?.description || ''}" /></div>
+            <div style="grid-column:1/-1;"><label>ลิงก์รูปภาพ (/assets/... หรือ Drive URL)</label><input id="cat-pic" class="dungeon-input font-num" value="${prefill?.pic_url || ''}" /></div>
+          </div>
+        `;
+      } else {
+        formHtml = `
+          <div class="tcg-modal-form-2col" style="font-size:0.78rem;">
+            <div><label>รหัสอาชีพ</label><input id="cat-code" class="dungeon-input font-num" value="${prefill?.code || ''}" ${prefill ? 'readonly' : ''} /></div>
+            <div><label>ชื่อตำแหน่ง</label><input id="cat-name" class="dungeon-input" value="${prefill?.name || ''}" /></div>
+            <div><label>สายอาชีพ</label><input id="cat-cat" class="dungeon-input" value="${prefill?.category || 'สายเทคโนโลยี'}" /></div>
+            <div><label>เงินเดือน (MTB)</label><input type="number" id="cat-sal" class="dungeon-input font-num" value="${prefill?.salary ?? 3000}" /></div>
+            <div><label>ต้องการความรู้</label><input type="number" id="cat-rk" class="dungeon-input font-num" value="${prefill?.req_knowledge ?? 10}" /></div>
+            <div><label>ต้องการเครดิต</label><input type="number" id="cat-rc" class="dungeon-input font-num" value="${prefill?.req_credit ?? 10}" /></div>
+            <div><label>ค่าดำเนินการ (MTB)</label><input type="number" id="cat-rm" class="dungeon-input font-num" value="${prefill?.req_money ?? 500}" /></div>
+            <div><label>โอกาสสำเร็จ (%)</label><input type="number" id="cat-ch" class="dungeon-input font-num" value="${prefill?.upgrade_chance ?? 100}" /></div>
+            <div style="grid-column:1/-1;"><label>โบนัสบำนาญ/กองทุน</label><input id="cat-bon" class="dungeon-input" value="${prefill?.bonus_type || ''}" /></div>
+            <div style="grid-column:1/-1;"><label>ลิงก์รูปภาพ (/assets/... หรือ Drive URL)</label><input id="cat-pic" class="dungeon-input font-num" value="${prefill?.pic_url || ''}" /></div>
+          </div>
+        `;
+      }
+
+      const res = await Swal.fire({
+        title: `${prefill ? 'แก้ไข' : 'เพิ่มใหม่'}: ${curCat === 'shop_items' ? 'สินค้าสหกรณ์' : (curCat === 'businesses' ? 'ธุรกิจ' : 'สายอาชีพ')}`,
+        html: formHtml,
+        width: 'min(94vw, 560px)',
+        showCancelButton: true,
+        confirmButtonText: 'บันทึก',
+        preConfirm: () => {
+          const code = document.getElementById('cat-code').value.trim();
+          const name = document.getElementById('cat-name').value.trim();
+          if (!code || !name) { Swal.showValidationMessage('กรอกรหัสและชื่อให้ครบ'); return false; }
+          if (curCat === 'shop_items') {
+            return {
+              code, name,
+              price: Number(document.getElementById('cat-price').value) || 0,
+              max_qty: Number(document.getElementById('cat-max').value) || 1,
+              stat_energy: Number(document.getElementById('cat-se').value) || 0,
+              stat_knowledge: Number(document.getElementById('cat-sk').value) || 0,
+              stat_happiness: Number(document.getElementById('cat-sh').value) || 0,
+              stat_credit: Number(document.getElementById('cat-sc').value) || 0,
+              special_effect: document.getElementById('cat-eff').value.trim(),
+              pic_url: document.getElementById('cat-pic').value.trim(),
+              is_open: prefill?.is_open ?? true
+            };
+          }
+          if (curCat === 'businesses') {
+            return {
+              code, name,
+              price: Number(document.getElementById('cat-price').value) || 0,
+              weekly_income: Number(document.getElementById('cat-inc').value) || 0,
+              max_branches: Number(document.getElementById('cat-maxb').value) || 1,
+              map_zone: document.getElementById('cat-zone').value.trim(),
+              description: document.getElementById('cat-desc').value.trim(),
+              pic_url: document.getElementById('cat-pic').value.trim()
+            };
+          }
+          return {
+            code, name,
+            category: document.getElementById('cat-cat').value.trim(),
+            salary: Number(document.getElementById('cat-sal').value) || 0,
+            req_knowledge: Number(document.getElementById('cat-rk').value) || 0,
+            req_credit: Number(document.getElementById('cat-rc').value) || 0,
+            req_money: Number(document.getElementById('cat-rm').value) || 0,
+            upgrade_chance: Number(document.getElementById('cat-ch').value) || 100,
+            bonus_type: document.getElementById('cat-bon').value.trim(),
+            pic_url: document.getElementById('cat-pic').value.trim(),
+            tax_energy: prefill?.tax_energy ?? 0,
+            tax_knowledge: prefill?.tax_knowledge ?? 0,
+            tax_happiness: prefill?.tax_happiness ?? 0,
+            tax_credit: prefill?.tax_credit ?? 0,
+            tax_money: prefill?.tax_money ?? 0
+          };
+        }
+      });
+
+      if (res.isConfirmed) {
+        const { error } = await supabase.from(curCat).upsert(res.value, { onConflict: 'code' });
+        if (error) await Swal.fire('บันทึกไม่สำเร็จ', error.message, 'error');
+        else {
+          await adminLogAction('UPSERT_CATALOG', `${curCat}:${res.value.code}`, `${prefill ? 'แก้ไข' : 'เพิ่ม'} ${res.value.name}`);
+          await Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', timer: 1100, showConfirmButton: false });
+        }
+      }
+      return openCatalogManagerModal(curCat);
+    };
+
+    const renderCatalogModalBody = () => {
+      const rows = dataMap[curCat] || [];
+      const listHtml = rows.map((r) => `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(7,10,16,0.7); border:1px solid var(--border-subtle); font-size:0.78rem;">
+          <div>
+            <b style="color:#fff;">[${r.code}] ${r.name}</b>
+            <div class="font-num" style="color:var(--text-secondary); font-size:0.72rem;">
+              ${curCat === 'shop_items' ? `ราคา ${fmt(r.price)} MTB | สูงสุด ${r.max_qty} | ${r.is_open ? 'เปิดขาย' : 'ปิดขาย'}` :
+                (curCat === 'businesses' ? `ราคา ${fmt(r.price)} MTB | รายได้ +${fmt(r.weekly_income)}/wk | สูงสุด ${r.max_branches} สาขา` :
+                `เงินเดือน ${fmt(r.salary)} MTB | โอกาส ${r.upgrade_chance}%`)}
+            </div>
+          </div>
+          <div style="display:flex; gap:5px; flex-shrink:0; flex-wrap:wrap;">
+            ${curCat === 'shop_items' ? `<button type="button" class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-cat-toggle="${r.code}">${r.is_open ? 'ปิดขาย' : 'เปิดขาย'}</button>` : ''}
+            <button type="button" class="btn-arcane" style="padding:4px 8px; font-size:0.72rem;" data-cat-edit="${r.code}">แก้ไข</button>
+            <button type="button" class="btn-danger-outline" style="padding:4px 8px; font-size:0.72rem;" data-cat-del="${r.code}">ลบ</button>
+          </div>
+        </div>
+      `).join('') || '<p style="color:var(--text-muted); text-align:center;">ไม่มีข้อมูล</p>';
+
+      return `
+        <div style="display:flex; gap:6px; margin-bottom:10px; justify-content:center; flex-wrap:wrap;">
+          <button type="button" class="${curCat === 'shop_items' ? 'btn-arcane' : 'btn-ghost'}" style="padding:6px 12px; font-size:0.78rem;" data-cat-tab="shop_items">สินค้าสหกรณ์ (${dataMap.shop_items.length})</button>
+          <button type="button" class="${curCat === 'businesses' ? 'btn-gold' : 'btn-ghost'}" style="padding:6px 12px; font-size:0.78rem;" data-cat-tab="businesses">ธุรกิจ (${dataMap.businesses.length})</button>
+          <button type="button" class="${curCat === 'careers' ? 'btn-violet' : 'btn-ghost'}" style="padding:6px 12px; font-size:0.78rem;" data-cat-tab="careers">สายอาชีพ (${dataMap.careers.length})</button>
+          <button type="button" class="btn-gold" style="padding:6px 12px; font-size:0.78rem;" id="btn-adm-cat-add">+ เพิ่มรายการใหม่</button>
+        </div>
+        <div style="max-height:48vh; overflow-y:auto; display:grid; gap:6px; text-align:left;" id="adm-cat-list">${listHtml}</div>
+      `;
+    };
+
+    const bindModalActions = () => {
+      document.querySelectorAll('[data-cat-tab]').forEach((b) => {
+        b.onclick = () => {
+          curCat = b.dataset.catTab;
+          Swal.getHtmlContainer().innerHTML = renderCatalogModalBody();
+          bindModalActions();
+        };
+      });
+      document.getElementById('btn-adm-cat-add').onclick = () => openItemForm(null);
+      document.querySelectorAll('[data-cat-edit]').forEach((b) => {
+        b.onclick = () => {
+          const item = dataMap[curCat].find((x) => x.code === b.dataset.catEdit);
+          if (item) openItemForm(item);
+        };
+      });
+      document.querySelectorAll('[data-cat-toggle]').forEach((b) => {
+        b.onclick = async () => {
+          const item = dataMap.shop_items.find((x) => x.code === b.dataset.catToggle);
+          if (!item) return;
+          const nextOpen = !item.is_open;
+          const { error } = await supabase.from('shop_items').update({ is_open: nextOpen }).eq('code', item.code);
+          if (error) return Swal.showValidationMessage(`อัปเดตไม่สำเร็จ: ${error.message}`);
+          item.is_open = nextOpen;
+          adminLogAction('TOGGLE_SHOP_ITEM', item.code, `เปลี่ยนสถานะขายเป็น ${nextOpen}`);
+          Swal.getHtmlContainer().innerHTML = renderCatalogModalBody();
+          bindModalActions();
+        };
+      });
+      document.querySelectorAll('[data-cat-del]').forEach((b) => {
+        b.onclick = async () => {
+          const code = b.dataset.catDel;
+          const item = dataMap[curCat].find((x) => x.code === code);
+          const conf = await Swal.fire({
+            icon: 'warning',
+            title: `ยืนยันลบ [${code}] ${item?.name || ''}?`,
+            text: 'หากมีนักเรียนถือครองหรือเคยซื้อรายการนี้อยู่ อาจลบไม่ได้เพื่อรักษาประวัติ',
+            showCancelButton: true,
+            confirmButtonText: 'ยืนยันลบ'
+          });
+          if (conf.isConfirmed) {
+            const { error } = await supabase.from(curCat).delete().eq('code', code);
+            if (error) {
+              await Swal.fire('ลบไม่สำเร็จ', `มีนักเรียนใช้งานข้อมูลนี้อยู่หรือติดสิทธิ์ฐานข้อมูล: ${error.message}`, 'error');
+            } else {
+              await adminLogAction('DELETE_CATALOG', `${curCat}:${code}`, `ลบ ${item?.name || code}`);
+              await Swal.fire({ icon: 'success', title: 'ลบเรียบร้อย', timer: 1000, showConfirmButton: false });
+            }
+          }
+          return openCatalogManagerModal(curCat);
+        };
+      });
+    };
+
+    await Swal.fire({
+      title: 'จัดการข้อมูลระบบ (เพิ่ม / แก้ไข / เปิด-ปิดขาย / ลบ)',
+      html: renderCatalogModalBody(),
+      customClass: { popup: 'swal-wide' },
+      confirmButtonText: 'ปิด',
+      didOpen: bindModalActions
+    });
+  };
+
+  document.getElementById('btn-adm-catalog-mgr').onclick = () => openCatalogManagerModal('shop_items');
 
   document.getElementById('btn-post-news').onclick = async () => {
     const title = document.getElementById('nw-title').value.trim();
@@ -750,10 +1019,13 @@ export function renderAdminLottoTab(containerEl, bundle, reloadAdmin) {
             </div>
             <button class="btn-arcane" id="btn-lt-open" style="width:100%;">เปิดขายงวดนี้</button>
           </div>
-          ${bundle.lottoPeriods.filter((p) => p.status === 'เปิดขาย').length > 0 ? `
-            <div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--border-subtle); font-size:0.74rem; color:#cbd5e1;">
-              ${bundle.lottoPeriods.filter((p) => p.status === 'เปิดขาย').map((p) =>
-                `<div>• <b>${p.period_code}</b> ${p.close_at ? `<span style="color:#fcd34d;">(ปิดอัตโนมัติ: ${new Date(p.close_at).toLocaleString('th-TH')})</span>` : '(ปิดด้วยตนเอง)'}</div>`
+          ${bundle.lottoPeriods.filter((p) => p.status !== 'ประกาศผลแล้ว').length > 0 ? `
+            <div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--border-subtle); font-size:0.74rem; color:#cbd5e1; display:grid; gap:4px;">
+              ${bundle.lottoPeriods.filter((p) => p.status !== 'ประกาศผลแล้ว').map((p) =>
+                `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                  <span>• <b>${p.period_code}</b> [${p.status}] ${p.close_at ? `<span style="color:#fcd34d;">(${new Date(p.close_at).toLocaleString('th-TH')})</span>` : ''}</span>
+                  <button type="button" class="btn-danger-outline" style="padding:2px 7px; font-size:0.68rem;" data-del-lotto="${p.id}">ลบงวด</button>
+                </div>`
               ).join('')}
             </div>
           ` : ''}
@@ -890,6 +1162,18 @@ export function renderAdminLottoTab(containerEl, bundle, reloadAdmin) {
     runAdminCall(() => adminCreateLottoPeriod(p, closeAt || null), reloadAdmin);
   };
   document.getElementById('btn-lt-close').onclick = () => runAdminCall(() => adminCloseLottoSales(), reloadAdmin);
+  containerEl.querySelectorAll('[data-del-lotto]').forEach((b) => {
+    b.onclick = async () => {
+      const c = await Swal.fire({
+        icon: 'warning',
+        title: 'ยืนยันลบงวดสลากนี้?',
+        text: 'หากมีนักเรียนซื้อสลากในงวดนี้ไปแล้ว ระบบจะคืนเงิน 80 MTB/ใบ ให้อัตโนมัติ',
+        showCancelButton: true,
+        confirmButtonText: 'ยืนยันลบ & คืนเงิน'
+      });
+      if (c.isConfirmed) await runAdminCall(() => adminDeleteLottoPeriod(b.dataset.delLotto), reloadAdmin);
+    };
+  });
   document.getElementById('btn-lt-announce').onclick = () => {
     const payload = {
       period: document.getElementById('lt-ann-period').value,
@@ -912,42 +1196,76 @@ export function renderAdminWeeklyTab(containerEl, bundle, reloadAdmin) {
   const lastRun = bundle.settings.last_weekly_settlement
     ? new Date(bundle.settings.last_weekly_settlement).toLocaleString('th-TH')
     : 'ยังไม่เคยรันสรุปสัปดาห์';
+  const curTerm = bundle.settings.term_no || 1;
+  const curYear = bundle.settings.academic_year || '2569';
+  const termClosed = Boolean(bundle.settings.term_closed);
 
   containerEl.innerHTML = `
-    <div class="dungeon-panel fade-in">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-        <div>
-          <h3 style="color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">
-            ${iconHtml('calendar-clock', 19)} ระบบโอนเงิน & สรุปประจำสัปดาห์ที่ ${bundle.settings.current_week}
-          </h3>
-          <p style="font-size:0.8rem; color:var(--text-secondary); margin-top:4px;">
-            ระบบตั้งเวลาทำงาน <b>อัตโนมัติทุกวันศุกร์ เวลา 17:00 น.</b> &bull; รันล่าสุด: <b style="color:#fcd34d;">${lastRun}</b>
-          </p>
+    <div class="fade-in" style="display:grid; gap:16px;">
+      <!-- ศูนย์ปิดภาคเรียน & เปิดปีการศึกษาใหม่ / เลื่อนชั้น -->
+      <div class="dungeon-panel dungeon-panel-gold">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <h3 style="color:var(--arcane-gold-light); display:flex; align-items:center; gap:8px;">
+                ${iconHtml('graduation-cap', 20)} ภาคเรียนที่ ${curTerm}/${curYear}
+              </h3>
+              <span class="badge-arcane ${termClosed ? 'badge-danger' : 'badge-cyan'}">${termClosed ? 'ปิดภาคเรียนแล้ว' : 'กำลังเปิดภาคเรียน'}</span>
+            </div>
+            <p style="font-size:0.78rem; color:var(--text-secondary); margin-top:4px;">
+              ปุ่มปิดภาคเรียนจะคืนเงินฝากประจำ (+4%) & กองทุนบำนาญทั้งหมด และเก็บ Snapshot ถาวรไว้ในคลังประวัติก่อนเริ่มเทอม/ปีการศึกษาใหม่
+            </p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-ghost" id="btn-view-adm-archives" style="padding:8px 13px; font-size:0.8rem;">
+              ${iconHtml('archive', 15)} ดูประวัติภาคเรียนเก่า
+            </button>
+            <button type="button" class="btn-gold" id="btn-close-term-finale" style="padding:8px 14px; font-size:0.8rem;" ${termClosed ? 'disabled' : ''}>
+              ${iconHtml('award', 15)} ปิดภาคเรียน (End-of-Term)
+            </button>
+            <button type="button" class="btn-violet" id="btn-start-new-season" style="padding:8px 14px; font-size:0.8rem;">
+              ${iconHtml('sparkles', 15)} เปิดปีการศึกษาใหม่ / ขึ้นเทอมใหม่
+            </button>
+          </div>
         </div>
-        <button class="btn-gold" id="btn-force-weekly">${iconHtml('play-circle', 16)} กดรันสรุปสัปดาห์ด้วยตนเองทันที</button>
       </div>
 
-      <div style="overflow-x:auto;">
-        <table class="dungeon-table">
-          <thead><tr><th>ชื่อ-สกุล</th><th>อาชีพ</th><th>เงินเดือนสุทธิ</th><th>เงินสด</th><th>ธนาคาร</th><th>หนี้</th><th>Net Worth</th><th>อันดับ</th></tr></thead>
-          <tbody>
-            ${bundle.students.map((s) => `
-              <tr>
-                <td>${s.full_name}</td><td>${s.rpg.career_name || '-'}</td>
-                <td class="font-num" style="color:#10b981;">${fmt(Number(s.rpg.salary || 0) + Number(s.rpg.expenses || 0))} MTB</td>
-                <td class="font-num">${fmt(s.rpg.cash)} MTB</td>
-                <td class="font-num">${fmt(Number(s.rpg.bank_saving || 0) + Number(s.rpg.bank_fixed || 0))} MTB</td>
-                <td class="font-num" style="color:#ef4444;">${fmt(s.rpg.debt)} MTB</td>
-                <td class="font-num" style="color:var(--arcane-gold-light); font-weight:700;">${fmt(s.rpg.net_worth)} MTB</td>
-                <td class="font-num">#${s.rpg.weekly_rank || '-'}</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
+      <div class="dungeon-panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <div>
+            <h3 style="color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">
+              ${iconHtml('calendar-clock', 19)} ระบบโอนเงิน & สรุปประจำสัปดาห์ที่ ${bundle.settings.current_week}
+            </h3>
+            <p style="font-size:0.8rem; color:var(--text-secondary); margin-top:4px;">
+              ระบบตั้งเวลาทำงาน <b>อัตโนมัติทุกวันศุกร์ เวลา 17:00 น.</b> &bull; รันล่าสุด: <b style="color:#fcd34d;">${lastRun}</b>
+            </p>
+          </div>
+          <button class="btn-gold" id="btn-force-weekly">${iconHtml('play-circle', 16)} กดรันสรุปสัปดาห์ด้วยตนเองทันที</button>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table class="dungeon-table">
+            <thead><tr><th>ชื่อ-สกุล</th><th>อาชีพ</th><th>เงินเดือนสุทธิ</th><th>เงินสด</th><th>ธนาคาร</th><th>หนี้</th><th>Net Worth</th><th>อันดับ</th></tr></thead>
+            <tbody>
+              ${bundle.students.map((s) => `
+                <tr>
+                  <td>${s.full_name}</td><td>${s.rpg.career_name || '-'}</td>
+                  <td class="font-num" style="color:#10b981;">${fmt(Number(s.rpg.salary || 0) + Number(s.rpg.expenses || 0))} MTB</td>
+                  <td class="font-num">${fmt(s.rpg.cash)} MTB</td>
+                  <td class="font-num">${fmt(Number(s.rpg.bank_saving || 0) + Number(s.rpg.bank_fixed || 0))} MTB</td>
+                  <td class="font-num" style="color:#ef4444;">${fmt(s.rpg.debt)} MTB</td>
+                  <td class="font-num" style="color:var(--arcane-gold-light); font-weight:700;">${fmt(s.rpg.net_worth)} MTB</td>
+                  <td class="font-num">#${s.rpg.weekly_rank || '-'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   `;
   refreshIcons();
+
   document.getElementById('btn-force-weekly').onclick = async () => {
     const c = await Swal.fire({
       icon: 'warning',
@@ -957,6 +1275,112 @@ export function renderAdminWeeklyTab(containerEl, bundle, reloadAdmin) {
       confirmButtonText: 'ยืนยันรันเลย'
     });
     if (c.isConfirmed) await runAdminCall(() => adminRunWeeklySettlement(), reloadAdmin);
+  };
+
+  document.getElementById('btn-close-term-finale').onclick = async () => {
+    const c = await Swal.fire({
+      icon: 'warning',
+      title: `ยืนยันปิดภาคเรียน ${curTerm}/${curYear}?`,
+      html: 'ระบบจะคืนเงิน <b>ฝากประจำ (+ดอกเบี้ย 4%)</b> และ <b>กองทุนบำนาญ</b> เข้ากระเป๋าเงินสดนักเรียนทุกคน และบันทึก Snapshot ประวัติเก็บไว้ถาวร',
+      showCancelButton: true,
+      confirmButtonText: 'ยืนยันปิดภาคเรียน!',
+      confirmButtonColor: '#f59e0b'
+    });
+    if (c.isConfirmed) await runAdminCall(() => adminCloseTerm(), reloadAdmin);
+  };
+
+  document.getElementById('btn-start-new-season').onclick = async () => {
+    const nextSuggestedYear = curTerm === 1 ? curYear : String((Number(curYear) || 2569) + 1);
+    const nextSuggestedTerm = curTerm === 1 ? 2 : 1;
+    const r = await Swal.fire({
+      title: 'เปิดปีการศึกษาใหม่ / ขึ้นเทอมใหม่',
+      width: 'min(95vw, 560px)',
+      html: `
+        <div style="text-align:left; font-size:0.82rem; display:grid; gap:10px;">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div><label>ปีการศึกษาใหม่</label><input type="text" id="ns-year" class="dungeon-input font-num" value="${nextSuggestedYear}" /></div>
+            <div><label>เทอมที่</label><select id="ns-term" class="dungeon-input"><option value="1" ${nextSuggestedTerm === 1 ? 'selected' : ''}>เทอม 1</option><option value="2" ${nextSuggestedTerm === 2 ? 'selected' : ''}>เทอม 2</option></select></div>
+          </div>
+          <label style="display:flex; gap:8px; align-items:center; background:rgba(45,212,191,0.08); padding:9px 12px; border-radius:10px; border:1px solid var(--border-arcane); cursor:pointer;">
+            <input type="checkbox" id="ns-promote" ${nextSuggestedTerm === 1 ? 'checked' : ''} style="width:17px;height:17px;accent-color:#2dd4bf;" />
+            <span><b>เลื่อนชั้นเรียนอัตโนมัติ</b> (ม.1➔ม.2 ... ม.5➔ม.6, ม.6➔ศิษย์เก่า)</span>
+          </label>
+          <label style="display:flex; gap:8px; align-items:center; padding:4px 12px; cursor:pointer;">
+            <input type="checkbox" id="ns-m3grad" style="width:16px;height:16px;accent-color:#8b5cf6;" />
+            <span>ย้าย ม.3 เป็น "ศิษย์เก่า (ม.3)" แทนการเลื่อนขึ้น ม.4</span>
+          </label>
+          <label style="display:flex; gap:8px; align-items:center; padding:4px 12px; cursor:pointer;">
+            <input type="checkbox" id="ns-reset-acad" checked style="width:16px;height:16px;accent-color:#2dd4bf;" />
+            <span>รีเซ็ตคะแนนเรียนและงานสั่งสำหรับเทอมใหม่</span>
+          </label>
+          <label style="display:flex; gap:8px; align-items:center; padding:4px 12px; cursor:pointer;">
+            <input type="checkbox" id="ns-reset-econ" style="width:16px;height:16px;accent-color:#f59e0b;" />
+            <span>รีเซ็ตเงิน/หุ้น/ธุรกิจโลกจริงเริ่มใหม่เท่ากันทุกคน (5,000 MTB)</span>
+          </label>
+          <label style="display:flex; gap:8px; align-items:center; padding:4px 12px; cursor:pointer;">
+            <input type="checkbox" id="ns-reset-ev" checked style="width:16px;height:16px;accent-color:#2dd4bf;" />
+            <span>รีเซ็ตเหตุการณ์โลกให้กลับมาสุ่มใหม่ได้ทั้งกอง</span>
+          </label>
+          <div style="font-size:0.74rem; color:#fcd34d; background:rgba(245,158,11,0.1); padding:8px 10px; border-radius:8px;">
+            * บัญชีผู้ใช้, รูปโปรไฟล์, PIN, ฉายา, ประวัติสิ้นเทอมเก่า และคลังการ์ด/เลเวล Math World จะคงอยู่ครบ 100%
+          </div>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: 'ยืนยันเริ่มซีซั่นใหม่',
+      confirmButtonColor: '#8b5cf6',
+      preConfirm: () => ({
+        newYear: document.getElementById('ns-year').value.trim(),
+        newTerm: Number(document.getElementById('ns-term').value) || 1,
+        promoteClasses: document.getElementById('ns-promote').checked,
+        promoteM3ToGrad: document.getElementById('ns-m3grad').checked,
+        resetAcademic: document.getElementById('ns-reset-acad').checked,
+        resetEconomy: document.getElementById('ns-reset-econ').checked,
+        resetEvents: document.getElementById('ns-reset-ev').checked
+      })
+    });
+    if (r.isConfirmed) await runAdminCall(() => adminStartNewSeason(r.value), reloadAdmin);
+  };
+
+  document.getElementById('btn-view-adm-archives').onclick = async () => {
+    document.getElementById('global-loader').style.display = 'flex';
+    try {
+      const rows = await adminGetAcademicArchives();
+      document.getElementById('global-loader').style.display = 'none';
+      const tblHtml = rows.length === 0
+        ? '<p style="color:var(--text-muted); padding:20px;">ยังไม่มีประวัติภาคเรียนที่บันทึกไว้</p>'
+        : `<table class="dungeon-table">
+            <thead><tr><th>เทอม/ปี</th><th>อันดับ</th><th>ชื่อ-สกุล</th><th>ชั้น</th><th>คะแนน/เกรด</th><th>Net Worth</th><th>TCG Lv</th></tr></thead>
+            <tbody>
+              ${rows.map((a) => `
+                <tr>
+                  <td class="font-num">${a.term_no}/${a.academic_year}</td>
+                  <td class="font-num">#${a.final_rank}</td>
+                  <td>${a.full_name}</td>
+                  <td>${a.class_name} ${a.room || ''}</td>
+                  <td class="font-num">${a.total_score} (${a.grade})</td>
+                  <td class="font-num" style="color:#10b981;">${fmt(a.net_worth)} MTB</td>
+                  <td class="font-num">Lv.${a.tcg_level}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>`;
+
+      await Swal.fire({
+        title: `คลังประวัติสิ้นภาคเรียน (${rows.length} รายการ)`,
+        html: `<div style="max-height:55vh; overflow:auto;">${tblHtml}</div>`,
+        customClass: { popup: 'swal-wide' },
+        showDenyButton: rows.length > 0,
+        denyButtonText: 'Export ประวัติเป็น CSV',
+        denyButtonColor: '#2dd4bf',
+        confirmButtonText: 'ปิด'
+      }).then((res) => {
+        if (res.isDenied) exportDataToCsv('academic_archives');
+      });
+    } catch (err) {
+      document.getElementById('global-loader').style.display = 'none';
+      Swal.fire('ผิดพลาด', err.message, 'error');
+    }
   };
 }
 

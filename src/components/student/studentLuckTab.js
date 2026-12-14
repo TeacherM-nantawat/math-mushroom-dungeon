@@ -5,8 +5,10 @@ import {
   getDriveFallbackUrl as getFateFallbackUrl
 } from '../../lib/driveUtils.js';
 import { getFateCardsList, drawWeeklyFateCard, getLottoBundle, buyLottoCart } from '../../services/financeService.js';
+import { onSessionReset } from '../../services/authService.js';
 
 let lottoCart = [];
+onSessionReset(() => { lottoCart = []; });
 
 // กำหนดยอดเงินรางวัลเต็มต่อ 1 ใบ ตามอัตราของประเทศไทย (ใบละ 80 บาท)
 const LOTTO_PRIZES = [
@@ -31,7 +33,7 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
 
   containerEl.innerHTML = `
     <div class="fade-in">
-      <div class="portal-tabs" style="max-width:420px; margin:0 auto 16px;">
+      <div class="portal-tabs" id="luck-subtabs-bar" style="max-width:420px; margin:0 auto 16px;">
         <button class="portal-tab active" id="subtab-fate">${iconHtml('sparkles', 15)} ไพ่โชคชะตา</button>
         <button class="portal-tab" id="subtab-lotto">${iconHtml('ticket', 15)} กองสลากห้องเรียน</button>
       </div>
@@ -63,15 +65,18 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
 
   refreshIcons();
 
+  const luckTabsBar = document.getElementById('luck-subtabs-bar');
   const btnFate = document.getElementById('subtab-fate');
   const btnLotto = document.getElementById('subtab-lotto');
   btnFate.onclick = () => {
     btnFate.classList.add('active'); btnLotto.classList.remove('active');
+    luckTabsBar?.classList.remove('is-tab-2');
     document.getElementById('luck-fate-pane').style.display = 'block';
     document.getElementById('luck-lotto-pane').style.display = 'none';
   };
   btnLotto.onclick = () => {
     btnLotto.classList.add('active'); btnFate.classList.remove('active');
+    luckTabsBar?.classList.add('is-tab-2');
     document.getElementById('luck-fate-pane').style.display = 'none';
     document.getElementById('luck-lotto-pane').style.display = 'block';
     loadLottoUI(document.getElementById('luck-lotto-pane'), profile, rpg, onReload);

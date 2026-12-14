@@ -6,6 +6,7 @@ import {
   getDriveFallbackUrl as getBizFallbackUrl
 } from '../../lib/driveUtils.js';
 import { getInvestBundle, doTradeStock, doTradeBusiness } from '../../services/financeService.js';
+import { onSessionReset } from '../../services/authService.js';
 
 // หากครูวาดภาพแผนที่เมืองเอง สามารถนำลิงก์มาใส่ตรงนี้ได้ (รองรับ Google Drive; ถ้าปล่อยว่างจะแสดงแผนที่เมือง 4 โซนอัตโนมัติ)
 export const TOWN_MAP_IMAGE_URL = '';
@@ -16,6 +17,16 @@ let bizViewMode = 'map'; // 'map' | 'list'
 let mapZoom = 1;
 let townAvatarPos = { x: 50, y: 50, flip: false };
 let bizCart = [];
+let townPanMoveHandler = null;
+let townPanUpHandler = null;
+
+onSessionReset(() => {
+  activeInvestSubTab = 'stock';
+  bizViewMode = 'map';
+  mapZoom = 1;
+  townAvatarPos = { x: 50, y: 50, flip: false };
+  bizCart = [];
+});
 
 function formatShortBaht(n) {
   const v = Number(n || 0);
@@ -277,7 +288,7 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
 
     containerEl.innerHTML = `
       <div class="fade-in">
-        <div class="portal-tabs" style="max-width:420px; margin:0 auto 16px;">
+        <div class="portal-tabs ${activeInvestSubTab === 'biz' ? 'is-tab-2' : ''}" id="invest-subtabs-bar" style="max-width:420px; margin:0 auto 16px;">
           <button class="portal-tab ${activeInvestSubTab === 'stock' ? 'active' : ''}" id="subtab-stock">${iconHtml('trending-up', 15)} ตลาดหุ้น (8 ตัว)</button>
           <button class="portal-tab ${activeInvestSubTab === 'biz' ? 'active' : ''}" id="subtab-biz">${iconHtml('store', 15)} ธุรกิจส่วนตัว</button>
         </div>
@@ -411,17 +422,20 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
     refreshIcons();
 
     // ปุ่มสลับแท็บ หุ้น / ธุรกิจ
+    const invTabsBar = document.getElementById('invest-subtabs-bar');
     const btnStock = document.getElementById('subtab-stock');
     const btnBiz = document.getElementById('subtab-biz');
     btnStock.onclick = () => {
       activeInvestSubTab = 'stock';
       btnStock.classList.add('active'); btnBiz.classList.remove('active');
+      invTabsBar?.classList.remove('is-tab-2');
       document.getElementById('invest-stock-pane').style.display = 'block';
       document.getElementById('invest-biz-pane').style.display = 'none';
     };
     btnBiz.onclick = () => {
       activeInvestSubTab = 'biz';
       btnBiz.classList.add('active'); btnStock.classList.remove('active');
+      invTabsBar?.classList.add('is-tab-2');
       document.getElementById('invest-stock-pane').style.display = 'none';
       document.getElementById('invest-biz-pane').style.display = 'block';
     };
@@ -454,7 +468,10 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
     document.getElementById('btn-map-zoom-out').onclick = () => { mapZoom = Math.max(0.7, Number((mapZoom - 0.15).toFixed(2))); applyZoom(); };
     document.getElementById('btn-map-zoom-reset').onclick = () => { mapZoom = 1; applyZoom(); };
 
-    // ลากเลื่อนดูแผนที่ด้วยเมาส์บนคอมพิวเตอร์
+    // ลากเลื่อนดูแผนที่ด้วยเมาส์บนคอมพิวเตอร์ (ถอด listener เก่าทุกครั้งกันรั่ว)
+    if (townPanMoveHandler) window.removeEventListener('mousemove', townPanMoveHandler);
+    if (townPanUpHandler) window.removeEventListener('mouseup', townPanUpHandler);
+
     const mapViewport = document.getElementById('town-map-viewport');
     let isPanning = false; let panStartX = 0; let panStartY = 0; let panScrollL = 0; let panScrollT = 0; let panMoved = 0;
     if (mapViewport) {
@@ -467,15 +484,22 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
         panScrollL = mapViewport.scrollLeft;
         panScrollT = mapViewport.scrollTop;
       });
-      window.addEventListener('mousemove', (e) => {
+      townPanMoveHandler = (e) => {
+        if (!document.body.contains(mapViewport)) {
+          window.removeEventListener('mousemove', townPanMoveHandler);
+          window.removeEventListener('mouseup', townPanUpHandler);
+          return;
+        }
         if (!isPanning) return;
         const dx = e.pageX - panStartX;
         const dy = e.pageY - panStartY;
         panMoved = Math.abs(dx) + Math.abs(dy);
         mapViewport.scrollLeft = panScrollL - dx;
         mapViewport.scrollTop = panScrollT - dy;
-      });
-      window.addEventListener('mouseup', () => { isPanning = false; });
+      };
+      townPanUpHandler = () => { isPanning = false; };
+      window.addEventListener('mousemove', townPanMoveHandler);
+      window.addEventListener('mouseup', townPanUpHandler);
     }
 
     // คลิกขยายดูรูปธุรกิจ

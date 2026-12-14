@@ -2,6 +2,16 @@ import { iconHtml, refreshIcons } from './icons.js';
 
 let globalListenersBound = false;
 let selectObserver = null;
+const activeElementObservers = new Set();
+
+function cleanupDetachedObservers() {
+  for (const entry of activeElementObservers) {
+    if (!entry.el || !entry.el.isConnected) {
+      try { entry.obs.disconnect(); } catch (e) {}
+      activeElementObservers.delete(entry);
+    }
+  }
+}
 
 function closeAllCustomSelects(exceptWrap = null) {
   document.querySelectorAll('.custom-select-wrap.open').forEach((w) => {
@@ -123,7 +133,8 @@ export function upgradeSelectElement(selectEl) {
   };
 
   const optObserver = new MutationObserver(() => syncFromSelect());
-  optObserver.observe(selectEl, { childList: true, subtree: true, attributes: true });
+  optObserver.observe(selectEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'selected'] });
+  activeElementObservers.add({ el: selectEl, obs: optObserver });
 }
 
 export function upgradeNumberElement(inputEl) {
@@ -221,6 +232,7 @@ export function upgradeNumberElement(inputEl) {
 
   const attrObs = new MutationObserver(() => syncButtons());
   attrObs.observe(inputEl, { attributes: true, attributeFilter: ['min', 'max', 'disabled', 'readonly'] });
+  activeElementObservers.add({ el: inputEl, obs: attrObs });
   syncButtons();
 }
 
@@ -244,7 +256,9 @@ export function initGlobalCustomSelects() {
 
   if (!selectObserver) {
     selectObserver = new MutationObserver((mutations) => {
+      let hasRemoved = false;
       for (const m of mutations) {
+        if (m.removedNodes && m.removedNodes.length > 0) hasRemoved = true;
         if (m.type === 'attributes' && m.target && m.target.nodeType === 1) {
           if (m.target.matches('input[type="number"].dungeon-input, input[type="number"].swal2-input')) {
             upgradeNumberElement(m.target);
@@ -262,12 +276,13 @@ export function initGlobalCustomSelects() {
           }
         }
       }
+      if (hasRemoved) cleanupDetachedObservers();
     });
     selectObserver.observe(document.body, {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['type', 'style']
+      attributeFilter: ['type']
     });
   }
 }

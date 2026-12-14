@@ -252,3 +252,133 @@ export async function adminRunWeeklySettlement() {
   if (data.status !== 'success') throw new Error(data.message);
   return data;
 }
+
+export async function adminUpdateStudentProfile({ userId, fullName, className, room, studentSid }) {
+  const { data, error } = await supabase.rpc('rpc_admin_update_student_profile', {
+    p_user_id: userId,
+    p_full_name: fullName,
+    p_class_name: className,
+    p_room: room,
+    p_student_sid: studentSid
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function adminSetUserStatus(userId, status) {
+  const { data, error } = await supabase.rpc('rpc_admin_set_user_status', {
+    p_user_id: userId,
+    p_status: status
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function adminLogAction(actionType, targetInfo = '', detail = '', payload = {}) {
+  try {
+    await supabase.rpc('rpc_admin_log_action', {
+      p_action_type: actionType,
+      p_target_info: targetInfo,
+      p_detail: detail,
+      p_payload: payload
+    });
+  } catch (e) {}
+}
+
+export async function adminGetAuditLogs(limit = 150) {
+  const { data, error } = await supabase.rpc('rpc_admin_get_audit_logs', { p_limit: limit });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data.logs || [];
+}
+
+export async function adminUpdateAssignment(id, title, code) {
+  const { error } = await supabase.from('assignments').update({ title: title.trim(), code: code.trim() }).eq('id', id);
+  if (error) throw error;
+  await adminLogAction('UPDATE_ASSIGNMENT', code.trim(), `แก้ไขงาน: ${title.trim()}`);
+}
+
+export async function adminDeleteAssignment(id) {
+  const { error } = await supabase.from('assignments').delete().eq('id', id);
+  if (error) throw error;
+  await adminLogAction('DELETE_ASSIGNMENT', String(id), 'ลบรายการสั่งงาน');
+}
+
+export async function adminDeleteLottoPeriod(id) {
+  const { data, error } = await supabase.rpc('rpc_admin_delete_lotto_period', { p_period_id: id });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function adminDeleteTcgCard(cardId) {
+  const { data, error } = await supabase.rpc('rpc_admin_delete_tcg_card', { p_card_id: cardId });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function adminDeleteTcgDungeon(floor) {
+  const { data, error } = await supabase.rpc('rpc_admin_delete_tcg_dungeon', { p_floor: Number(floor) });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function adminCloseTerm() {
+  const { data, error } = await supabase.rpc('rpc_admin_close_term');
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function adminStartNewSeason({
+  newYear,
+  newTerm,
+  promoteClasses,
+  promoteM3ToGrad,
+  resetAcademic,
+  resetEconomy,
+  resetEvents
+}) {
+  const { data, error } = await supabase.rpc('rpc_admin_start_new_season', {
+    p_new_year: String(newYear || '2570'),
+    p_new_term: Number(newTerm) || 1,
+    p_promote_classes: Boolean(promoteClasses),
+    p_promote_m3_to_grad: Boolean(promoteM3ToGrad),
+    p_reset_academic: Boolean(resetAcademic),
+    p_reset_economy: Boolean(resetEconomy),
+    p_reset_events: Boolean(resetEvents)
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function adminGetAcademicArchives() {
+  const { data, error } = await supabase
+    .from('academic_archives')
+    .select('*')
+    .order('academic_year', { ascending: false })
+    .order('term_no', { ascending: false })
+    .order('final_rank', { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function adminListActivePvpRooms() {
+  const { data, error } = await supabase.rpc('rpc_admin_list_active_pvp_rooms');
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data.rooms || [];
+}
+
+export async function adminForceClosePvpRoom(roomId) {
+  const { data, error } = await supabase.rpc('rpc_admin_force_close_pvp_room', { p_room_id: roomId });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  await adminLogAction('FORCE_CLOSE_PVP', String(roomId), data.message || 'บังคับปิดห้อง PvP');
+  return data;
+}

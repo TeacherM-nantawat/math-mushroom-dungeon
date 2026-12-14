@@ -1,6 +1,6 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../lib/icons.js';
-import { CSV_TEMPLATES, downloadSampleCsv, parseCsvFile, importCsvRowsToSupabase } from '../services/csvService.js';
+import { CSV_TEMPLATES, downloadSampleCsv, parseCsvFile, importCsvRowsToSupabase, exportDataToCsv } from '../services/csvService.js';
 
 export function renderAdminCsvPanel(containerEl) {
   let parsedRowsCache = [];
@@ -21,8 +21,23 @@ export function renderAdminCsvPanel(containerEl) {
             รองรับการนำเข้าข้อมูลจำนวนมากในคลิกเดียว พร้อมไฟล์ตัวอย่างรูปแบบ CSV (UTF-8 สำหรับเปิดใน Excel ไม่เพี้ยน)
           </p>
         </div>
-        <button class="btn-gold" id="btn-download-sample-csv">
-          ${iconHtml('download', 16)} ดาวน์โหลดไฟล์ตัวอย่าง CSV
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn-arcane" id="btn-export-selected-csv">
+            ${iconHtml('file-down', 16)} Export ตารางที่เลือกเป็น CSV
+          </button>
+          <button class="btn-gold" id="btn-download-sample-csv">
+            ${iconHtml('download', 16)} ดาวน์โหลดไฟล์ตัวอย่าง CSV
+          </button>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; padding:10px 14px; border-radius:12px; background:rgba(7,10,16,0.55); border:1px solid var(--border-subtle);">
+        <span style="font-size:0.78rem; color:var(--arcane-gold-light); font-weight:600;">ส่งออกรายงานรวมด่วน:</span>
+        <button type="button" class="btn-ghost" id="btn-exp-stu-summary" style="padding:6px 12px; font-size:0.76rem;">
+          ${iconHtml('users', 14)} Export สรุปนักเรียนปัจจุบันทั้งหมด
+        </button>
+        <button type="button" class="btn-ghost" id="btn-exp-archives" style="padding:6px 12px; font-size:0.76rem;">
+          ${iconHtml('archive', 14)} Export ประวัติสิ้นภาคเรียน (Archives)
         </button>
       </div>
 
@@ -91,6 +106,21 @@ export function renderAdminCsvPanel(containerEl) {
     downloadSampleCsv(selectEl.value);
     Swal.fire({ icon: 'success', title: 'ดาวน์โหลดไฟล์ตัวอย่างแล้ว', text: `ไฟล์ ${CSV_TEMPLATES[selectEl.value].filename} พร้อมใช้งานใน Excel`, timer: 2000, showConfirmButton: false });
   };
+
+  const runCsvExport = async (key) => {
+    document.getElementById('global-loader').style.display = 'flex';
+    try {
+      const cnt = await exportDataToCsv(key);
+      document.getElementById('global-loader').style.display = 'none';
+      Swal.fire({ icon: 'success', title: 'Export CSV สำเร็จ!', text: `ส่งออกข้อมูลทั้งหมด ${cnt} แถวเรียบร้อย (รองรับภาษาไทยใน Excel)`, timer: 2200, showConfirmButton: false });
+    } catch (err) {
+      document.getElementById('global-loader').style.display = 'none';
+      Swal.fire('Export ไม่สำเร็จ', err.message, 'error');
+    }
+  };
+  document.getElementById('btn-export-selected-csv').onclick = () => runCsvExport(selectEl.value);
+  document.getElementById('btn-exp-stu-summary').onclick = () => runCsvExport('students_summary');
+  document.getElementById('btn-exp-archives').onclick = () => runCsvExport('academic_archives');
 
   fileEl.onchange = async (e) => {
     const file = e.target.files[0];

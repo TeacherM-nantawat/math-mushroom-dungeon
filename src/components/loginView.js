@@ -2,6 +2,15 @@ import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../lib/icons.js';
 import { loginWithEmail, requestMembership, submitPinAction } from '../services/authService.js';
 import { isAppInstalled, promptAddToHomeScreen } from '../lib/pwaInstall.js';
+import {
+  buildPinBoxesHtml,
+  bindPinBoxEvents,
+  readPinBoxesValue,
+  isPinSessionTrusted,
+  saveTrustedPinSession
+} from '../lib/pinBoxUtils.js';
+
+let loginDocClickHandler = null;
 
 export function renderLoginView(rootEl, onAuthenticated) {
   rootEl.innerHTML = `
@@ -146,13 +155,18 @@ export function renderLoginView(rootEl, onAuthenticated) {
     };
   });
 
-  document.addEventListener('click', (e) => {
-    if (!document.body.contains(classWrap)) return;
+  if (loginDocClickHandler) document.removeEventListener('click', loginDocClickHandler);
+  loginDocClickHandler = (e) => {
+    if (!document.body.contains(classWrap)) {
+      document.removeEventListener('click', loginDocClickHandler);
+      return;
+    }
     if (!classWrap.contains(e.target)) {
       classWrap.classList.remove('open');
       classTrigger.setAttribute('aria-expanded', 'false');
     }
-  });
+  };
+  document.addEventListener('click', loginDocClickHandler);
 
   const tabLogin = document.getElementById('tab-portal-login');
   const tabReg = document.getElementById('tab-portal-register');
@@ -240,46 +254,14 @@ export function renderLoginView(rootEl, onAuthenticated) {
   };
 }
 
-// ระบบบังคับตั้ง/ยืนยัน 2FA PIN 6 หลัก (กล่องสี่เหลี่ยม 6 ช่อง)
+// ระบบบังคับตั้ง/ยืนยัน 2FA PIN 6 หลัก (กล่องสี่เหลี่ยม 6 ช่อง + ตัวเลือกจำเครื่องส่วนตัว 12 ชม.)
 export async function promptTwoFactorPinModal(profile) {
   const isFirstTime = !profile.has_pin;
+  if (!isFirstTime && isPinSessionTrusted(profile.id)) {
+    return true;
+  }
 
-  const buildBoxes = (id) => {
-    let html = `<div class="pin-boxes-wrapper" id="${id}">`;
-    for (let i = 0; i < 6; i++) {
-      html += `<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="pin-digit-box" data-idx="${i}" />`;
-    }
-    return html + `</div>`;
-  };
-
-  const bindBoxEvents = (wrapperId) => {
-    const container = document.getElementById(wrapperId);
-    if (!container) return;
-    const inputs = container.querySelectorAll('.pin-digit-box');
-    inputs.forEach((input, idx) => {
-      input.addEventListener('input', (e) => {
-        const val = e.target.value.replace(/[^0-9]/g, '');
-        e.target.value = val ? val[val.length - 1] : '';
-        if (val && idx < inputs.length - 1) inputs[idx + 1].focus();
-      });
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Backspace' && !e.target.value && idx > 0) inputs[idx - 1].focus();
-        if (e.key === 'Enter') Swal.clickConfirm();
-      });
-      input.addEventListener('paste', (e) => {
-        e.preventDefault();
-        const paste = (e.clipboardData || window.clipboardData).getData('text').replace(/[^0-9]/g, '');
-        for (let i = 0; i < inputs.length; i++) inputs[i].value = paste[i] || '';
-        inputs[Math.min(paste.length, inputs.length - 1)].focus();
-      });
-    });
-  };
-
-  const readBoxes = (wrapperId) => {
-    let str = '';
-    document.querySelectorAll(`#${wrapperId} .pin-digit-box`).forEach((b) => (str += b.value.trim()));
-    return str;
-  };
+  let wantTrustDevice = false;
 
   const result = await Swal.fire({
     title: isFirstTime ? 'ตั้งรหัสผ่านชั้นที่ 2 (2FA PIN)' : 'ยืนยันรหัสผ่านชั้นที่ 2',
@@ -289,16 +271,24 @@ export async function promptTwoFactorPinModal(profile) {
           บัญชี <b>${profile.member_id}</b> ยังไม่ได้ตั้งรหัส PIN 6 หลัก กรุณากำหนดเพื่อป้องกันบัญชี
         </div>
         <div style="font-size:0.82rem; font-weight:600; color:#2dd4bf;">กำหนด PIN 6 หลัก</div>
-        ${buildBoxes('pin-set-1')}
+        ${buildPinBoxesHtml('pin-set-1')}
         <div style="font-size:0.82rem; font-weight:600; color:#fcd34d;">ยืนยัน PIN 6 หลักอีกครั้ง</div>
-        ${buildBoxes('pin-set-2')}
+        ${buildPinBoxesHtml('pin-set-2')}
+        <label style="display:inline-flex; align-items:center; gap:7px; font-size:0.76rem; color:#cbd5e1; cursor:pointer; margin-top:4px;">
+          <input type="checkbox" id="pin-trust-device" style="width:16px; height:16px; accent-color:#2dd4bf;" />
+          จำเครื่องส่วนตัวนี้ 12 ชม. (ไม่ต้องกรอกซ้ำเมื่อรีเฟรช — ห้ามติ๊กบนคอมพ์ห้องเรียน)
+        </label>
       `
       : `
         <div style="font-size:0.85rem; margin-bottom:10px;">
           กรุณากรอก PIN 6 หลักของสมาชิก <b style="color:#2dd4bf;">${profile.member_id}</b><br>
           (${profile.full_name})
         </div>
-        ${buildBoxes('pin-verify-1')}
+        ${buildPinBoxesHtml('pin-verify-1')}
+        <label style="display:inline-flex; align-items:center; gap:7px; font-size:0.76rem; color:#cbd5e1; cursor:pointer; margin-top:2px;">
+          <input type="checkbox" id="pin-trust-device" style="width:16px; height:16px; accent-color:#2dd4bf;" />
+          จำเครื่องส่วนตัวนี้ 12 ชม. (ไม่ต้องกรอกซ้ำเมื่อรีเฟรช — ห้ามติ๊กบนคอมพ์ห้องเรียน)
+        </label>
       `,
     showCancelButton: true,
     confirmButtonText: isFirstTime ? 'บันทึกรหัส PIN' : 'ปลดล็อกประตูดันเจี้ยน',
@@ -308,18 +298,19 @@ export async function promptTwoFactorPinModal(profile) {
     allowEscapeKey: false,
     didOpen: () => {
       if (isFirstTime) {
-        bindBoxEvents('pin-set-1');
-        bindBoxEvents('pin-set-2');
+        bindPinBoxEvents('pin-set-1', () => Swal.clickConfirm());
+        bindPinBoxEvents('pin-set-2', () => Swal.clickConfirm());
         document.querySelector('#pin-set-1 .pin-digit-box')?.focus();
       } else {
-        bindBoxEvents('pin-verify-1');
+        bindPinBoxEvents('pin-verify-1', () => Swal.clickConfirm());
         document.querySelector('#pin-verify-1 .pin-digit-box')?.focus();
       }
     },
     preConfirm: () => {
+      wantTrustDevice = Boolean(document.getElementById('pin-trust-device')?.checked);
       if (isFirstTime) {
-        const p1 = readBoxes('pin-set-1');
-        const p2 = readBoxes('pin-set-2');
+        const p1 = readPinBoxesValue('pin-set-1');
+        const p2 = readPinBoxesValue('pin-set-2');
         if (p1.length !== 6 || p2.length !== 6) {
           Swal.showValidationMessage('กรุณากรอกตัวเลขให้ครบ 6 หลักทั้งสองแถว');
           return false;
@@ -330,7 +321,7 @@ export async function promptTwoFactorPinModal(profile) {
         }
         return p1;
       } else {
-        const p = readBoxes('pin-verify-1');
+        const p = readPinBoxesValue('pin-verify-1');
         if (p.length !== 6) {
           Swal.showValidationMessage('กรุณากรอก PIN ให้ครบ 6 หลัก');
           return false;
@@ -346,6 +337,7 @@ export async function promptTwoFactorPinModal(profile) {
   loader.style.display = 'flex';
   try {
     await submitPinAction(result.value, isFirstTime ? 'set' : 'verify');
+    if (wantTrustDevice) saveTrustedPinSession(profile.id);
     loader.style.display = 'none';
     return true;
   } catch (err) {

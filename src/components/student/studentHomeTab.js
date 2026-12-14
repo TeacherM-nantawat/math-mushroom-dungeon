@@ -1,9 +1,11 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { ACTIVE_ACHIEVEMENTS_LIST, DEFERRED_ACHIEVEMENTS_REPORT } from '../../services/titlesConfig.js';
-import { uploadStudentProfilePic, upgradeStats, syncAndEquipTitle } from '../../services/rpgService.js';
-import { updateOwnProfile, changeOwnPin, changeOwnPassword } from '../../services/authService.js';
+import { uploadStudentProfilePic, upgradeStats, syncAndEquipTitle, getMyAcademicArchives } from '../../services/rpgService.js';
+import { updateOwnNickname, changeOwnPin, changeOwnPassword } from '../../services/authService.js';
 import { normalizeDriveImageUrl } from '../../lib/driveUtils.js';
+import { prepareUploadPayload } from '../../lib/imageUtils.js';
+import { buildPinBoxesHtml, bindPinBoxEvents, readPinBoxesValue } from '../../lib/pinBoxUtils.js';
 
 let newsTimer = null;
 
@@ -29,7 +31,10 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
           <input type="file" id="input-avatar-file" accept="image/*" style="display:none;" />
         </div>
 
-        <h3 style="font-size:1.15rem; color:#fff; margin-bottom:6px;">${profile.full_name}</h3>
+        <h3 style="font-size:1.15rem; color:#fff; margin-bottom:6px;">
+          ${profile.full_name}
+          ${profile.nickname ? `<span style="color:var(--spore-cyan); font-weight:500;">(${profile.nickname})</span>` : ''}
+        </h3>
 
         <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
           <button id="btn-open-titles" class="badge-arcane badge-gold" style="cursor:pointer; padding:6px 12px;">
@@ -37,7 +42,10 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
           </button>
           <span class="badge-arcane badge-cyan">${iconHtml('briefcase', 13)} ${rpg.career_name || 'นักเดินทางฝึกหัด'}</span>
           <button id="btn-edit-own-profile" class="badge-arcane badge-violet" style="cursor:pointer; padding:6px 12px;">
-            ${iconHtml('user-cog', 14)} แก้ไขข้อมูล / รหัสผ่าน / PIN
+            ${iconHtml('user-cog', 14)} ชื่อเล่น / รหัสผ่าน / PIN
+          </button>
+          <button id="btn-view-my-archives" class="badge-arcane badge-cyan" style="cursor:pointer; padding:6px 12px;">
+            ${iconHtml('award', 14)} เกียรติประวัติเทอมก่อน
           </button>
         </div>
 
@@ -267,33 +275,29 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
     Swal.fire({ imageUrl: avatarSrc, imageAlt: profile.full_name, showConfirmButton: false, showCloseButton: true });
   };
 
-  // Upload Avatar to Google Drive
+  // Upload Avatar to Google Drive (บีบอัด/ย่อรูปอัตโนมัติก่อนอัปโหลด)
   const fileInput = document.getElementById('input-avatar-file');
   document.getElementById('btn-change-avatar').onclick = () => fileInput.click();
-  fileInput.onchange = (e) => {
+  fileInput.onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) return Swal.fire('ไฟล์ใหญ่เกินไป', 'จำกัดขนาดภาพไม่เกิน 3MB', 'warning');
-
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      document.getElementById('global-loader').style.display = 'flex';
-      try {
-        const newUrl = await uploadStudentProfilePic(profile.id, profile.member_id, evt.target.result, file.type);
-        profile.profile_pic_url = newUrl;
-        document.getElementById('global-loader').style.display = 'none';
-        Swal.fire({ icon: 'success', title: 'อัปเดตโปรไฟล์สำเร็จ', timer: 1400, showConfirmButton: false });
-        onReload();
-      } catch (err) {
-        document.getElementById('global-loader').style.display = 'none';
-        Swal.fire('อัปโหลดไม่สำเร็จ', err.message, 'error');
-      }
-    };
-    reader.readAsDataURL(file);
+    document.getElementById('global-loader').style.display = 'flex';
+    try {
+      const { base64Data, mimeType } = await prepareUploadPayload(file, 640, 0.82);
+      const newUrl = await uploadStudentProfilePic(profile.id, profile.member_id, base64Data, mimeType);
+      profile.profile_pic_url = newUrl;
+      document.getElementById('global-loader').style.display = 'none';
+      Swal.fire({ icon: 'success', title: 'อัปเดตโปรไฟล์สำเร็จ', timer: 1400, showConfirmButton: false });
+      onReload();
+    } catch (err) {
+      document.getElementById('global-loader').style.display = 'none';
+      Swal.fire('อัปโหลดไม่สำเร็จ', err.message, 'error');
+    }
   };
 
-  // เปิดหน้าแก้ไขข้อมูลส่วนตัว / รหัสผ่าน / PIN
+  // เปิดหน้าแก้ไขชื่อเล่น / รหัสผ่าน / PIN และดูประวัติสิ้นเทอม
   document.getElementById('btn-edit-own-profile').onclick = () => openEditProfileModal(profile, onReload);
+  document.getElementById('btn-view-my-archives').onclick = () => openMyArchivesModal(profile);
 
   // เปิดคลังฉายา (ซิงก์และคัดกรองฉายา v1.0.0)
   document.getElementById('btn-open-titles').onclick = () => openTitlesModal(onReload);
@@ -385,45 +389,70 @@ async function openTitlesModal(onReload) {
   }
 }
 
+async function openMyArchivesModal(profile) {
+  document.getElementById('global-loader').style.display = 'flex';
+  try {
+    const rows = await getMyAcademicArchives();
+    document.getElementById('global-loader').style.display = 'none';
+    const html = rows.length === 0
+      ? '<p style="color:var(--text-muted); padding:18px; text-align:center;">ยังไม่มีประวัติภาคเรียนที่ปิดจบแล้ว</p>'
+      : rows.map((a) => `
+          <div style="background:rgba(7,10,16,0.72); border:1px solid var(--border-gold); border-radius:12px; padding:12px; margin-bottom:8px; text-align:left;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+              <b style="color:var(--arcane-gold-light);">ภาคเรียนที่ ${a.term_no}/${a.academic_year} (${a.class_name} ${a.room || ''})</b>
+              <span class="badge-arcane badge-cyan font-num">อันดับ #${a.final_rank || '-'}</span>
+            </div>
+            <div class="font-num" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:6px; margin-top:8px; font-size:0.78rem; color:#cbd5e1;">
+              <div>Net Worth: <b style="color:#10b981;">${Number(a.net_worth || 0).toLocaleString()} MTB</b></div>
+              <div>คะแนน/เกรด: <b style="color:#fcd34d;">${a.total_score} (${a.grade})</b></div>
+              <div>อาชีพ: <b>${a.career_name || '-'}</b></div>
+              <div>TCG Lv: <b style="color:#38bdf8;">Lv.${a.tcg_level || 1}</b></div>
+            </div>
+          </div>
+        `).join('');
+
+    await Swal.fire({
+      title: `เกียรติประวัติ: ${profile.full_name}`,
+      html: `<div style="max-height:56vh; overflow-y:auto;">${html}</div>`,
+      customClass: { popup: 'swal-wide' },
+      confirmButtonText: 'ปิด',
+      confirmButtonColor: '#2dd4bf'
+    });
+  } catch (err) {
+    document.getElementById('global-loader').style.display = 'none';
+    Swal.fire('ผิดพลาด', err.message, 'error');
+  }
+}
+
 async function openEditProfileModal(profile, onReload) {
-  const classes = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6', 'อื่น ๆ'];
   const r = await Swal.fire({
     title: 'ตั้งค่าโปรไฟล์ & ความปลอดภัย',
+    width: 'min(94vw, 520px)',
     html: `
       <div style="text-align:left; font-size:0.82rem;">
-        <div class="portal-tabs" style="margin-bottom:14px;">
-          <button type="button" class="portal-tab active" id="ep-tab-info">ข้อมูลส่วนตัว</button>
+        <div class="portal-tabs" id="ep-tabs-bar" style="margin-bottom:14px;">
+          <button type="button" class="portal-tab active" id="ep-tab-info">ชื่อเล่น & ข้อมูล</button>
           <button type="button" class="portal-tab" id="ep-tab-sec">รหัสผ่าน & PIN</button>
         </div>
 
         <div id="ep-pane-info" style="display:grid; gap:10px;">
           <div>
-            <label style="color:var(--text-secondary);">ชื่อ - นามสกุล</label>
-            <input type="text" id="ep-name" class="dungeon-input" value="${profile.full_name || ''}" />
+            <label style="color:var(--spore-cyan); font-weight:600;">ชื่อเล่น (แก้ไขได้)</label>
+            <input type="text" id="ep-nickname" class="dungeon-input" maxlength="40" placeholder="เช่น น้องเห็ด, กัปตัน" value="${profile.nickname || ''}" />
           </div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-            <div>
-              <label style="color:var(--text-secondary);">ระดับชั้น</label>
-              <select id="ep-class" class="dungeon-input">
-                ${classes.map((c) => `<option value="${c}" ${profile.class_name === c ? 'selected' : ''}>${c}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label style="color:var(--text-secondary);">ห้อง</label>
-              <input type="text" id="ep-room" class="dungeon-input" value="${profile.room || ''}" />
-            </div>
+          <div style="background:rgba(7,10,16,0.62); border:1px solid var(--border-subtle); border-radius:12px; padding:10px 12px; display:grid; gap:6px; opacity:0.85;">
+            <div style="font-size:0.72rem; color:#fcd34d;">* ข้อมูลทางการด้านล่างล็อกไว้เพื่อความถูกต้องของผลการเรียน (หากผิดพลาดกรุณาแจ้งครูผู้สอน)</div>
+            <div><b>ชื่อ - สกุล:</b> ${profile.full_name || '-'}</div>
+            <div class="font-num"><b>ชั้น/ห้อง:</b> ${profile.class_name || '-'} ${profile.room || ''} &bull; <b>รหัสนักเรียน:</b> ${profile.student_sid || '-'}</div>
           </div>
-          <div>
-            <label style="color:var(--text-secondary);">เลขประจำตัวนักเรียน</label>
-            <input type="text" id="ep-sid" class="dungeon-input font-num" value="${profile.student_sid || ''}" />
-          </div>
-          <button type="button" class="btn-arcane" id="btn-save-ep-info" style="margin-top:6px;">บันทึกข้อมูลส่วนตัว</button>
+          <button type="button" class="btn-arcane" id="btn-save-ep-info" style="margin-top:4px;">บันทึกชื่อเล่น</button>
         </div>
 
-        <div id="ep-pane-sec" style="display:none; gap:12px;">
+        <div id="ep-pane-sec" style="display:none; gap:12px; max-height:56vh; overflow-y:auto;">
           <div style="background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; display:grid; gap:8px;">
             <b style="color:var(--spore-cyan);">เปลี่ยนรหัสผ่านเข้าสู่ระบบ</b>
-            <input type="password" inputmode="numeric" maxlength="6" id="ep-pw-pin" class="dungeon-input font-num" placeholder="กรอก 2FA PIN เดิม 6 หลัก (เพื่อยืนยัน)" />
+            <div style="font-size:0.74rem; color:var(--text-secondary); text-align:center;">กรอก 2FA PIN เดิม 6 หลัก (เพื่อยืนยันตัวตน)</div>
+            ${buildPinBoxesHtml('ep-pw-pin-boxes', true)}
             <input type="password" id="ep-pw-new1" class="dungeon-input" placeholder="รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)" />
             <input type="password" id="ep-pw-new2" class="dungeon-input" placeholder="ยืนยันรหัสผ่านใหม่อีกครั้ง" />
             <button type="button" class="btn-gold" id="btn-save-ep-pw">อัปเดตรหัสผ่านใหม่</button>
@@ -431,9 +460,12 @@ async function openEditProfileModal(profile, onReload) {
 
           <div style="background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; display:grid; gap:8px;">
             <b style="color:#a78bfa;">เปลี่ยนรหัส 2FA PIN (6 หลัก)</b>
-            <input type="password" inputmode="numeric" maxlength="6" id="ep-pin-old" class="dungeon-input font-num" placeholder="PIN เดิม 6 หลัก" />
-            <input type="password" inputmode="numeric" maxlength="6" id="ep-pin-new1" class="dungeon-input font-num" placeholder="PIN ใหม่ 6 หลัก" />
-            <input type="password" inputmode="numeric" maxlength="6" id="ep-pin-new2" class="dungeon-input font-num" placeholder="ยืนยัน PIN ใหม่ 6 หลัก" />
+            <div style="font-size:0.74rem; color:var(--text-secondary); text-align:center;">PIN เดิม 6 หลัก</div>
+            ${buildPinBoxesHtml('ep-pin-old-boxes', true)}
+            <div style="font-size:0.74rem; color:#2dd4bf; text-align:center;">PIN ใหม่ 6 หลัก</div>
+            ${buildPinBoxesHtml('ep-pin-new1-boxes', true)}
+            <div style="font-size:0.74rem; color:#fcd34d; text-align:center;">ยืนยัน PIN ใหม่ 6 หลัก</div>
+            ${buildPinBoxesHtml('ep-pin-new2-boxes', true)}
             <button type="button" class="btn-violet" id="btn-save-ep-pin">อัปเดตรหัส PIN ใหม่</button>
           </div>
         </div>
@@ -442,33 +474,34 @@ async function openEditProfileModal(profile, onReload) {
     showConfirmButton: false,
     showCloseButton: true,
     didOpen: () => {
+      const tabsBar = document.getElementById('ep-tabs-bar');
       const tInfo = document.getElementById('ep-tab-info');
       const tSec = document.getElementById('ep-tab-sec');
       const pInfo = document.getElementById('ep-pane-info');
       const pSec = document.getElementById('ep-pane-sec');
 
+      bindPinBoxEvents('ep-pw-pin-boxes');
+      bindPinBoxEvents('ep-pin-old-boxes');
+      bindPinBoxEvents('ep-pin-new1-boxes');
+      bindPinBoxEvents('ep-pin-new2-boxes');
+
       tInfo.onclick = () => {
         tInfo.classList.add('active'); tSec.classList.remove('active');
+        tabsBar?.classList.remove('is-tab-2');
         pInfo.style.display = 'grid'; pSec.style.display = 'none';
       };
       tSec.onclick = () => {
         tSec.classList.add('active'); tInfo.classList.remove('active');
+        tabsBar?.classList.add('is-tab-2');
         pSec.style.display = 'grid'; pInfo.style.display = 'none';
       };
 
       document.getElementById('btn-save-ep-info').onclick = async () => {
-        const fullName = document.getElementById('ep-name').value.trim();
-        const className = document.getElementById('ep-class').value;
-        const room = document.getElementById('ep-room').value.trim();
-        const studentSid = document.getElementById('ep-sid').value.trim();
-        if (!fullName) return Swal.showValidationMessage('กรุณากรอกชื่อ-นามสกุล');
+        const nickname = document.getElementById('ep-nickname').value.trim();
         document.getElementById('global-loader').style.display = 'flex';
         try {
-          const out = await updateOwnProfile({ fullName, className, room, studentSid });
-          profile.full_name = fullName;
-          profile.class_name = className;
-          profile.room = room;
-          profile.student_sid = studentSid;
+          const out = await updateOwnNickname(nickname);
+          profile.nickname = out.nickname ?? nickname;
           document.getElementById('global-loader').style.display = 'none';
           await Swal.fire('สำเร็จ', out.message, 'success');
           onReload();
@@ -479,10 +512,10 @@ async function openEditProfileModal(profile, onReload) {
       };
 
       document.getElementById('btn-save-ep-pw').onclick = async () => {
-        const pin = document.getElementById('ep-pw-pin').value.trim();
+        const pin = readPinBoxesValue('ep-pw-pin-boxes');
         const p1 = document.getElementById('ep-pw-new1').value;
         const p2 = document.getElementById('ep-pw-new2').value;
-        if (!/^\d{6}$/.test(pin)) return Swal.showValidationMessage('กรุณากรอก PIN เดิม 6 หลัก');
+        if (!/^\d{6}$/.test(pin)) return Swal.showValidationMessage('กรุณากรอก PIN เดิมให้ครบ 6 หลัก');
         if (p1.length < 6) return Swal.showValidationMessage('รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร');
         if (p1 !== p2) return Swal.showValidationMessage('รหัสผ่านใหม่ทั้ง 2 ช่องไม่ตรงกัน');
         document.getElementById('global-loader').style.display = 'flex';
@@ -497,10 +530,10 @@ async function openEditProfileModal(profile, onReload) {
       };
 
       document.getElementById('btn-save-ep-pin').onclick = async () => {
-        const oldPin = document.getElementById('ep-pin-old').value.trim();
-        const n1 = document.getElementById('ep-pin-new1').value.trim();
-        const n2 = document.getElementById('ep-pin-new2').value.trim();
-        if (!/^\d{6}$/.test(oldPin) || !/^\d{6}$/.test(n1)) return Swal.showValidationMessage('รหัส PIN ต้องเป็นตัวเลข 6 หลัก');
+        const oldPin = readPinBoxesValue('ep-pin-old-boxes');
+        const n1 = readPinBoxesValue('ep-pin-new1-boxes');
+        const n2 = readPinBoxesValue('ep-pin-new2-boxes');
+        if (!/^\d{6}$/.test(oldPin) || !/^\d{6}$/.test(n1)) return Swal.showValidationMessage('กรุณากรอกรหัส PIN ให้ครบ 6 หลัก');
         if (n1 !== n2) return Swal.showValidationMessage('PIN ใหม่ทั้ง 2 ช่องไม่ตรงกัน');
         document.getElementById('global-loader').style.display = 'flex';
         try {

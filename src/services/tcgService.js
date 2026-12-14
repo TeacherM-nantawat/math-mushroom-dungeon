@@ -131,6 +131,37 @@ export async function startDungeonRun(floor) {
   return data;
 }
 
+export async function sendPveCheckpoint(runId, { turn, playerHp, bossHp, playerMarks }) {
+  try {
+    await supabase.rpc('rpc_tcg_pve_checkpoint', {
+      p_run_id: runId,
+      p_turn: Number(turn) || 1,
+      p_player_hp: Number(playerHp) || 0,
+      p_boss_hp: Number(bossHp) || 0,
+      p_player_marks: Number(playerMarks) || 0
+    });
+  } catch (e) {}
+}
+
+export async function savePveBattleState(runId, stateObj, { turn, playerHp, bossHp, playerMarks }) {
+  try {
+    await supabase.rpc('rpc_tcg_pve_save_state', {
+      p_run_id: runId,
+      p_state: stateObj,
+      p_turn: Number(turn) || 1,
+      p_player_hp: Number(playerHp) || 0,
+      p_boss_hp: Number(bossHp) || 0,
+      p_player_marks: Number(playerMarks) || 0
+    });
+  } catch (e) {}
+}
+
+export async function getActivePveRun() {
+  const { data, error } = await supabase.rpc('rpc_tcg_pve_get_active_run');
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 export async function finishDungeonRun(runId, won) {
   const { data, error } = await supabase.rpc('rpc_tcg_finish_dungeon', { p_run_id: runId, p_won: won });
   if (error) throw new Error(error.message);

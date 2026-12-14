@@ -9,6 +9,8 @@ export function getDriveFileId(url) {
 export function normalizeDriveImageUrl(url, size = 600, preferThumbnail = false) {
   if (!url) return '';
   const clean = String(url).trim().replace(/^["']|["']$/g, '');
+  if (clean.startsWith('/assets/') || clean.startsWith('/')) return clean;
+  if (clean.startsWith('assets/')) return `/${clean}`;
   const driveId = getDriveFileId(clean);
   if (!driveId) return clean;
   if (

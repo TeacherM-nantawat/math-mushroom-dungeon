@@ -2,6 +2,7 @@ import Chart from 'chart.js/auto';
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { getAssignmentsForStudent, submitAssignmentToDriveAndDb } from '../../services/rpgService.js';
+import { prepareUploadPayload } from '../../lib/imageUtils.js';
 
 let midChartInst = null;
 let finChartInst = null;
@@ -150,7 +151,7 @@ async function promptUploadAssignment(profile, assignmentId, code, title, onDone
     html: `
       <div style="font-size:0.82rem; margin-bottom:10px;">รหัสงาน: <b>${code}</b> (ไฟล์จะถูกเก็บลง Google Drive และบันทึกลิงก์เข้า Supabase)</div>
       <input type="file" id="swal-assign-file" class="dungeon-input" accept="image/*,application/pdf" />
-      <div style="font-size:0.75rem; color:#fca5a5; margin-top:8px;">รองรับรูปภาพหรือ PDF ขนาดไม่เกิน 3MB</div>
+      <div style="font-size:0.75rem; color:#2dd4bf; margin-top:8px;">รูปภาพจากมือถือจะถูกย่อขนาดอัตโนมัติ (PDF ไม่เกิน 3MB)</div>
     `,
     showCancelButton: true,
     confirmButtonText: 'อัปโหลดส่งงาน',
@@ -158,33 +159,33 @@ async function promptUploadAssignment(profile, assignmentId, code, title, onDone
     preConfirm: () => {
       const f = document.getElementById('swal-assign-file').files[0];
       if (!f) { Swal.showValidationMessage('กรุณาเลือกไฟล์'); return false; }
-      if (f.size > 3 * 1024 * 1024) { Swal.showValidationMessage('ไฟล์ใหญ่เกิน 3MB'); return false; }
+      if (!f.type.startsWith('image/') && f.size > 3 * 1024 * 1024) {
+        Swal.showValidationMessage('ไฟล์ PDF ใหญ่เกิน 3MB');
+        return false;
+      }
       return f;
     }
   });
   if (!isConfirmed || !file) return;
 
-  const reader = new FileReader();
-  reader.onload = async (e) => {
-    document.getElementById('global-loader').style.display = 'flex';
-    try {
-      await submitAssignmentToDriveAndDb({
-        userId: profile.id,
-        memberId: profile.member_id,
-        assignmentId,
-        taskCode: code,
-        fileName: file.name,
-        mimeType: file.type,
-        base64Data: e.target.result,
-        isSpecial: false
-      });
-      document.getElementById('global-loader').style.display = 'none';
-      Swal.fire('ส่งงานสำเร็จ', 'ไฟล์ถูกเก็บใน Google Drive และส่งให้ครูตรวจแล้ว', 'success');
-      onDone();
-    } catch (err) {
-      document.getElementById('global-loader').style.display = 'none';
-      Swal.fire('ส่งงานไม่สำเร็จ', err.message, 'error');
-    }
-  };
-  reader.readAsDataURL(file);
+  document.getElementById('global-loader').style.display = 'flex';
+  try {
+    const payload = await prepareUploadPayload(file, 1400, 0.82);
+    await submitAssignmentToDriveAndDb({
+      userId: profile.id,
+      memberId: profile.member_id,
+      assignmentId,
+      taskCode: code,
+      fileName: payload.fileName,
+      mimeType: payload.mimeType,
+      base64Data: payload.base64Data,
+      isSpecial: false
+    });
+    document.getElementById('global-loader').style.display = 'none';
+    Swal.fire('ส่งงานสำเร็จ', 'ไฟล์ถูกเก็บใน Google Drive และส่งให้ครูตรวจแล้ว', 'success');
+    onDone();
+  } catch (err) {
+    document.getElementById('global-loader').style.display = 'none';
+    Swal.fire('ส่งงานไม่สำเร็จ', err.message, 'error');
+  }
 }

@@ -1,5 +1,18 @@
 import { supabase, supabaseIsolatedAuth } from '../lib/supabaseClient.js';
 import { sendRegistrationMailToTeacher, sendPasswordMailToStudent } from '../lib/gasBridge.js';
+import { clearAllTrustedPinSessions } from '../lib/pinBoxUtils.js';
+
+const sessionResetCallbacks = new Set();
+
+export function onSessionReset(fn) {
+  if (typeof fn === 'function') sessionResetCallbacks.add(fn);
+}
+
+export function runSessionResets() {
+  sessionResetCallbacks.forEach((fn) => {
+    try { fn(); } catch (e) {}
+  });
+}
 
 export async function loginWithEmail(email, password) {
   const { data, error } = await supabase.auth.signInWithPassword({
@@ -11,6 +24,8 @@ export async function loginWithEmail(email, password) {
 }
 
 export async function logoutUser() {
+  clearAllTrustedPinSessions();
+  runSessionResets();
   try {
     await supabase.auth.signOut({ scope: 'local' });
   } catch (e) {
@@ -26,6 +41,15 @@ export async function getCurrentProfile(userId) {
     .maybeSingle();
   if (error) throw error;
   if (!data) throw new Error('ไม่พบข้อมูลโปรไฟล์ในระบบ กรุณาติดต่อครูผู้สอน');
+  return data;
+}
+
+export async function updateOwnNickname(nickname) {
+  const { data, error } = await supabase.rpc('rpc_update_own_nickname', {
+    p_nickname: nickname
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
   return data;
 }
 

@@ -1998,6 +1998,8 @@ body {
   pointer-events: none;
 }
 
+.app-container .portal-tabs.is-tab-2::before,
+.swal2-popup .portal-tabs.is-tab-2::before,
 .app-container .portal-tabs:has(.portal-tab:nth-child(2).active)::before,
 .swal2-popup .portal-tabs:has(.portal-tab:nth-child(2).active)::before {
   transform: translateX(calc(100% + 8px));
@@ -5450,7 +5452,11 @@ body.tcg-immersive-mode .app-container {
     padding: 4px 5px;
   }
   .phase-sub {
-    display: none;
+    display: block;
+    font-size: 0.54rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .arena-piles-col {
     gap: 4px;
@@ -5524,10 +5530,16 @@ body.tcg-immersive-mode .app-container {
     margin-right: 0;
   }
   .hand-fan-art {
-    height: 28px;
+    height: 26px;
   }
   .hand-fan-desc {
-    display: none;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.5rem;
+    line-height: 1.15;
   }
   .hand-fan-sub {
     font-size: 0.56rem;

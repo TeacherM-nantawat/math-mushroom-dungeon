@@ -396,3 +396,116 @@ export async function importCsvRowsToSupabase(templateKey, rows, onProgress) {
 
   return { successCount, errors };
 }
+
+function triggerCsvDownload(filename, headers, rows) {
+  const csvString = Papa.unparse({
+    fields: headers,
+    data: rows.map((r) => headers.map((h) => {
+      const v = r[h];
+      if (v === null || v === undefined) return '';
+      if (typeof v === 'object') return JSON.stringify(v);
+      return v;
+    }))
+  });
+  const blob = new Blob(['\uFEFF' + csvString], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export async function exportDataToCsv(exportKey) {
+  const dateTag = new Date().toISOString().slice(0, 10);
+
+  if (exportKey === 'students_summary') {
+    const [pRes, sRes, aRes] = await Promise.all([
+      supabase.from('profiles').select('*').eq('role', 'student').order('class_name').order('student_sid'),
+      supabase.from('student_rpg_stats').select('*'),
+      supabase.from('academic_scores').select('*')
+    ]);
+    if (pRes.error) throw pRes.error;
+    const sMap = {}; (sRes.data || []).forEach((s) => { sMap[s.user_id] = s; });
+    const aMap = {}; (aRes.data || []).forEach((a) => { aMap[a.user_id] = a; });
+    const headers = [
+      'member_id', 'student_sid', 'full_name', 'nickname', 'class_name', 'room', 'email', 'status',
+      'midterm_score', 'final_score', 'special_score', 'total_score', 'grade',
+      'career_name', 'cash', 'bank_saving', 'bank_fixed', 'invest_value', 'debt', 'pension_total', 'net_worth',
+      'energy', 'knowledge', 'happiness', 'credit', 'luck', 'available_points', 'equipped_title'
+    ];
+    const rows = (pRes.data || []).map((p) => {
+      const s = sMap[p.id] || {};
+      const a = aMap[p.id] || {};
+      return {
+        member_id: p.member_id, student_sid: p.student_sid, full_name: p.full_name, nickname: p.nickname || '',
+        class_name: p.class_name, room: p.room || '', email: p.email, status: p.status || 'active',
+        midterm_score: a.midterm_score ?? 0, final_score: a.final_score ?? 0, special_score: a.special_score ?? 0,
+        total_score: a.total_score ?? 0, grade: a.grade || '-',
+        career_name: s.career_name || '-', cash: s.cash ?? 0, bank_saving: s.bank_saving ?? 0, bank_fixed: s.bank_fixed ?? 0,
+        invest_value: s.invest_value ?? 0, debt: s.debt ?? 0, pension_total: s.pension_total ?? 0, net_worth: s.net_worth ?? 0,
+        energy: s.energy ?? 0, knowledge: s.knowledge ?? 0, happiness: s.happiness ?? 0, credit: s.credit ?? 0,
+        luck: s.luck ?? 0, available_points: s.available_points ?? 0, equipped_title: s.equipped_title || ''
+      };
+    });
+    triggerCsvDownload(`students_summary_${dateTag}.csv`, headers, rows);
+    return rows.length;
+  }
+
+  if (exportKey === 'academic_archives') {
+    const { data, error } = await supabase
+      .from('academic_archives')
+      .select('*')
+      .order('academic_year', { ascending: false })
+      .order('term_no', { ascending: false })
+      .order('final_rank', { ascending: true });
+    if (error) throw error;
+    const headers = [
+      'academic_year', 'term_no', 'final_rank', 'member_id', 'student_sid', 'full_name',
+      'class_name', 'room', 'final_week', 'total_score', 'grade', 'cash', 'bank_total',
+      'invest_value', 'debt', 'net_worth', 'career_name', 'equipped_title', 'tcg_level', 'tcg_wins', 'tcg_losses'
+    ];
+    triggerCsvDownload(`academic_archives_${dateTag}.csv`, headers, data || []);
+    return (data || []).length;
+  }
+
+  if (exportKey === 'students_accounts') {
+    const { data, error } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
+    if (error) throw error;
+    const headers = ['member_id', 'email', 'student_sid', 'full_name', 'nickname', 'class_name', 'room', 'role', 'status', 'use_academic'];
+    triggerCsvDownload(`profiles_accounts_${dateTag}.csv`, headers, data || []);
+    return (data || []).length;
+  }
+
+  if (exportKey === 'academic_scores') {
+    const [pRes, aRes] = await Promise.all([
+      supabase.from('profiles').select('id, email, full_name, class_name').eq('role', 'student'),
+      supabase.from('academic_scores').select('*')
+    ]);
+    if (pRes.error) throw pRes.error;
+    const aMap = {}; (aRes.data || []).forEach((a) => { aMap[a.user_id] = a; });
+    const headers = ['email', 'midterm_score', 'midterm_full', 'final_score', 'final_full', 'special_score', 'special_full', 'total_score', 'grade', 'alert_msg'];
+    const rows = (pRes.data || []).map((p) => {
+      const sc = aMap[p.id] || {};
+      return {
+        email: p.email,
+        midterm_score: sc.midterm_score ?? 0, midterm_full: sc.midterm_full ?? 20,
+        final_score: sc.final_score ?? 0, final_full: sc.final_full ?? 30,
+        special_score: sc.special_score ?? 0, special_full: sc.special_full ?? 10,
+        total_score: sc.total_score ?? 0, grade: sc.grade || '-', alert_msg: sc.alert_msg || ''
+      };
+    });
+    triggerCsvDownload(`academic_scores_${dateTag}.csv`, headers, rows);
+    return rows.length;
+  }
+
+  const tpl = CSV_TEMPLATES[exportKey];
+  if (!tpl) throw new Error('ไม่พบตารางที่ต้องการ Export');
+  const { data, error } = await supabase.from(exportKey).select('*');
+  if (error) throw error;
+  const headers = tpl.exportHeaders || tpl.headers;
+  triggerCsvDownload(`export_${exportKey}_${dateTag}.csv`, headers, data || []);
+  return (data || []).length;
+}

@@ -1,8 +1,11 @@
+import Swal from 'sweetalert2';
+import { supabase } from '../lib/supabaseClient.js';
 import { iconHtml, refreshIcons } from '../lib/icons.js';
 import { normalizeDriveImageUrl } from '../lib/driveUtils.js';
+import { showArcaneToast } from '../lib/toastUtils.js';
 import { setAmbientWorldMode } from '../main.js';
-import { logoutUser } from '../services/authService.js';
-import { checkAutoSchedules, getStudentDashboardBundle } from '../services/rpgService.js';
+import { logoutUser, onSessionReset } from '../services/authService.js';
+import { checkAutoSchedules, getStudentDashboardBundle, getUserNotifications, markNotificationsRead } from '../services/rpgService.js';
 import { renderStudentHomeTab } from './student/studentHomeTab.js';
 import { renderStudentAcademicTab } from './student/studentAcademicTab.js';
 import { renderStudentCareerTab } from './student/studentCareerTab.js';
@@ -15,8 +18,23 @@ import { renderMathTcgModule } from './tcg/tcgHubView.js';
 
 let activeStudentTab = 'home';
 let negativeCheckedThisSession = false;
+let studentRealtimeChannel = null;
+
+function cleanupStudentRealtime() {
+  if (studentRealtimeChannel) {
+    supabase.removeChannel(studentRealtimeChannel);
+    studentRealtimeChannel = null;
+  }
+}
+
+onSessionReset(() => {
+  activeStudentTab = 'home';
+  negativeCheckedThisSession = false;
+  cleanupStudentRealtime();
+});
 
 export async function renderStudentShell(rootEl, profile, onLogout) {
+  cleanupStudentRealtime();
   // ตรวจรอบอัตโนมัติ (สุ่มหุ้น พุธ/อาทิตย์ และ สรุปสัปดาห์ ศุกร์ 17:00)
   await checkAutoSchedules();
   const bundle = await getStudentDashboardBundle(profile.id);
@@ -47,7 +65,11 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
             </div>
           </div>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button class="btn-ghost" id="btn-stu-notifs" title="การแจ้งเตือน" style="position:relative;">
+            ${iconHtml('bell', 15)}
+            <span id="stu-notif-badge" class="font-num" style="display:none; position:absolute; top:-5px; right:-5px; min-width:18px; height:18px; padding:0 4px; border-radius:999px; background:#ef4444; color:#fff; font-size:0.66rem; font-weight:700; align-items:center; justify-content:center;">0</span>
+          </button>
           <button class="btn-ghost" id="btn-stu-refresh" title="ซิงก์ข้อมูลล่าสุด">${iconHtml('refresh-cw', 15)}</button>
           <button class="btn-danger-outline" id="btn-student-logout">${iconHtml('log-out', 15)} ออก</button>
         </div>
@@ -93,12 +115,87 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
     onReload: reloadAll
   });
 
+  let notifList = await getUserNotifications(profile.id);
+  const syncNotifBadge = () => {
+    const badgeEl = document.getElementById('stu-notif-badge');
+    if (!badgeEl) return;
+    const unread = notifList.filter((n) => !n.is_read).length;
+    badgeEl.style.display = unread > 0 ? 'inline-flex' : 'none';
+    badgeEl.textContent = unread > 99 ? '99+' : String(unread);
+  };
+  syncNotifBadge();
+
+  document.getElementById('btn-stu-notifs').onclick = async () => {
+    const unreadIds = notifList.filter((n) => !n.is_read).map((n) => n.id);
+    const htmlList = notifList.length === 0
+      ? '<p style="color:var(--text-muted); padding:20px; text-align:center;">ยังไม่มีการแจ้งเตือนในขณะนี้</p>'
+      : notifList.map((n) => `
+          <div style="text-align:left; padding:10px 12px; border-radius:10px; background:rgba(7,10,16,0.72); border:1px solid ${n.is_read ? 'var(--border-subtle)' : 'var(--border-arcane)'}; margin-bottom:7px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+              <b style="color:${n.category === 'error' ? '#fca5a5' : (n.category === 'warning' ? '#fcd34d' : '#2dd4bf')}; font-size:0.84rem;">${n.title}</b>
+              <span class="font-num" style="font-size:0.68rem; color:var(--text-muted);">${new Date(n.created_at).toLocaleString('th-TH', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+            </div>
+            <div style="font-size:0.78rem; color:#cbd5e1; margin-top:3px;">${n.body}</div>
+          </div>
+        `).join('');
+
+    if (unreadIds.length > 0) {
+      notifList = notifList.map((n) => ({ ...n, is_read: true }));
+      syncNotifBadge();
+      markNotificationsRead(unreadIds);
+    }
+
+    await Swal.fire({
+      title: 'ศูนย์แจ้งเตือน (Notifications)',
+      html: `<div style="max-height:52vh; overflow-y:auto; padding-right:4px;">${htmlList}</div>`,
+      confirmButtonText: 'ปิด',
+      confirmButtonColor: '#2dd4bf'
+    });
+  };
+
+  // Realtime: ฟังการแจ้งเตือนใหม่ + ตรวจการถูกระงับบัญชีทันทีระหว่างออนไลน์
+  studentRealtimeChannel = supabase
+    .channel(`stu_rt_${profile.id}_${Date.now()}`)
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'user_notifications', filter: `user_id=eq.${profile.id}` },
+      (payload) => {
+        if (!payload.new) return;
+        notifList.unshift(payload.new);
+        syncNotifBadge();
+        showArcaneToast({
+          title: payload.new.title,
+          text: payload.new.body,
+          icon: payload.new.category || 'info'
+        });
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${profile.id}` },
+      async (payload) => {
+        if (payload.new?.status === 'suspended') {
+          cleanupStudentRealtime();
+          document.body.classList.remove('tcg-immersive-mode');
+          setAmbientWorldMode('real');
+          document.getElementById('quick-fab-root')?.remove();
+          await logoutUser();
+          await Swal.fire({
+            icon: 'error',
+            title: 'บัญชีถูกระงับการใช้งาน',
+            text: 'ครูผู้สอนได้ระงับบัญชีนี้ชั่วคราว กรุณาติดต่อครูผู้สอน'
+          });
+          onLogout();
+        }
+      }
+    )
+    .subscribe();
+
   document.getElementById('btn-stu-refresh').onclick = reloadAll;
   document.getElementById('btn-student-logout').onclick = async () => {
     document.body.classList.remove('tcg-immersive-mode');
     setAmbientWorldMode('real');
     document.getElementById('quick-fab-root')?.remove();
-    negativeCheckedThisSession = false;
     await logoutUser();
     onLogout();
   };

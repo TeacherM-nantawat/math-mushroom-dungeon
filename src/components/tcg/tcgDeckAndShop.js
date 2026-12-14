@@ -340,9 +340,15 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
                 ${iconHtml('trash-2', 14)} ล้างเด็ค
               </button>
             </div>
-            <button type="button" class="btn-arcane" id="btn-save-deck" style="width:100%; padding:9px; font-size:0.84rem;" ${totalCards !== 40 || !draftDomainId ? 'disabled' : ''}>
-              ${iconHtml('save', 15)} บันทึกเด็ค & ตั้งเป็นเด็คหลัก
-            </button>
+            ${(() => {
+              const hasShortage = !draftDomainId || (ownedMap[draftDomainId] || 0) < 1 || deckCardIds.some((cid) => (draftCounts[cid] || 0) > (ownedMap[cid] || 0));
+              return `
+                ${hasShortage ? `<div style="font-size:0.72rem; color:#fca5a5; text-align:center;">* มีการ์ดในเด็คเกินจำนวนที่ถือครอง (อาจขาย/ลงตลาดไปแล้ว)</div>` : ''}
+                <button type="button" class="btn-arcane" id="btn-save-deck" style="width:100%; padding:9px; font-size:0.84rem;" ${totalCards !== 40 || !draftDomainId || hasShortage ? 'disabled' : ''}>
+                  ${iconHtml('save', 15)} บันทึกเด็ค & ตั้งเป็นเด็คหลัก
+                </button>
+              `;
+            })()}
           </div>
         </aside>
       </div>
