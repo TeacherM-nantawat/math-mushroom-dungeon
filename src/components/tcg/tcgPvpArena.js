@@ -1,10 +1,13 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import {
-  fetchWaitingRooms, fetchMyActiveRoom, fetchRoomById,
+  fetchWaitingRooms, fetchMyActiveRoom, fetchRoomById, fetchPvpBalances,
   createPvpRoom, cancelPvpRoom, joinPvpRoom, sendPvpAction,
   subscribePvpRoom, subscribeLobbyRooms, subscribePvpFx
 } from '../../services/pvpService.js';
+
+const PVP_ENTRY_MTC = 1000;
+const PVP_ENTRY_ENERGY = 2;
 import {
   renderTcgCardBackHtml as renderPvpCardBackHtml,
   renderTcgArtHtml as renderPvpArtHtml,
@@ -115,8 +118,17 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
     cleanupSubscriptions();
     if (!document.body.contains(containerEl)) return;
 
-    const waitingRooms = await fetchWaitingRooms();
+    const [waitingRooms, balances] = await Promise.all([
+      fetchWaitingRooms(),
+      fetchPvpBalances(profile.id)
+    ]);
     if (myNonce !== sessionNonce || currentMode !== 'lobby' || !document.body.contains(containerEl)) return;
+
+    const myMtc = Number(balances.mtc || 0);
+    const myEnergy = Number(balances.energy || 0);
+    const enoughMtc = myMtc >= PVP_ENTRY_MTC;
+    const enoughEnergy = myEnergy >= PVP_ENTRY_ENERGY;
+    const canEnterPvp = hasValidDeck && enoughMtc && enoughEnergy;
 
     containerEl.innerHTML = `
       <div class="fade-in" style="display:grid; gap:16px;">
@@ -128,9 +140,14 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
             <p style="font-size:0.8rem; color:var(--text-secondary);">
               ใช้เด็คสู้กันตรงๆ (ไม่มีบัฟคลาส) &bull; ผู้ชนะรับ <b>+2,500 MTC & +100 EXP</b> (+1 ความสุข) | ผู้แพ้รับ <b>+500 MTC & +30 EXP</b>
             </p>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; font-size:0.76rem;" class="font-num">
+              <span class="badge-arcane badge-gold">ค่าสร้าง/เข้าห้อง: ${PVP_ENTRY_MTC.toLocaleString()} MTC + ${PVP_ENTRY_ENERGY} พลังงาน (คืนเต็มจำนวนหากยกเลิกก่อนเริ่ม)</span>
+              <span class="badge-arcane ${enoughMtc ? 'badge-cyan' : 'badge-danger'}">ของคุณ: ${myMtc.toLocaleString()} MTC</span>
+              <span class="badge-arcane ${enoughEnergy ? 'badge-cyan' : 'badge-danger'}">พลังงาน: ${myEnergy}</span>
+            </div>
           </div>
-          <button class="btn-gold" id="btn-pvp-create" ${!hasValidDeck ? 'disabled' : ''}>
-            ${iconHtml('plus-circle', 16)} สร้างห้องท้าดวล
+          <button class="btn-gold" id="btn-pvp-create" ${!canEnterPvp ? 'disabled' : ''}>
+            ${iconHtml('plus-circle', 16)} สร้างห้องท้าดวล (${PVP_ENTRY_MTC.toLocaleString()} MTC · ${PVP_ENTRY_ENERGY}⚡)
           </button>
         </div>
 
@@ -138,13 +155,17 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           <div class="dungeon-panel" style="border-color:rgba(239,68,68,0.45); color:#fca5a5; text-align:center;">
             กรุณารับ Starter Deck ฟรี หรือจัดเด็ค 40 ใบให้เรียบร้อยก่อนเข้าดวล PvP ครับ
           </div>
-        ` : ''}
+        ` : (!canEnterPvp ? `
+          <div class="dungeon-panel" style="border-color:rgba(245,158,11,0.45); color:#fde047; text-align:center;">
+            ${!enoughMtc ? `แมตคอยไม่พอ (ต้องมีอย่างน้อย ${PVP_ENTRY_MTC.toLocaleString()} MTC)` : `พลังงานไม่พอ (ต้องมีอย่างน้อย ${PVP_ENTRY_ENERGY} พลังงาน)`}
+          </div>
+        ` : '')}
 
         <div class="dungeon-panel">
           <h4 style="color:var(--spore-cyan); margin-bottom:10px;">เข้าร่วมด้วยรหัสห้อง (Room Code)</h4>
           <div style="display:flex; gap:10px; max-width:420px;">
             <input type="text" id="pvp-join-code" class="dungeon-input font-num" placeholder="เช่น DUEL-A1B2" style="text-transform:uppercase;" />
-            <button class="btn-arcane" id="btn-pvp-join-code" style="flex-shrink:0;" ${!hasValidDeck ? 'disabled' : ''}>เข้าร่วม</button>
+            <button class="btn-arcane" id="btn-pvp-join-code" style="flex-shrink:0;" ${!canEnterPvp ? 'disabled' : ''}>เข้าร่วม</button>
           </div>
         </div>
 
@@ -161,8 +182,8 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                     <b class="font-num" style="color:var(--arcane-gold-light); font-size:1rem;">${r.room_code}</b>
                     <div style="font-size:0.78rem; color:var(--text-secondary);">ผู้สร้างห้อง: <b>${r.game_state?.hostName || 'นักผจญภัย'}</b></div>
                   </div>
-                  <button class="btn-arcane" style="padding:7px 14px; font-size:0.8rem;" ${!hasValidDeck || r.host_id === profile.id ? 'disabled' : ''} data-join-code="${r.room_code}">
-                    ${r.host_id === profile.id ? 'ห้องของคุณ' : 'ท้าดวลเลย!'}
+                  <button class="btn-arcane" style="padding:7px 14px; font-size:0.8rem;" ${!canEnterPvp || r.host_id === profile.id ? 'disabled' : ''} data-join-code="${r.room_code}">
+                    ${r.host_id === profile.id ? 'ห้องของคุณ' : `ท้าดวลเลย! (${PVP_ENTRY_MTC.toLocaleString()} MTC · ${PVP_ENTRY_ENERGY}⚡)`}
                   </button>
                 </div>
               `).join('')}
@@ -179,6 +200,15 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
     });
 
     document.getElementById('btn-pvp-create').onclick = async () => {
+      const conf = await Swal.fire({
+        title: 'ยืนยันสร้างห้องท้าดวล PvP?',
+        html: `ใช้ค่าสร้างห้อง <b style="color:#2dd4bf;">${PVP_ENTRY_MTC.toLocaleString()} MTC</b> และ <b style="color:#f59e0b;">${PVP_ENTRY_ENERGY} พลังงาน</b><br><span style="font-size:0.78rem; color:#94a3b8;">(หากยกเลิกห้องก่อนมีคู่ต่อสู้เข้ามา ระบบจะคืนให้ครบ 100%)</span>`,
+        showCancelButton: true,
+        confirmButtonText: 'ยืนยันสร้างห้อง',
+        confirmButtonColor: '#f59e0b'
+      });
+      if (!conf.isConfirmed) return;
+
       currentMode = 'joining';
       ++sessionNonce;
       cleanupSubscriptions();
@@ -198,6 +228,15 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
 
     const doJoin = async (code) => {
       if (!code) return Swal.fire('แจ้งเตือน', 'กรุณากรอกรหัสห้อง', 'warning');
+      const conf = await Swal.fire({
+        title: `เข้าร่วมดวลห้อง ${code.toUpperCase()}?`,
+        html: `ใช้ค่าเข้าร่วม <b style="color:#2dd4bf;">${PVP_ENTRY_MTC.toLocaleString()} MTC</b> และ <b style="color:#f59e0b;">${PVP_ENTRY_ENERGY} พลังงาน</b>`,
+        showCancelButton: true,
+        confirmButtonText: 'ยืนยันเข้าร่วมดวล!',
+        confirmButtonColor: '#2dd4bf'
+      });
+      if (!conf.isConfirmed) return;
+
       currentMode = 'joining';
       ++sessionNonce;
       cleanupSubscriptions();
@@ -395,7 +434,10 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           Swal.fire({ icon: 'success', title: 'คัดลอกรหัสห้องแล้ว', text: room.room_code, timer: 1200, showConfirmButton: false });
         };
         document.getElementById('btn-cancel-pvp-room').onclick = async () => {
-          await cancelPvpRoom(room.id);
+          const res = await cancelPvpRoom(room.id);
+          if (res?.refunded) {
+            await Swal.fire({ icon: 'info', title: 'ยกเลิกห้องแล้ว', text: res.message, timer: 1600, showConfirmButton: false });
+          }
           renderLobby();
         };
         return;

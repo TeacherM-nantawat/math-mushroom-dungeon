@@ -33,21 +33,32 @@ export async function fetchRoomById(roomId) {
   return data;
 }
 
+export async function fetchPvpBalances(userId) {
+  const [tpRes, rpgRes] = await Promise.all([
+    supabase.from('tcg_player_profiles').select('game_coins').eq('user_id', userId).maybeSingle(),
+    supabase.from('student_rpg_stats').select('energy').eq('user_id', userId).maybeSingle()
+  ]);
+  return {
+    mtc: Number(tpRes.data?.game_coins || 0),
+    energy: Number(rpgRes.data?.energy || 0)
+  };
+}
+
 export async function createPvpRoom() {
-  const { data, error } = await supabase.rpc('rpc_tcg_pvp_create_room');
+  const { data, error } = await supabase.rpc('rpc_tcg_pvp_create_room_paid');
   if (error) throw new Error(error.message);
   if (data.status !== 'success') throw new Error(data.message);
   return data;
 }
 
 export async function cancelPvpRoom(roomId) {
-  const { data, error } = await supabase.rpc('rpc_tcg_pvp_cancel_room', { p_room_id: roomId });
+  const { data, error } = await supabase.rpc('rpc_tcg_pvp_cancel_room_paid', { p_room_id: roomId });
   if (error) throw new Error(error.message);
   return data;
 }
 
 export async function joinPvpRoom(roomCode) {
-  const { data, error } = await supabase.rpc('rpc_tcg_pvp_join_room', { p_room_code: roomCode });
+  const { data, error } = await supabase.rpc('rpc_tcg_pvp_join_room_paid', { p_room_code: roomCode });
   if (error) throw new Error(error.message);
   if (data.status !== 'success') throw new Error(data.message);
   return data;
