@@ -2,6 +2,7 @@ import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { getAllCareers, executeCareerAction } from '../../services/rpgService.js';
 import { normalizeDriveImageUrl } from '../../lib/driveUtils.js';
+import { playSfx } from '../../lib/soundFx.js';
 
 // สามารถใส่ลิงก์รูปวงล้อของครูเองตรงนี้ได้เลย (รองรับลิงก์ Google Drive)
 // 1) รูปตรงดุมกลางวงล้อ (ถ้าปล่อยว่างจะแสดงรูปตัวละครอาชีพใหม่ที่กำลังลุ้นอัตโนมัติ)
@@ -385,6 +386,7 @@ function bindCareerButtons(scopeEl, onReload) {
                   <span style="color:var(--text-muted);"> / เกณฑ์สำเร็จ ${fmtPct(serverChance)}%</span>
                 `;
 
+                playSfx(won ? 'victory' : 'defeat');
                 if (won) {
                   launchCelebrationFireworks();
                   const newSalary = Number(jobInfo.salary ?? d.salary);

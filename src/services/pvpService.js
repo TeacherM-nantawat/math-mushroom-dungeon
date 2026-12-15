@@ -14,7 +14,17 @@ export async function fetchServerTimeOffsetMs() {
   }
 }
 
+export async function cleanupIdlePvpRooms(waitMinutes = 15, playMinutes = 25) {
+  try {
+    await supabase.rpc('rpc_tcg_pvp_cleanup_idle_rooms', {
+      p_wait_minutes: waitMinutes,
+      p_play_minutes: playMinutes
+    });
+  } catch (e) {}
+}
+
 export async function fetchWaitingRooms() {
+  await cleanupIdlePvpRooms();
   const { data, error } = await supabase
     .from('tcg_duel_rooms')
     .select('id, room_code, host_id, game_state, created_at')
@@ -25,6 +35,7 @@ export async function fetchWaitingRooms() {
 }
 
 export async function fetchMyActiveRoom(userId) {
+  await cleanupIdlePvpRooms();
   const { data, error } = await supabase
     .from('tcg_duel_rooms')
     .select('*')

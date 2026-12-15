@@ -6,6 +6,7 @@ import {
 } from '../../services/tcgService.js';
 import { normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
 import { renderCardMiniHtml } from './tcgDeckAndShop.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 
 let activeMarketTab = 'buy'; // 'buy' | 'sell' | 'my'
 
@@ -71,7 +72,7 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
           <!-- ตัวกรอง -->
           ${activeMarketTab !== 'my' ? `
             <div class="dungeon-panel" style="padding:10px 14px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <input type="text" id="mkt-search-inp" class="dungeon-input" style="padding:7px 12px; font-size:0.8rem; flex:1; min-width:160px;" placeholder="ค้นหาชื่อการ์ด หรือชื่อผู้ขาย..." value="${searchQ.replace(/"/g, '&quot;')}" />
+              <input type="text" id="mkt-search-inp" class="dungeon-input" style="padding:7px 12px; font-size:0.8rem; flex:1; min-width:160px;" placeholder="ค้นหาชื่อการ์ด หรือชื่อผู้ขาย..." value="${escapeAttr(searchQ)}" />
               <div class="deck-pill-group">
                 ${[
                   { k: 'all', lbl: 'ทุกสี' },
@@ -117,8 +118,8 @@ export async function renderTcgMarketPane(containerEl, { profile, bundle, rpg, o
                                   onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />`
                           : iconHtml('shield', 24)}
                       </div>
-                      <b style="color:#fff; font-size:0.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.name}</b>
-                      <div style="font-size:0.68rem; color:var(--text-secondary);">ผู้ขาย: <b style="color:#cbd5e1;">${l.seller_name}</b></div>
+                      <b style="color:#fff; font-size:0.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(c.name)}</b>
+                      <div style="font-size:0.68rem; color:var(--text-secondary);">ผู้ขาย: <b style="color:#cbd5e1;">${escapeHtml(l.seller_name)}</b></div>
                       <div class="font-num" style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.75); padding:5px 8px; border-radius:8px; margin-top:auto;">
                         <span style="font-size:0.7rem; color:#94a3b8;">ราคาขาย</span>
                         <b style="color:#fcd34d; font-size:0.84rem;">${fmt(unitPrice)} MTC / ใบ</b>

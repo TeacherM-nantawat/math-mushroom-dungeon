@@ -1,6 +1,6 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
-import { startDungeonRun, sendPveCheckpoint, savePveBattleState, getActivePveRun, finishDungeonRun, claimBossDungeonDrops, recordTcgMatch } from '../../services/tcgService.js';
+import { startDungeonRun, sendPveCheckpoint, savePveBattleState, getActivePveRun, finishDungeonRun, claimBossDungeonDrops, recordTcgMatch, recordPveActionStep, verifyPveVictoryOnServer } from '../../services/tcgService.js';
 import {
   normalizeCardArtUrl, getCardArtFallbackUrl, openInteractivePackModal,
   renderTcgCardBackHtml as renderCardBackHtml,
@@ -15,6 +15,8 @@ import {
   bindHandScrollControls,
   preloadTcgDeckImages
 } from './tcgBoardUtils.js';
+import { escapeHtml } from '../../lib/sanitize.js';
+import { playSfx } from '../../lib/soundFx.js';
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
@@ -549,6 +551,13 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             bossHp: G.b.hp,
             playerMarks: G.p.marks
           });
+          await verifyPveVictoryOnServer(runId, {
+            floor: dungeon.floor,
+            turn: G.turn,
+            playerHp: G.p.hp,
+            bossHp: G.b.hp,
+            playerMarks: G.p.marks
+          });
         }
         const fin = await finishDungeonRun(runId, won);
         let bossDropRes = null;
@@ -608,6 +617,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           ? `<div style="margin-top:6px; font-size:0.78rem; color:#fde047;">ดรอปจากเด็คบอส: <b>${bossDeckDrops.map((c) => `${c.name} (${c.rarity})`).join(', ')}</b></div>`
           : '';
 
+        playSfx(won ? 'victory' : 'defeat');
         if (won) {
           await Swal.fire({
             icon: 'success',
@@ -762,6 +772,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
     // จั่วการ์ดเมื่อคลิกที่กองเด็คตอนเริ่มเทิร์น (Draw Phase)
     const performPlayerDraw = async () => {
       if (G.phase !== 'Draw' || G.ended) return;
+      playSfx('draw');
       G.anim.isDrawingFly = true;
       renderBoard();
       await sleep(430);
@@ -770,6 +781,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       drawCard('player', 1, false);
       G.phase = 'Main';
       addLog(`จั่วการ์ดเข้าสู่ Main Phase (Mana ${G.p.mana}/15)`);
+      recordPveActionStep(runId, {
+        floor: dungeon.floor, action: 'draw', turn: G.turn,
+        player_hp: G.p.hp, boss_hp: G.b.hp, player_marks: G.p.marks, mana: G.p.mana
+      });
       persistPveState();
       renderBoard();
       setTimeout(() => { G.lastDrawnUid = null; }, 1200);
@@ -777,6 +792,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
     const performPlayerOracleDiceRoll = async () => {
       if (G.phase !== 'Dice' || G.ended || G.anim.diceOverlay) return;
+      playSfx('dice');
       const pipLayouts = {
         1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
       };
@@ -1335,6 +1351,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
       triggerPlayerDomainEvent('leave_main');
       triggerPlayerDomainEvent('end_turn');
+      recordPveActionStep(runId, {
+        floor: dungeon.floor, action: 'end_turn', turn: G.turn,
+        player_hp: G.p.hp, boss_hp: G.b.hp, player_marks: G.p.marks, mana: G.p.mana
+      });
       if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
       if (G.firstPlayer === 'boss') G.turn += 1;
       G.phase = 'BossTurn';
@@ -1406,6 +1426,11 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         addLog(`${isReaction ? 'ร่าย Instant สวนกลับ' : 'ร่าย Spell'}: ${card.name}!`);
       }
 
+      recordPveActionStep(runId, {
+        floor: dungeon.floor, action: 'play_card', turn: G.turn,
+        card_code: card.card_code, mana_cost: card.mana_cost,
+        player_hp: G.p.hp, boss_hp: G.b.hp, player_marks: G.p.marks, mana: G.p.mana
+      });
       G.pendingSpell = null;
       if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
       if (isReaction && G.anim.reactionResolve) {
@@ -1611,6 +1636,15 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         addLog(`ร่าย Spell: ${card.name}`);
       }
 
+      recordPveActionStep(runId, {
+        floor: dungeon.floor, action: 'play_card', turn: G.turn,
+        card_code: card.card_code, mana_cost: card.mana_cost,
+        player_hp: G.p.hp, boss_hp: G.b.hp, player_marks: G.p.marks, mana: G.p.mana
+      });
+      recordPveActionStep(runId, {
+        floor: dungeon.floor, action: 'attack', turn: G.turn, dmg,
+        player_hp: G.p.hp, boss_hp: G.b.hp, player_marks: G.p.marks, mana: G.p.mana
+      });
       if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
       if (G.b.hp <= 0) return await endGame(true, `Combat Victory! โค่น ${G.b.name} สำเร็จ!`);
       persistPveState();
@@ -1620,6 +1654,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
     const resolveAttack = async (targetType, targetIdx = 0) => {
       const atkObj = G.selectedAttacker;
       if (!atkObj) return;
+      playSfx('attack');
       const dmg = atkObj.type === 'domain' ? G.p.atk : G.p.field[atkObj.idx].curAtk;
       const atkName = atkObj.type === 'domain' ? G.p.domain.name : G.p.field[atkObj.idx].name;
 
@@ -1741,7 +1776,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
               <button type="button" class="btn-ghost" style="padding:4px 8px;" id="btn-close-pve-log">${iconHtml('x', 14)}</button>
             </div>
             <div class="left-log-body">
-              ${G.logs.map((l, idx) => `<div class="left-log-item ${idx === 0 ? 'is-latest' : ''}">${l}</div>`).join('')}
+              ${G.logs.map((l, idx) => `<div class="left-log-item ${idx === 0 ? 'is-latest' : ''}">${escapeHtml(l)}</div>`).join('')}
             </div>
           </aside>
 
@@ -1758,7 +1793,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
                 <span class="arena-lv-badge font-num">Lv.${tcgProfile.tcg_level}</span>
               </div>
               <div class="arena-hud-meta">
-                <div class="arena-hud-name">${playerDisplayName} <span style="color:var(--arcane-gold-light);">(${G.p.domain.name})</span></div>
+                <div class="arena-hud-name">${escapeHtml(playerDisplayName)} <span style="color:var(--arcane-gold-light);">(${escapeHtml(G.p.domain.name)})</span></div>
                 <div class="arena-hp-bar">
                   <div class="arena-hp-fill is-blue" style="width:${pHpPct}%;"></div>
                   <span class="font-num">${Math.max(0, G.p.hp)} / ${G.p.maxHp}</span>
@@ -2127,6 +2162,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       if (G.phase === 'BossTurn') await runBossTurn();
       else renderBoard();
     } else {
+      await recordPveActionStep(runId, {
+        floor: dungeon.floor, action: 'start', turn: 1,
+        player_hp: G.p.hp, boss_hp: G.b.hp, player_marks: G.p.marks, mana: G.p.mana
+      });
       await persistPveState();
       if (G.firstPlayer === 'boss') await runBossTurn();
       else startPlayerTurn();

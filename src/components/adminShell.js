@@ -14,6 +14,7 @@ import {
   renderAdminWeeklyTab, renderAdminProgressTab
 } from './admin/adminClassroomTabs.js';
 import { renderAdminTcgTab } from './admin/adminTcgTab.js';
+import { escapeHtml, escapeAttr } from '../lib/sanitize.js';
 
 let activeAdminTab = 'dashboard';
 onSessionReset(() => { activeAdminTab = 'dashboard'; });
@@ -108,7 +109,7 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
               <span class="badge-arcane badge-gold">ADMIN</span>
             </div>
             <p style="font-size:0.8rem; color:var(--text-secondary);">
-              ${profile.full_name} &bull; <span class="font-num">${profile.member_id}</span> &bull; Week ${bundle.settings.current_week}
+              ${escapeHtml(profile.full_name)} &bull; <span class="font-num">${escapeHtml(profile.member_id)}</span> &bull; Week ${Number(bundle.settings.current_week)}
             </p>
           </div>
         </div>
@@ -227,14 +228,14 @@ async function renderRegistrationsTab(containerEl) {
       ? `<tr><td colspan="6" style="text-align:center; padding:18px; color:var(--text-muted);">ไม่มีคำขอสมัครใหม่</td></tr>`
       : reqs.map((r) => `
           <tr>
-            <td class="font-num" style="color:var(--spore-cyan);">${r.provisional_member_id}</td>
-            <td><b>${r.full_name}</b><br><span style="font-size:0.75rem; color:var(--text-secondary);">SID: ${r.student_sid}</span></td>
-            <td>${r.class_name} ${r.room ? `(${r.room})` : ''}</td>
-            <td class="font-num">${r.email}</td>
-            <td style="font-size:0.8rem;">${r.note || '-'}</td>
+            <td class="font-num" style="color:var(--spore-cyan);">${escapeHtml(r.provisional_member_id)}</td>
+            <td><b>${escapeHtml(r.full_name)}</b><br><span style="font-size:0.75rem; color:var(--text-secondary);">SID: ${escapeHtml(r.student_sid)}</span></td>
+            <td>${escapeHtml(r.class_name)} ${r.room ? `(${escapeHtml(r.room)})` : ''}</td>
+            <td class="font-num">${escapeHtml(r.email)}</td>
+            <td style="font-size:0.8rem;">${escapeHtml(r.note || '-')}</td>
             <td>
-              <button class="btn-arcane" style="padding:5px 10px; font-size:0.75rem;" data-approve="${r.id}">อนุมัติ & ส่งเมล</button>
-              <button class="btn-danger-outline" style="padding:5px 8px; font-size:0.75rem;" data-reject="${r.id}">ปฏิเสธ</button>
+              <button class="btn-arcane" style="padding:5px 10px; font-size:0.75rem;" data-approve="${escapeAttr(r.id)}">อนุมัติ & ส่งเมล</button>
+              <button class="btn-danger-outline" style="padding:5px 8px; font-size:0.75rem;" data-reject="${escapeAttr(r.id)}">ปฏิเสธ</button>
             </td>
           </tr>
         `).join('');
@@ -243,14 +244,14 @@ async function renderRegistrationsTab(containerEl) {
       ? `<tr><td colspan="5" style="text-align:center; padding:16px; color:var(--text-muted);">ไม่มีคำขอรีเซ็ตรหัสผ่าน</td></tr>`
       : pwrReqs.map((pr) => `
           <tr>
-            <td class="font-num" style="color:var(--arcane-gold-light);">${pr.member_id || '-'}</td>
-            <td><b>${pr.full_name || '-'}</b><br><span class="font-num" style="font-size:0.74rem; color:var(--text-secondary);">${pr.email || '-'}</span></td>
-            <td style="font-size:0.78rem;">${pr.note || '-'}</td>
+            <td class="font-num" style="color:var(--arcane-gold-light);">${escapeHtml(pr.member_id || '-')}</td>
+            <td><b>${escapeHtml(pr.full_name || '-')}</b><br><span class="font-num" style="font-size:0.74rem; color:var(--text-secondary);">${escapeHtml(pr.email || '-')}</span></td>
+            <td style="font-size:0.78rem;">${escapeHtml(pr.note || '-')}</td>
             <td class="font-num" style="font-size:0.74rem;">${new Date(pr.created_at).toLocaleString('th-TH')}</td>
             <td>
               <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                ${pr.matched_user_id ? `<button class="btn-gold" style="padding:5px 10px; font-size:0.74rem;" data-pwr-reset="${pr.id}" data-uid="${pr.matched_user_id}" data-email="${pr.email}" data-mid="${pr.member_id}" data-name="${pr.full_name}">ตั้งรหัสใหม่ & ส่งเมล</button>` : '<span class="badge-arcane badge-danger">ไม่พบบัญชีในระบบ</span>'}
-                <button class="btn-ghost" style="padding:5px 9px; font-size:0.72rem;" data-pwr-done="${pr.id}">ปิดคำขอ</button>
+                ${pr.matched_user_id ? `<button class="btn-gold" style="padding:5px 10px; font-size:0.74rem;" data-pwr-reset="${escapeAttr(pr.id)}" data-uid="${escapeAttr(pr.matched_user_id)}" data-email="${escapeAttr(pr.email)}" data-mid="${escapeAttr(pr.member_id)}" data-name="${escapeAttr(pr.full_name)}">ตั้งรหัสใหม่ & ส่งเมล</button>` : '<span class="badge-arcane badge-danger">ไม่พบบัญชีในระบบ</span>'}
+                <button class="btn-ghost" style="padding:5px 9px; font-size:0.72rem;" data-pwr-done="${escapeAttr(pr.id)}">ปิดคำขอ</button>
               </div>
             </td>
           </tr>
@@ -465,26 +466,26 @@ async function renderRegistrationsTab(containerEl) {
       document.getElementById('adm-mem-count').textContent = String(filtered.length);
       document.getElementById('adm-mem-tbody').innerHTML = filtered.map((m) => `
         <tr style="${m.status === 'suspended' ? 'opacity:0.65;' : ''}">
-          <td class="font-num" style="color:var(--arcane-gold-light);">${m.member_id}</td>
+          <td class="font-num" style="color:var(--arcane-gold-light);">${escapeHtml(m.member_id)}</td>
           <td>
-            <b>${m.full_name}</b>
-            ${m.nickname ? `<span style="color:var(--spore-cyan); font-size:0.78rem;">(${m.nickname})</span>` : ''}
-            ${m.student_sid ? `<div class="font-num" style="font-size:0.7rem; color:var(--text-muted);">SID: ${m.student_sid}</div>` : ''}
+            <b>${escapeHtml(m.full_name)}</b>
+            ${m.nickname ? `<span style="color:var(--spore-cyan); font-size:0.78rem;">(${escapeHtml(m.nickname)})</span>` : ''}
+            ${m.student_sid ? `<div class="font-num" style="font-size:0.7rem; color:var(--text-muted);">SID: ${escapeHtml(m.student_sid)}</div>` : ''}
           </td>
-          <td>${m.class_name} ${m.room || ''}</td>
-          <td class="font-num" style="font-size:0.78rem;">${m.email}</td>
+          <td>${escapeHtml(m.class_name)} ${escapeHtml(m.room || '')}</td>
+          <td class="font-num" style="font-size:0.78rem;">${escapeHtml(m.email)}</td>
           <td>
-            ${m.role}
+            ${escapeHtml(m.role)}
             ${m.status === 'suspended' ? '<span class="badge-arcane badge-danger" style="margin-left:4px;">ระงับ</span>' : ''}
-            ${m.role === 'student' ? `<br><button class="badge-arcane ${m.use_academic !== false ? 'badge-cyan' : 'badge-gold'}" style="cursor:pointer; margin-top:3px;" data-toggle-acad="${m.id}" data-cur="${m.use_academic !== false}">${m.use_academic !== false ? 'ใช้ผลการเรียน' : 'ไม่ใช้ผลเรียน (ทดลอง)'}</button>` : ''}
+            ${m.role === 'student' ? `<br><button class="badge-arcane ${m.use_academic !== false ? 'badge-cyan' : 'badge-gold'}" style="cursor:pointer; margin-top:3px;" data-toggle-acad="${escapeAttr(m.id)}" data-cur="${m.use_academic !== false}">${m.use_academic !== false ? 'ใช้ผลการเรียน' : 'ไม่ใช้ผลเรียน (ทดลอง)'}</button>` : ''}
           </td>
           <td>
             <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
-              ${m.has_pin ? `<button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-reset-pin="${m.id}" data-name="${m.full_name}">รีเซ็ต PIN</button>` : '<span style="font-size:0.72rem;color:var(--text-muted);">ยังไม่ตั้ง PIN</span>'}
+              ${m.has_pin ? `<button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-reset-pin="${escapeAttr(m.id)}" data-name="${escapeAttr(m.full_name)}">รีเซ็ต PIN</button>` : '<span style="font-size:0.72rem;color:var(--text-muted);">ยังไม่ตั้ง PIN</span>'}
               ${m.role === 'student' ? `
-                <button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-reset-pass-uid="${m.id}" data-email="${m.email}" data-mid="${m.member_id}" data-name="${m.full_name}">รีเซ็ตรหัส</button>
-                <button class="btn-arcane" style="padding:4px 8px; font-size:0.72rem;" data-edit-member="${m.id}">แก้ไข</button>
-                <button class="${m.status === 'suspended' ? 'btn-gold' : 'btn-danger-outline'}" style="padding:4px 8px; font-size:0.72rem;" data-toggle-status="${m.id}" data-cur-status="${m.status || 'active'}">
+                <button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-reset-pass-uid="${escapeAttr(m.id)}" data-email="${escapeAttr(m.email)}" data-mid="${escapeAttr(m.member_id)}" data-name="${escapeAttr(m.full_name)}">รีเซ็ตรหัส</button>
+                <button class="btn-arcane" style="padding:4px 8px; font-size:0.72rem;" data-edit-member="${escapeAttr(m.id)}">แก้ไข</button>
+                <button class="${m.status === 'suspended' ? 'btn-gold' : 'btn-danger-outline'}" style="padding:4px 8px; font-size:0.72rem;" data-toggle-status="${escapeAttr(m.id)}" data-cur-status="${escapeAttr(m.status || 'active')}">
                   ${m.status === 'suspended' ? 'ปลดระงับ' : 'ระงับบัญชี'}
                 </button>
               ` : ''}
@@ -587,10 +588,10 @@ async function renderAdminAuditTab(containerEl) {
       document.getElementById('adm-audit-tbody').innerHTML = list.map((l) => `
         <tr>
           <td class="font-num" style="font-size:0.74rem; white-space:nowrap;">${new Date(l.created_at).toLocaleString('th-TH')}</td>
-          <td>${l.admin_name || 'Admin'}</td>
-          <td><span class="badge-arcane badge-violet font-num">${l.action_type}</span></td>
-          <td><b>${l.target_info || '-'}</b></td>
-          <td style="font-size:0.8rem; color:#cbd5e1;">${l.detail || '-'}</td>
+          <td>${escapeHtml(l.admin_name || 'Admin')}</td>
+          <td><span class="badge-arcane badge-violet font-num">${escapeHtml(l.action_type)}</span></td>
+          <td><b>${escapeHtml(l.target_info || '-')}</b></td>
+          <td style="font-size:0.8rem; color:#cbd5e1;">${escapeHtml(l.detail || '-')}</td>
         </tr>
       `).join('') || '<tr><td colspan="5" style="text-align:center; padding:18px; color:var(--text-muted);">ยังไม่มีประวัติการทำงาน</td></tr>';
     };

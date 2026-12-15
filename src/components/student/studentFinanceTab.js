@@ -1,5 +1,6 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 import { getBankBundle, doBankTx, doTransferMoney, doRequestLoan, doGuarantorAction, doPayDebt } from '../../services/financeService.js';
 
 function bindCommaNumberInput(el) {
@@ -117,12 +118,12 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
               b.requestsToMe.map((r) => `
                 <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.65); border:1px solid rgba(245,158,11,0.35); border-radius:10px; padding:10px 12px;">
                   <div>
-                    <b style="color:#fff;">${r.borrowerName}</b> <span class="font-num" style="font-size:0.75rem; color:var(--text-secondary);">(${r.ref_code})</span>
+                    <b style="color:#fff;">${escapeHtml(r.borrowerName)}</b> <span class="font-num" style="font-size:0.75rem; color:var(--text-secondary);">(${escapeHtml(r.ref_code)})</span>
                     <div class="font-num" style="color:#fca5a5; font-weight:700;">ขอกู้ ${fmt(r.amount)} MTB <span style="font-weight:400; font-size:0.74rem; color:#cbd5e1;">(${r.term_weeks || 4} สัปดาห์ · งวดละ ${fmt(r.weekly_payment || 0)} MTB)</span></div>
                   </div>
                   <div style="display:flex; gap:6px;">
-                    <button class="btn-arcane" style="padding:6px 12px; font-size:0.78rem;" data-gua-id="${r.id}" data-gua-act="true">อนุมัติ</button>
-                    <button class="btn-danger-outline" style="padding:6px 10px; font-size:0.78rem;" data-gua-id="${r.id}" data-gua-act="false">ปฏิเสธ</button>
+                    <button class="btn-arcane" style="padding:6px 12px; font-size:0.78rem;" data-gua-id="${escapeAttr(r.id)}" data-gua-act="true">อนุมัติ</button>
+                    <button class="btn-danger-outline" style="padding:6px 10px; font-size:0.78rem;" data-gua-id="${escapeAttr(r.id)}" data-gua-act="false">ปฏิเสธ</button>
                   </div>
                 </div>
               `).join('')}
@@ -134,10 +135,10 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
               b.myLoans.map((l) => `
                 <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px;">
                   <div>
-                    <b class="font-num" style="color:#fff;">${fmt(l.amount)} MTB</b> <span style="font-size:0.75rem; color:var(--text-secondary);">(${l.ref_code} · ${l.term_weeks || 4} สัปดาห์ · ${fmt(l.weekly_payment || 0)} MTB/wk)</span>
-                    <div style="font-size:0.75rem; color:var(--text-secondary);">ผู้ค้ำ: ${l.guarantorName}</div>
+                    <b class="font-num" style="color:#fff;">${fmt(l.amount)} MTB</b> <span style="font-size:0.75rem; color:var(--text-secondary);">(${escapeHtml(l.ref_code)} · ${l.term_weeks || 4} สัปดาห์ · ${fmt(l.weekly_payment || 0)} MTB/wk)</span>
+                    <div style="font-size:0.75rem; color:var(--text-secondary);">ผู้ค้ำ: ${escapeHtml(l.guarantorName)}</div>
                   </div>
-                  <span class="badge-arcane ${l.status.includes('ไม่อนุมัติ') ? 'badge-danger' : (l.status === 'ธนาคารอนุมัติ' ? 'badge-cyan' : 'badge-gold')}">${l.status}</span>
+                  <span class="badge-arcane ${l.status.includes('ไม่อนุมัติ') ? 'badge-danger' : (l.status === 'ธนาคารอนุมัติ' ? 'badge-cyan' : 'badge-gold')}">${escapeHtml(l.status)}</span>
                 </div>
               `).join('')}
           </div>

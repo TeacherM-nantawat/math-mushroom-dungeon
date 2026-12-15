@@ -4,6 +4,7 @@ import Swal from 'sweetalert2';
 import { supabase } from './lib/supabaseClient.js';
 import { initGlobalCustomSelects } from './lib/customSelect.js';
 import { initPwaInstall } from './lib/pwaInstall.js';
+import { initGlobalSfxClickFeedback } from './lib/soundFx.js';
 import { getCurrentProfile, logoutUser } from './services/authService.js';
 import { renderLoginView, promptTwoFactorPinModal } from './components/loginView.js';
 import { renderAdminShell } from './components/adminShell.js';
@@ -115,6 +116,7 @@ async function bootstrap() {
   setAmbientWorldMode('real');
   initGlobalCustomSelects();
   initPwaInstall();
+  initGlobalSfxClickFeedback();
   const { data } = await supabase.auth.getSession();
   if (data.session?.user) {
     await handleUserAuthenticated(data.session.user);

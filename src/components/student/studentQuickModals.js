@@ -3,6 +3,9 @@ import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { normalizeDriveImageUrl, getDriveFallbackUrl } from '../../lib/driveUtils.js';
 import { isAppInstalled, promptAddToHomeScreen } from '../../lib/pwaInstall.js';
 import { prepareUploadPayload } from '../../lib/imageUtils.js';
+import { escapeHtml } from '../../lib/sanitize.js';
+import { playSfx } from '../../lib/soundFx.js';
+import { openRealWorldTourModal } from './onboardingGuide.js';
 import {
   performDailyCheckin,
   getShopBundle,
@@ -27,6 +30,7 @@ export function mountQuickActionFab({ profile, rpg, checkin, onReload }) {
       <button class="quick-fab-item fab-color-shop" data-qact="shop" data-label="ร้านค้าสหกรณ์" aria-label="ร้านค้าสหกรณ์">${iconHtml('store', 20)}</button>
       <button class="quick-fab-item fab-color-special" data-qact="special" data-label="ส่งงานพิเศษ" aria-label="ส่งงานพิเศษ">${iconHtml('star', 20)}</button>
       <button class="quick-fab-item fab-color-history" data-qact="history" data-label="ประวัติกิจกรรม" aria-label="ประวัติกิจกรรม">${iconHtml('history', 20)}</button>
+      <button class="quick-fab-item fab-color-history" data-qact="tour" data-label="สอนใช้งานทีละขั้น" aria-label="สอนใช้งานทีละขั้น">${iconHtml('compass', 20)}</button>
       <button class="quick-fab-item fab-color-guide" data-qact="guide" data-label="คู่มือนักเรียน" aria-label="คู่มือนักเรียน">${iconHtml('book-open', 20)}</button>
       ${!isAppInstalled() ? `<button class="quick-fab-item fab-color-install" data-qact="install" data-label="เพิ่มลงหน้าจอหลัก" aria-label="เพิ่มลงหน้าจอหลัก">${iconHtml('smartphone', 20)}</button>` : ''}
     </div>
@@ -53,6 +57,7 @@ export function mountQuickActionFab({ profile, rpg, checkin, onReload }) {
       if (act === 'shop') openShopModal(profile, rpg, onReload);
       if (act === 'special') openSpecialWorkModal(profile, onReload);
       if (act === 'history') openHistoryModal(profile);
+      if (act === 'tour') openRealWorldTourModal(profile, profile?.use_academic !== false);
       if (act === 'guide') openDungeonManualModal(rpg, onReload);
       if (act === 'install') promptAddToHomeScreen();
     };
@@ -135,6 +140,7 @@ export async function openCheckinModal(checkin, onReload) {
   try {
     const res = await performDailyCheckin();
     document.getElementById('global-loader').style.display = 'none';
+    playSfx('coin');
     await Swal.fire('เช็คอินสำเร็จ', res.message, 'success');
     onReload();
   } catch (err) {
@@ -278,6 +284,7 @@ export async function openShopModal(profile, rpg, onReload) {
             try {
               const out = await buyShopItem(buyItem, Number(qRes.value));
               document.getElementById('global-loader').style.display = 'none';
+              playSfx(out.luck_win === false ? 'defeat' : 'coin');
               await Swal.fire(out.luck_win === false ? 'พลาดโอกาส' : 'สำเร็จ', out.message, out.luck_win === false ? 'info' : 'success');
               onReload();
             } catch (err) {
@@ -355,7 +362,7 @@ export async function openSpecialWorkModal(profile, onReload) {
               <b>${new Date(s.submitted_at).toLocaleDateString('th-TH')}</b>
               <span class="badge-arcane ${s.status === 'ผ่านแล้ว' ? 'badge-cyan' : 'badge-gold'}">${s.status} ${s.points_awarded ? `(+${s.points_awarded} พอยต์)` : ''}</span>
             </div>
-            <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:4px;">${s.comment || '-'}</div>
+            <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:4px;">${escapeHtml(s.comment || '-')}</div>
           </div>
         `).join('');
     Swal.fire({ title: 'สถานะงานพิเศษของฉัน', html: `<div style="max-height:48vh; overflow-y:auto;">${html}</div>` });
@@ -503,10 +510,10 @@ export async function openHistoryModal(profile) {
           <div class="activity-log-item">
             <div class="activity-log-main">
               <div class="activity-log-meta">
-                <span class="badge-arcane ${badgeCls} log-cat-badge">${l.category}</span>
+                <span class="badge-arcane ${badgeCls} log-cat-badge">${escapeHtml(l.category)}</span>
                 <span class="font-num log-time-text">${formatShortDate(l.created_at)}</span>
               </div>
-              <div class="log-detail-text">${l.detail}</div>
+              <div class="log-detail-text">${escapeHtml(l.detail)}</div>
             </div>
             <div class="font-num log-amount-val ${amt > 0 ? 'is-pos' : (amt < 0 ? 'is-neg' : 'is-zero')}" title="ยอดเต็ม: ${fullExact}">
               ${compactTxt}
@@ -558,14 +565,14 @@ export async function openHistoryModal(profile) {
   }
 }
 
-// 6. คู่มือนักเรียนฉบับใหม่ (อัปเดตตามระบบ v1.0.0 ทั้งหมด)
+// 6. คู่มือนักเรียนฉบับสมบูรณ์ (อัปเดตครอบคลุมทุกระบบใน v1.0.0+)
 export async function openDungeonManualModal(rpg, onReload) {
   if (!rpg.has_manual) {
     const buy = await Swal.fire({
       title: 'คู่มือนักผจญภัย (Dungeon Guide)',
       html: `
         <p style="font-size:0.88rem; line-height:1.6;">
-          ปลดล็อกคู่มือลับประจำดันเจี้ยนเห็ดคณิตศาสตร์ฉบับสมบูรณ์ (v1.0.0) รวมกติกาธนาคารแบบใหม่, ตลาดหุ้น 8 ตัว, ระบบพลังงานขั้นบันได, การตัดรอบศุกร์ 17:00 น. และพื้นฐาน Math TCG<br>
+          ปลดล็อกคัมภีร์ประจำดันเจี้ยนเห็ดคณิตศาสตร์ฉบับสมบูรณ์ รวมกติกาธนาคาร, ตลาดหุ้น 8 ตัว, แผนที่ธุรกิจ, การตัดรอบศุกร์ 17:00 น., สถานะติดลบ และกติกา Math World & Math TCG<br>
           <b style="color:#fcd34d;">ซื้อครั้งเดียว อ่านได้ตลอดไป (ราคา 500 MTB)</b>
         </p>
       `,
@@ -578,6 +585,7 @@ export async function openDungeonManualModal(rpg, onReload) {
     try {
       await buyStudentManual();
       document.getElementById('global-loader').style.display = 'none';
+      playSfx('coin');
       onReload();
     } catch (err) {
       document.getElementById('global-loader').style.display = 'none';
@@ -585,30 +593,58 @@ export async function openDungeonManualModal(rpg, onReload) {
     }
   }
 
+  const sec = (color, title, body) => `
+    <div style="background:rgba(7,10,16,0.72); border:1px solid ${color}44; border-left:3px solid ${color}; border-radius:12px; padding:10px 12px; margin-bottom:9px;">
+      <h4 style="color:${color}; font-size:0.88rem; margin-bottom:4px;">${title}</h4>
+      <div style="color:#e2e8f0; font-size:0.8rem; line-height:1.58;">${body}</div>
+    </div>
+  `;
+
   Swal.fire({
-    title: 'คัมภีร์นักผจญภัย Math Mushroom Dungeon v1.0.0',
+    title: 'คัมภีร์นักผจญภัย Math Mushroom Dungeon',
     html: `
-      <div style="text-align:left; font-size:0.84rem; line-height:1.65; max-height:60vh; overflow-y:auto; padding-right:8px;">
-        <h4 style="color:#2dd4bf; margin-bottom:4px;">1. การเข้าสู่ระบบและความปลอดภัย</h4>
-        <p style="margin-bottom:10px;">เข้าเล่นผ่านอีเมลและรหัสผ่านที่ครูลงทะเบียนให้ พร้อมรหัสผ่านชั้นที่ 2 (2FA PIN 6 หลัก) ที่เข้ารหัสปลอดภัยบนเซิร์ฟเวอร์</p>
+      <div style="text-align:left; max-height:62vh; overflow-y:auto; padding-right:6px;">
+        ${sec('#2dd4bf', '1. บัญชี ความปลอดภัย (2FA PIN) & การแจ้งเตือน', `
+          &bull; เข้าสู่ระบบด้วยอีเมล + รหัสผ่าน และยืนยัน <b>PIN 6 หลัก</b><br>
+          &bull; สามารถติ๊ก <b>"จำเครื่องส่วนตัว 12 ชม."</b> เฉพาะมือถือ/คอมพ์ส่วนตัว (ห้ามติ๊กบนคอมพ์ห้องเรียน)<br>
+          &bull; แก้ชื่อเล่น/ชื่อภาษาอังกฤษ/รหัสผ่าน/PIN ได้ที่ปุ่มบนหน้าโปรไฟล์ และกดรูปกระดิ่งเพื่อเปิด <b>แจ้งเตือนขึ้นหน้าจอ</b>
+        `)}
 
-        <h4 style="color:#2dd4bf; margin-bottom:4px;">2. ระบบตัดรอบอัตโนมัติทุกวันศุกร์ 17:00 น.</h4>
-        <p style="margin-bottom:10px;">ทุกวันศุกร์เวลา 17:00 น. ระบบจะโอนเงินเดือน หักค่าใช้จ่าย/ฝากประจำ/หนี้สิน/บำนาญ จ่ายรายได้ธุรกิจส่วนตัว คำนวณดอกเบี้ยธนาคาร (ออมทรัพย์ 1.5%, ฝากประจำ 4%, ดอกเบี้ยเงินกู้ 7%) ฟื้นพลังงานพื้นฐาน +10 และรีเซ็ตไพ่โชคชะตาให้อัตโนมัติ</p>
+        ${sec('#38bdf8', '2. ผลการเรียน งานสั่ง งานพิเศษ & พอยต์สเตตัส', `
+          &bull; ส่งงานผ่านแท็บ <b>ผลการเรียน</b> (รูปภาพจะถูกย่อขนาดอัตโนมัติก่อนส่งเข้า Google Drive)<br>
+          &bull; <b>งานพิเศษ</b> และ <b>เช็คอินรายวัน 30 วัน</b> ช่วยหา <b>พอยต์อัปเกรด</b> (1 พอยต์ = +1 สถานะ หรือแลกเงิน <b>1,000 MTB</b>)<br>
+          &bull; <b>ระวังสถานะติดลบ!</b> หากพลังงานหรือค่าใดติดลบ ระบบจะดึงพอยต์และเงินสดมารักษาอัตโนมัติ
+        `)}
 
-        <h4 style="color:#2dd4bf; margin-bottom:4px;">3. สายอาชีพและการใช้พลังงานขั้นบันได</h4>
-        <p style="margin-bottom:10px;">ยิ่งเลื่อนขั้นอาชีพสูงขึ้น จะใช้พลังงานต่อครั้งมากขึ้น (ขั้น 1 = 5, ขั้น 2 = 8, ขั้น 3 = 12, ขั้น 4+ = 16 พลังงาน) แต่ค่าโชคช่วยเพิ่ม % โอกาสสำเร็จในวงล้อ</p>
+        ${sec('#fcd34d', '3. ระบบตัดรอบอัตโนมัติทุกวันศุกร์ 17:00 น.', `
+          &bull; โอนเงินเดือนอาชีพ + รายได้ธุรกิจส่วนตัว (Passive Income)<br>
+          &bull; หักฝากประจำอัตโนมัติ, ค่างวดหนี้สิน, กองทุนบำนาญ และภาษีอาชีพ<br>
+          &bull; คำนวณดอกเบี้ย (ออมทรัพย์ +1.5%, ฝากประจำ +4%, หนี้สิน +7%) ฟื้นพลังงาน +10 และรีเซ็ตสิทธิ์ไพ่โชคชะตา
+        `)}
 
-        <h4 style="color:#2dd4bf; margin-bottom:4px;">4. ธนาคารกลาง (ฝากประจำรูปแบบเดียว)</h4>
-        <p style="margin-bottom:10px;">ฝาก-ถอน ใช้ 1 พลังงาน, โอนเงินใช้ 2 พลังงาน + ค่าธรรมเนียม 2% (เข้ากองทุนห้องเรียน), ขอกู้ใช้ 3 พลังงาน (ต้องมีเพื่อนค้ำประกัน) บัญชี <b>ฝากประจำ</b> มีรูปแบบเดียวทั้งหมด รับดอกเบี้ยสูง 4% และปลดล็อกถอนได้ตั้งแต่สัปดาห์ที่ 12 เป็นต้นไป</p>
+        ${sec('#a78bfa', '4. สายอาชีพ & วงล้อเลื่อนขั้น', `
+          &bull; ดูเส้นทางได้จากปุ่ม <b>ผังสายอาชีพ (Flowchart)</b><br>
+          &bull; ใช้พลังงานต่อครั้งตามระดับขั้น: ขั้น 1 = <b>5</b>, ขั้น 2 = <b>8</b>, ขั้น 3 = <b>12</b>, ขั้น 4+ = <b>16+ พลังงาน</b><br>
+          &bull; ค่า <b>โชค (Luck)</b> ยิ่งสูง ยิ่งเพิ่ม % โอกาสหมุนวงล้อเลื่อนขั้นสำเร็จ
+        `)}
 
-        <h4 style="color:#2dd4bf; margin-bottom:4px;">5. ตลาดหุ้น 8 ตัว (สุ่มอัตโนมัติ พุธ & อาทิตย์)</h4>
-        <p style="margin-bottom:10px;">มีหุ้นไทย, หุ้นโลก, กองทุน ETF และคริปโต รวม 8 ตัว ราคาจะปรับผันผวนอัตโนมัติทุกวันพุธและวันอาทิตย์ เทรดซื้อ/ขายใช้ 2 พลังงาน และหักภาษีกำไร 5% เข้ากองทุนห้องเรียน</p>
+        ${sec('#60a5fa', '5. ธนาคารกลาง & กองทุนสวัสดิการห้องเรียน', `
+          &bull; <b>ฝาก/ถอน:</b> 1 พลังงาน (ฝากประจำดอกเบี้ยสูง 4% ปลดล็อกถอนสัปดาห์ที่ 12)<br>
+          &bull; <b>โอนเงิน:</b> 2 พลังงาน + ค่าธรรมเนียม 2% เข้ากองทุนห้องเรียน<br>
+          &bull; <b>ขอกู้เงิน:</b> 3 พลังงาน (เลือกผ่อน 2–12 สัปดาห์ ดอกเบี้ย 7%/wk ต้องให้เพื่อนกดค้ำประกัน + ครูอนุมัติ)
+        `)}
 
-        <h4 style="color:#2dd4bf; margin-bottom:4px;">6. ธุรกิจส่วนตัว & งานพิเศษ</h4>
-        <p style="margin-bottom:10px;">ซื้อแฟรนไชส์ใช้ 3 พลังงาน (เซ้งคืนได้ 80% ใช้ 1 พลังงาน) หากสเตตัสติดลบ ระบบจะดึงพอยต์และเงินสดมาฟื้นฟูอัตโนมัติ และหากไม่พอต้องส่งงานพิเศษเพื่อรับพอยต์ (1 พอยต์ แลกเงินสดได้ 1,000 MTB)</p>
+        ${sec('#10b981', '6. ตลาดหุ้น 8 ตัว, แผนที่ธุรกิจ & เสี่ยงโชค', `
+          &bull; <b>ตลาดหุ้น 8 ตัว:</b> ราคาปรับอัตโนมัติทุก <b>วันพุธ & วันอาทิตย์</b> มีกราฟแท่งเทียนให้วิเคราะห์ เทรดใช้ 2 พลังงาน (ขายกำไรหักภาษี 5% เข้ากองทุน)<br>
+          &bull; <b>แผนที่เมืองธุรกิจ:</b> เดินดู 4 โซน ใส่ตะกร้าลงทุนหลายสาขาพร้อมกันได้ (ซื้อใช้ 3 พลังงาน/สาขา, เซ้งคืนได้ 80% ใช้ 1 พลังงาน)<br>
+          &bull; <b>เสี่ยงโชค:</b> เปิดไพ่โชคชะตาฟรีสัปดาห์ละ 1 ใบ และซื้อสลากห้องเรียนใบละ 80 MTB (หักภาษีรางวัล 0.5%)
+        `)}
 
-        <h4 style="color:#fcd34d; margin-bottom:4px;">7. โลกเกมพักผ่อน: Math World & Math TCG</h4>
-        <p>แยกสกุลเงินเป็น <b>MTC (แมตคอย)</b> สามารถเติมเงิน MTB เข้าเกมได้ (มีกฎกันล้มละลาย) เลือกคลาสตัวละคร และเล่น Math TCG เพื่อคลายเครียด (ชนะเกมฟื้น +1 ความสุขในโลกจริง สูงสุดวันละ 2 ครั้ง)</p>
+        ${sec('#f472b6', '7. โลกเกม Math World & Math TCG (+ความสุขโลกจริง)', `
+          &bull; แยกสกุลเงินเป็น <b>แมตคอย (MTC)</b> เติมจาก MTB ได้ (ต้องเหลือเงินสด ≥ 500 MTB และหนี้ ≤ 10,000 MTB)<br>
+          &bull; เลือก <b>คลาสตัวละคร</b> (มีผลเฉพาะ PvE & ร้านค้า, ไม่มีผลใน PvP), สะสม Stamina 20/วัน, จัดเด็ค 40 ใบ + Domain 1 ใบ<br>
+          &bull; เล่นชนะในดันเจี้ยนหรือ PvP ได้รับ <b>+1 ความสุขในโลกจริง</b> (สูงสุดวันละ 2 ครั้ง) และเปิด–ปิดเสียงประกอบได้ที่มุมขวาบน!
+        `)}
       </div>
     `,
     customClass: { popup: 'swal-wide' },

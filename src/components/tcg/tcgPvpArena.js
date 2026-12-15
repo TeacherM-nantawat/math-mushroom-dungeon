@@ -26,6 +26,8 @@ import {
 } from './tcgPackOpener.js';
 import { COIN_HEADS_IMAGE_URL, COIN_TAILS_IMAGE_URL } from './tcgDungeonBattle.js';
 import { recordTcgMatch, claimPvpMatchReward } from '../../services/tcgService.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
+import { playSfx } from '../../lib/soundFx.js';
 
 let activeRoomUnsub = null;
 let activeLobbyUnsub = null;
@@ -144,7 +146,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(7,10,16,0.65); border:1px solid var(--border-arcane); border-radius:12px; padding:12px 14px;">
                   <div>
                     <b class="font-num" style="color:var(--arcane-gold-light); font-size:1rem;">${r.room_code}</b>
-                    <div style="font-size:0.78rem; color:var(--text-secondary);">ผู้สร้างห้อง: <b>${r.game_state?.hostName || 'นักผจญภัย'}</b></div>
+                    <div style="font-size:0.78rem; color:var(--text-secondary);">ผู้สร้างห้อง: <b>${escapeHtml(r.game_state?.hostName || 'นักผจญภัย')}</b></div>
                   </div>
                   <button class="btn-arcane" style="padding:7px 14px; font-size:0.8rem;" ${!canEnterPvp || r.host_id === profile.id ? 'disabled' : ''} data-join-code="${r.room_code}">
                     ${r.host_id === profile.id ? 'ห้องของคุณ' : `ท้าดวลเลย! (${PVP_ENTRY_MTC.toLocaleString()} MTC · ${PVP_ENTRY_ENERGY}⚡)`}
@@ -428,6 +430,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
         }
         cleanupSubscriptions();
         const iWon = room.winner_id === profile.id;
+        playSfx(iWon ? 'victory' : 'defeat');
         let relaxBonus = 0;
         if (!savedPvpMatchIds.has(room.id) && room.game_state?.players) {
           savedPvpMatchIds.add(room.id);
@@ -513,14 +516,14 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
         if (coinState.status === 'choosing') {
           coinStatusHtml = myRole === 'guest'
             ? `<span style="color:#fcd34d;">เลือกทาย <b>หัว</b> หรือ <b>ก้อย</b> (ทายถูก = ได้สิทธิ์เริ่มก่อน!)</span>`
-            : `<span style="color:#38bdf8;">กำลังรอ <b>${opp.name}</b> เลือกทาย หัว / ก้อย...</span>`;
+            : `<span style="color:#38bdf8;">กำลังรอ <b>${escapeHtml(opp.name)}</b> เลือกทาย หัว / ก้อย...</span>`;
         } else if (coinState.status === 'spinning') {
           const pickTh = coinState.picked === 'heads' ? 'หัว' : 'ก้อย';
-          coinStatusHtml = `<span style="color:#38bdf8;"><b>${coinState.chooserName}</b> เลือก "${pickTh}" — กำลังทอยเหรียญ...</span>`;
+          coinStatusHtml = `<span style="color:#38bdf8;"><b>${escapeHtml(coinState.chooserName)}</b> เลือก "${pickTh}" — กำลังทอยเหรียญ...</span>`;
         } else if (coinState.status === 'landed') {
           const outTh = coinState.outcome === 'heads' ? 'หัว' : 'ก้อย';
           const iStartFirst = firstRole === myRole;
-          coinStatusHtml = `<span style="color:${iStartFirst ? '#10b981' : '#fcd34d'};">ออก "${outTh}"! <b>${coinState.firstPlayerName || firstPlayerName}</b> ได้สิทธิ์เริ่มก่อน!</span>`;
+          coinStatusHtml = `<span style="color:${iStartFirst ? '#10b981' : '#fcd34d'};">ออก "${outTh}"! <b>${escapeHtml(coinState.firstPlayerName || firstPlayerName)}</b> ได้สิทธิ์เริ่มก่อน!</span>`;
         }
 
         const coinOverlayHtml = showCoinModal ? `
@@ -529,7 +532,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
               <h3 style="color:var(--arcane-gold-light); margin-bottom:6px;">ทอยเหรียญตัดสินผู้เริ่มก่อน</h3>
               <div class="coin-toss-stage">
                 <p style="font-size:0.8rem; color:var(--text-secondary);">
-                  ${me.name} <b style="color:#f59e0b;">VS</b> ${opp.name}
+                  ${escapeHtml(me.name)} <b style="color:#f59e0b;">VS</b> ${escapeHtml(opp.name)}
                 </p>
                 <div class="coin-3d-wrap">
                   <div id="pvp-coin-disc" class="coin-3d-disc ${coinDiscCls}">
@@ -572,7 +575,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           <div class="dungeon-panel fade-in" style="text-align:center;">
             <h3 style="color:var(--arcane-gold-light); margin-bottom:6px;">ช่วงเตรียมเกม (Mulligan)</h3>
             <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:14px;">
-              สุ่มผู้ได้สิทธิ์เริ่มก่อน: <b style="color:#2dd4bf;">${firstPlayerName}</b><br>
+              สุ่มผู้ได้สิทธิ์เริ่มก่อน: <b style="color:#2dd4bf;">${escapeHtml(firstPlayerName)}</b><br>
               ${myDone ? 'คุณเลือกเสร็จแล้ว กำลังรอคู่ต่อสู้ตัดสินใจ...' : 'แตะการ์ดที่ต้องการเปลี่ยนให้ลอยขึ้น (หากเปลี่ยน จะสลับสิทธิ์เริ่มก่อนให้อีกฝ่าย)'}
             </p>
             <div class="tcg-mulligan-grid" style="margin-bottom:16px;">
@@ -763,7 +766,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
               <button type="button" class="btn-ghost" style="padding:4px 8px;" id="btn-close-pvp-log">${iconHtml('x', 14)}</button>
             </div>
             <div class="left-log-body">
-              ${logsArr.map((l, idx) => `<div class="left-log-item ${idx === 0 ? 'is-latest' : ''}">${l}</div>`).join('')}
+              ${logsArr.map((l, idx) => `<div class="left-log-item ${idx === 0 ? 'is-latest' : ''}">${escapeHtml(l)}</div>`).join('')}
             </div>
           </aside>
 
@@ -774,7 +777,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                 <span class="arena-lv-badge font-num">YOU</span>
               </div>
               <div class="arena-hud-meta">
-                <div class="arena-hud-name">${me.name}</div>
+                <div class="arena-hud-name">${escapeHtml(me.name)}</div>
                 <div class="arena-hp-bar">
                   <div class="arena-hp-fill is-blue" style="width:${myHpPct}%;"></div>
                   <span class="font-num">${Math.max(0, me.hp)} / ${me.maxHp}</span>
@@ -794,7 +797,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
               <div class="arena-hud-box is-boss ${selectedAttacker ? 'is-targetable' : ''}" id="pvp-opp-domain" style="position:relative; cursor:pointer;" title="${selectedAttacker ? 'แตะเพื่อโจมตี Domain คู่ต่อสู้' : 'แตะเพื่อดูข้อมูลคู่ต่อสู้'}">
                 ${selectedAttacker ? `<span class="unit-action-badge is-target" style="top:-9px; left:12px;">${iconHtml('crosshair', 11)} เป้าหมาย</span>` : ''}
                 <div class="arena-hud-meta" style="text-align:right;">
-                  <div class="arena-hud-name" style="justify-content:flex-end;">${opp.name}</div>
+                  <div class="arena-hud-name" style="justify-content:flex-end;">${escapeHtml(opp.name)}</div>
                   <div class="arena-hp-bar">
                     <div class="arena-hp-fill is-red" style="width:${oppHpPct}%;"></div>
                     <span class="font-num">${Math.max(0, opp.hp)} / ${opp.maxHp}</span>
@@ -834,7 +837,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
             </div>
           ` : (hasPendingReaction ? `
             <div class="boss-turn-banner" style="border-color:#c084fc; color:#f3e8ff;">
-              ${iconHtml('clock', 15)} <span>กำลังรอ <b>${opp.name}</b> ตัดสินใจร่ายเวท Instant สวนกลับ...</span>
+              ${iconHtml('clock', 15)} <span>กำลังรอ <b>${escapeHtml(opp.name)}</b> ตัดสินใจร่ายเวท Instant สวนกลับ...</span>
             </div>
           ` : '')))}
 
@@ -910,7 +913,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                 </button>
               ` : ''}
               ${(!isMyTurn || (hasPendingReaction && !isMyReaction)) ? `
-                <div class="badge-arcane badge-violet" style="padding:8px 10px; justify-content:center;">รอ ${opp.name}...</div>
+                <div class="badge-arcane badge-violet" style="padding:8px 10px; justify-content:center;">รอ ${escapeHtml(opp.name)}...</div>
                 <button type="button" class="btn-gold arena-theme-btn" id="btn-pvp-claim-afk" style="display:${canClaimAfkNow ? 'inline-flex' : 'none'}; font-size:0.7rem !important;">
                   ${iconHtml('trophy', 14)} <span>ชนะบาย (AFK)</span>
                 </button>
@@ -1290,6 +1293,9 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
 
     const runPvpMove = async (action, payload = {}) => {
       try {
+        if (action === 'draw_card') playSfx('draw');
+        else if (action === 'attack') playSfx('attack');
+        else if (action === 'roll_dice') playSfx('dice');
         const beforeUpdated = currentRoom.updated_at;
         await sendPvpAction(currentRoom.id, action, payload);
         setTimeout(async () => {

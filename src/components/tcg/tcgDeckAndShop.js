@@ -2,6 +2,7 @@ import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { openCardPacks, saveTcgDeck, setActiveDeck } from '../../services/tcgService.js';
 import { openInteractivePackModal, normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 
 export function renderCardMiniHtml(card, extraFooter = '') {
   const isDomain = card.card_type === 'Domain Character';
@@ -219,7 +220,7 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
             </div>
 
             <div class="deck-filter-row">
-              <input type="text" id="vault-search-inp" class="dungeon-input" style="padding:7px 12px; font-size:0.8rem; flex:1; min-width:140px;" placeholder="ค้นหาชื่อ / ความสามารถการ์ด..." value="${searchQuery.replace(/"/g, '&quot;')}" />
+              <input type="text" id="vault-search-inp" class="dungeon-input" style="padding:7px 12px; font-size:0.8rem; flex:1; min-width:140px;" placeholder="ค้นหาชื่อ / ความสามารถการ์ด..." value="${escapeAttr(searchQuery)}" />
               <div class="deck-pill-group">
                 ${[
                   { k: 'all', lbl: 'ทุกสี' },
@@ -296,10 +297,10 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
         <aside class="dungeon-panel dungeon-panel-gold deck-sidebar-pane ${mobileDeckPane !== 'deck' ? 'is-mob-hidden' : ''}">
           <div class="deck-name-row">
             <select id="db-deck-select" class="dungeon-input" style="padding:7px 10px; font-size:0.8rem;">
-              ${decks.map((d) => `<option value="${d.id}" ${activeDeck?.id === d.id ? 'selected' : ''}>${d.deck_name} ${tcgProfile.active_deck_id === d.id ? '(ใช้งานอยู่)' : ''}</option>`).join('')}
+              ${decks.map((d) => `<option value="${escapeAttr(d.id)}" ${activeDeck?.id === d.id ? 'selected' : ''}>${escapeHtml(d.deck_name)} ${tcgProfile.active_deck_id === d.id ? '(ใช้งานอยู่)' : ''}</option>`).join('')}
               <option value="__new__" ${!activeDeck ? 'selected' : ''}>+ สร้างเด็คใหม่</option>
             </select>
-            <input type="text" id="db-deck-name" class="dungeon-input" style="padding:7px 10px; font-size:0.8rem;" placeholder="ตั้งชื่อเด็ค..." value="${draftName.replace(/"/g, '&quot;')}" />
+            <input type="text" id="db-deck-name" class="dungeon-input" style="padding:7px 10px; font-size:0.8rem;" placeholder="ตั้งชื่อเด็ค..." value="${escapeAttr(draftName)}" />
           </div>
 
           <!-- Domain Character Box -->

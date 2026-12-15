@@ -1,5 +1,5 @@
 import Papa from 'papaparse';
-import { supabase, supabaseIsolatedAuth } from '../lib/supabaseClient.js';
+import { supabase } from '../lib/supabaseClient.js';
 
 export const CSV_TEMPLATES = {
   students_accounts: {
@@ -174,33 +174,43 @@ export async function importCsvRowsToSupabase(templateKey, rows, onProgress) {
   const errors = [];
 
   if (templateKey === 'students_accounts') {
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      try {
-        const email = String(r.email || '').trim().toLowerCase();
-        const password = String(r.password || '').trim();
-        if (!email || !password) throw new Error('ไม่มี email หรือ password');
+    const CHUNK_SIZE = 20;
+    const prepared = rows.map((r, i) => {
+      const cls = String(r.class_name || 'ม.5').trim();
+      const rawAcad = r.use_academic !== undefined ? String(r.use_academic).trim().toLowerCase() : '';
+      return {
+        row_num: i + 2,
+        email: String(r.email || '').trim().toLowerCase(),
+        password: String(r.password || '').trim(),
+        student_sid: String(r.student_sid || '').trim(),
+        full_name: String(r.full_name || '').trim(),
+        class_name: cls,
+        room: String(r.room || '').trim(),
+        initial_cash: Number(r.initial_cash) || 5000,
+        use_academic: rawAcad === '' ? cls !== 'อื่น ๆ' : rawAcad !== 'false'
+      };
+    });
 
-        const { error: signErr } = await supabaseIsolatedAuth.auth.signUp({
-          email,
-          password,
-          options: {
-            data: {
-              student_sid: String(r.student_sid || '').trim(),
-              full_name: String(r.full_name || '').trim(),
-              class_name: String(r.class_name || 'ม.5').trim(),
-              room: String(r.room || '').trim(),
-              initial_cash: Number(r.initial_cash) || 5000
-            }
-          }
+    for (let start = 0; start < prepared.length; start += CHUNK_SIZE) {
+      const batch = prepared.slice(start, start + CHUNK_SIZE);
+      try {
+        const { data, error: fnErr } = await supabase.functions.invoke('admin-bulk-create-students', {
+          body: { students: batch }
         });
-        if (signErr) throw signErr;
-        successCount++;
+        if (fnErr) {
+          throw new Error(fnErr.message || 'ไม่สามารถเรียก Edge Function admin-bulk-create-students');
+        }
+        if (data?.status !== 'success') {
+          throw new Error(data?.message || 'สร้างบัญชีฝั่งเซิร์ฟเวอร์ไม่สำเร็จ');
+        }
+        successCount += Number(data.successCount || 0);
+        if (Array.isArray(data.errors) && data.errors.length > 0) {
+          errors.push(...data.errors);
+        }
       } catch (e) {
-        errors.push(`แถว ${i + 2} (${r.email}): ${e.message}`);
+        errors.push(`ชุดข้อมูลแถว ${start + 2}–${start + batch.length + 1}: ${e.message}`);
       }
-      if (onProgress) onProgress(i + 1, rows.length);
-      await new Promise((res) => setTimeout(res, 150));
+      if (onProgress) onProgress(Math.min(start + CHUNK_SIZE, prepared.length), prepared.length);
     }
     return { successCount, errors };
   }

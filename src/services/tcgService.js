@@ -178,6 +178,40 @@ export async function getActivePveRun() {
   return data;
 }
 
+export async function recordPveActionStep(runId, step = {}) {
+  try {
+    await supabase.rpc('rpc_tcg_pve_record_step', {
+      p_run_id: String(runId),
+      p_floor: Number(step.floor) || 1,
+      p_action_type: String(step.action || 'step'),
+      p_turn_num: Number(step.turn) || 1,
+      p_card_code: step.card_code || null,
+      p_client_mana_cost: Number(step.mana_cost) || 0,
+      p_dmg_dealt: Number(step.dmg) || 0,
+      p_player_hp: Number(step.player_hp) || 0,
+      p_boss_hp: Number(step.boss_hp) || 0,
+      p_player_marks: Number(step.player_marks) || 0,
+      p_mana_left: Number(step.mana) || 0
+    });
+  } catch (e) {
+    console.warn('[PvE Ledger Record]:', e.message);
+  }
+}
+
+export async function verifyPveVictoryOnServer(runId, { floor, turn, playerHp, bossHp, playerMarks }) {
+  const { data, error } = await supabase.rpc('rpc_tcg_pve_verify_victory', {
+    p_run_id: String(runId),
+    p_floor: Number(floor) || 1,
+    p_turn_num: Number(turn) || 1,
+    p_player_hp: Number(playerHp) || 0,
+    p_boss_hp: Number(bossHp) || 0,
+    p_player_marks: Number(playerMarks) || 0
+  });
+  if (error) throw new Error(error.message);
+  if (data?.status !== 'success') throw new Error(data?.message || 'การตรวจสอบผลการต่อสู้ไม่ผ่านเกณฑ์เซิร์ฟเวอร์');
+  return data;
+}
+
 export async function finishDungeonRun(runId, won) {
   const { data, error } = await supabase.rpc('rpc_tcg_finish_dungeon', { p_run_id: runId, p_won: won });
   if (error) throw new Error(error.message);

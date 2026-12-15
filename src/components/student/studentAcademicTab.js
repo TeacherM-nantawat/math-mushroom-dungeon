@@ -3,6 +3,7 @@ import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { getAssignmentsForStudent, submitAssignmentToDriveAndDb } from '../../services/rpgService.js';
 import { prepareUploadPayload } from '../../lib/imageUtils.js';
+import { escapeHtml, escapeAttr, safeHref } from '../../lib/sanitize.js';
 
 let midChartInst = null;
 let finChartInst = null;
@@ -20,7 +21,7 @@ export async function renderStudentAcademicTab(containerEl, { profile, scores })
           <div style="font-size:0.85rem; font-weight:600; color:var(--arcane-gold-light); display:flex; align-items:center; gap:6px; margin-bottom:4px;">
             ${iconHtml('bell-ring', 16)} ข้อความแจ้งเตือนจากครูผู้สอน
           </div>
-          <div style="font-size:0.9rem; color:#fff; line-height:1.5;">${String(sc.alert_msg).replace(/\n/g, '<br>')}</div>
+          <div style="font-size:0.9rem; color:#fff; line-height:1.5;">${escapeHtml(sc.alert_msg).replace(/\n/g, '<br>')}</div>
         </div>
       ` : ''}
 
@@ -110,15 +111,15 @@ export async function renderStudentAcademicTab(containerEl, { profile, scores })
           <div style="background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
               <div>
-                <b style="color:#fff; font-size:0.92rem;">${t.title}</b>
-                <div class="font-num" style="font-size:0.75rem; color:var(--text-secondary);">Code: ${t.code}</div>
+                <b style="color:#fff; font-size:0.92rem;">${escapeHtml(t.title)}</b>
+                <div class="font-num" style="font-size:0.75rem; color:var(--text-secondary);">Code: ${escapeHtml(t.code)}</div>
               </div>
-              <span class="badge-arcane ${badgeCls}">${t.status}</span>
+              <span class="badge-arcane ${badgeCls}">${escapeHtml(t.status)}</span>
             </div>
-            ${t.comment ? `<div style="margin-top:8px; font-size:0.78rem; color:#fca5a5; background:rgba(239,68,68,0.1); padding:6px 10px; border-radius:8px;">คอมเมนต์ครู: ${t.comment}</div>` : ''}
+            ${t.comment ? `<div style="margin-top:8px; font-size:0.78rem; color:#fca5a5; background:rgba(239,68,68,0.1); padding:6px 10px; border-radius:8px;">คอมเมนต์ครู: ${escapeHtml(t.comment)}</div>` : ''}
             <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
-              ${t.fileUrl ? `<a href="${t.fileUrl}" target="_blank" class="btn-ghost" style="padding:6px 12px; font-size:0.78rem; text-decoration:none;">${iconHtml('external-link', 14)} ดูไฟล์ที่ส่ง</a>` : ''}
-              ${canUpload ? `<button class="btn-arcane" style="padding:6px 14px; font-size:0.78rem;" data-submit-id="${t.id}" data-submit-code="${t.code}" data-submit-title="${t.title}">${iconHtml('upload', 14)} อัปโหลดไฟล์ส่งงาน</button>` : ''}
+              ${t.fileUrl ? `<a href="${safeHref(t.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn-ghost" style="padding:6px 12px; font-size:0.78rem; text-decoration:none;">${iconHtml('external-link', 14)} ดูไฟล์ที่ส่ง</a>` : ''}
+              ${canUpload ? `<button class="btn-arcane" style="padding:6px 14px; font-size:0.78rem;" data-submit-id="${escapeAttr(t.id)}" data-submit-code="${escapeAttr(t.code)}" data-submit-title="${escapeAttr(t.title)}">${iconHtml('upload', 14)} อัปโหลดไฟล์ส่งงาน</button>` : ''}
             </div>
           </div>
         `;

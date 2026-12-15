@@ -7,6 +7,12 @@ export async function checkAutoSchedules() {
   } catch (e) {
     console.warn('Auto schedule check skipped:', e.message);
   }
+  try {
+    await supabase.rpc('rpc_tcg_pvp_cleanup_idle_rooms', {
+      p_wait_minutes: 15,
+      p_play_minutes: 25
+    });
+  } catch (e) {}
 }
 
 export async function getStudentDashboardBundle(userId) {

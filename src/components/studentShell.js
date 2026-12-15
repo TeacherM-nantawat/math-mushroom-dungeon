@@ -2,6 +2,7 @@ import Swal from 'sweetalert2';
 import { supabase } from '../lib/supabaseClient.js';
 import { iconHtml, refreshIcons } from '../lib/icons.js';
 import { normalizeDriveImageUrl } from '../lib/driveUtils.js';
+import { escapeHtml } from '../lib/sanitize.js';
 import { showArcaneToast } from '../lib/toastUtils.js';
 import { getScreenNotificationStatus, enableScreenNotifications, syncPushSubscriptionIfGranted } from '../lib/pushNotifications.js';
 import { setAmbientWorldMode } from '../main.js';
@@ -16,6 +17,8 @@ import { renderStudentLuckTab } from './student/studentLuckTab.js';
 import { renderStudentRankTab } from './student/studentRankTab.js';
 import { mountQuickActionFab, checkAndHealNegativeStats } from './student/studentQuickModals.js';
 import { renderMathTcgModule } from './tcg/tcgHubView.js';
+import { isSfxMuted, toggleSfxMuted, syncAllSfxButtons } from '../lib/soundFx.js';
+import { maybeShowRealWorldOnboarding } from './student/onboardingGuide.js';
 
 let activeStudentTab = 'home';
 let negativeCheckedThisSession = false;
@@ -58,15 +61,18 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
           </div>
           <div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <h2 style="font-size:1.1rem; color:#fff;">${profile.full_name}</h2>
-              <span class="badge-arcane badge-cyan font-num">${profile.member_id}</span>
+              <h2 style="font-size:1.1rem; color:#fff;">${escapeHtml(profile.full_name)}</h2>
+              <span class="badge-arcane badge-cyan font-num">${escapeHtml(profile.member_id)}</span>
             </div>
             <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:2px;">
-              ${profile.class_name} ${profile.room || ''} &bull; สัปดาห์ที่ <b class="font-num" style="color:var(--arcane-gold-light);">${bundle.settings.current_week}</b>
+              ${escapeHtml(profile.class_name)} ${escapeHtml(profile.room || '')} &bull; สัปดาห์ที่ <b class="font-num" style="color:var(--arcane-gold-light);">${Number(bundle.settings.current_week)}</b>
             </div>
           </div>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
+          <button class="btn-ghost" id="btn-stu-sfx" data-sfx-toggle="1" title="เปิด/ปิดเสียงเอฟเฟกต์" style="padding:8px 11px;">
+            ${iconHtml(isSfxMuted() ? 'volume-x' : 'volume-2', 15)}
+          </button>
           <button class="btn-ghost" id="btn-stu-notifs" title="การแจ้งเตือน" style="position:relative;">
             ${iconHtml('bell', 15)}
             <span id="stu-notif-badge" class="font-num" style="display:none; position:absolute; top:-5px; right:-5px; min-width:18px; height:18px; padding:0 4px; border-radius:999px; background:#ef4444; color:#fff; font-size:0.66rem; font-weight:700; align-items:center; justify-content:center;">0</span>
@@ -134,10 +140,10 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
       : notifList.map((n) => `
           <div style="text-align:left; padding:10px 12px; border-radius:10px; background:rgba(7,10,16,0.72); border:1px solid ${n.is_read ? 'var(--border-subtle)' : 'var(--border-arcane)'}; margin-bottom:7px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-              <b style="color:${n.category === 'error' ? '#fca5a5' : (n.category === 'warning' ? '#fcd34d' : '#2dd4bf')}; font-size:0.84rem;">${n.title}</b>
+              <b style="color:${n.category === 'error' ? '#fca5a5' : (n.category === 'warning' ? '#fcd34d' : '#2dd4bf')}; font-size:0.84rem;">${escapeHtml(n.title)}</b>
               <span class="font-num" style="font-size:0.68rem; color:var(--text-muted);">${new Date(n.created_at).toLocaleString('th-TH', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
             </div>
-            <div style="font-size:0.78rem; color:#cbd5e1; margin-top:3px;">${n.body}</div>
+            <div style="font-size:0.78rem; color:#cbd5e1; margin-top:3px;">${escapeHtml(n.body)}</div>
           </div>
         `).join('');
 
@@ -214,6 +220,17 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
     )
     .subscribe();
 
+  const sfxBtn = document.getElementById('btn-stu-sfx');
+  if (sfxBtn) {
+    sfxBtn.onclick = () => {
+      const muted = toggleSfxMuted();
+      sfxBtn.innerHTML = iconHtml(muted ? 'volume-x' : 'volume-2', 15);
+      refreshIcons();
+      syncAllSfxButtons();
+    };
+    syncAllSfxButtons();
+  }
+
   document.getElementById('btn-stu-refresh').onclick = reloadAll;
   document.getElementById('btn-student-logout').onclick = async () => {
     document.body.classList.remove('tcg-immersive-mode');
@@ -257,6 +274,11 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
 
   if (!negativeCheckedThisSession) {
     negativeCheckedThisSession = true;
-    setTimeout(() => checkAndHealNegativeStats(reloadAll), 600);
+    setTimeout(async () => {
+      await checkAndHealNegativeStats(reloadAll);
+      if (!Swal.isVisible()) {
+        await maybeShowRealWorldOnboarding(profile, showAcademic);
+      }
+    }, 650);
   }
 }

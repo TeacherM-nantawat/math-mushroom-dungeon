@@ -13,11 +13,32 @@ import {
   adminCreateLottoPeriod, adminDeleteLottoPeriod, adminCloseLottoSales, adminAnnounceLotto,
   adminCreateAssignment, adminUpdateAssignment, adminDeleteAssignment,
   adminGetMissingTracking, adminGradeSubmissions, adminRunWeeklySettlement,
-  adminCloseTerm, adminStartNewSeason, adminGetAcademicArchives, adminLogAction
+  adminCloseTerm, adminStartNewSeason, adminGetAcademicArchives, adminLogAction,
+  adminUpdateAcademicScore,
+  adminGetFateAndEventsBundle, adminSaveFateCard, adminDeleteFateCard,
+  adminSaveGlobalEvent, adminDeleteGlobalEvent, adminResetGlobalEventUsage
 } from '../../services/adminService.js';
 import { exportDataToCsv } from '../../services/csvService.js';
 import { getActivityLogs } from '../../services/rpgService.js';
 import { renderProStockBoard } from '../student/studentInvestTab.js';
+import { escapeHtml, escapeAttr, safeHref } from '../../lib/sanitize.js';
+
+async function copyTextSafe(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed; left:-9999px; top:0; opacity:0;';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  const ok = document.execCommand('copy');
+  document.body.removeChild(ta);
+  if (!ok) throw new Error('เบราว์เซอร์ไม่อนุญาตให้คัดลอกอัตโนมัติ');
+}
 
 let dashBarChart = null;
 let progFinChart = null;
@@ -154,13 +175,13 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
 
     const rows = list.map((s, i) => `
       <tr>
-        <td>${i + 1}</td><td>${s.student_sid || s.member_id}</td><td style="text-align:left;">${s.full_name}</td><td>${s.class_name}</td>
-        <td>${s.academic.midterm_score || 0}</td><td>${s.academic.final_score || 0}</td><td><b>${s.academic.total_score || 0}</b></td><td>${s.academic.grade || '-'}</td><td>${s.rpg.energy || 0}</td>
+        <td>${i + 1}</td><td>${escapeHtml(s.student_sid || s.member_id)}</td><td style="text-align:left;">${escapeHtml(s.full_name)}</td><td>${escapeHtml(s.class_name)}</td>
+        <td>${Number(s.academic.midterm_score || 0)}</td><td>${Number(s.academic.final_score || 0)}</td><td><b>${Number(s.academic.total_score || 0)}</b></td><td>${escapeHtml(s.academic.grade || '-')}</td><td>${Number(s.rpg.energy || 0)}</td>
       </tr>
     `).join('');
 
     const htmlTable = `
-      <h2 style="text-align:center;">${type === 'academic' ? 'รายงานผลการเรียน' : 'รายงานนักเรียนกลุ่มเสี่ยง'} (${cls})</h2>
+      <h2 style="text-align:center;">${type === 'academic' ? 'รายงานผลการเรียน' : 'รายงานนักเรียนกลุ่มเสี่ยง'} (${escapeHtml(cls)})</h2>
       <table id="export-rep-tbl" class="dungeon-table">
         <thead><tr><th>ที่</th><th>รหัส</th><th>ชื่อ-สกุล</th><th>ชั้น</th><th>กลางภาค</th><th>ปลายภาค</th><th>รวม</th><th>เกรด</th><th>พลังงาน</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="9">ไม่มีข้อมูล</td></tr>'}</tbody>
@@ -175,20 +196,32 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
       showDenyButton: true,
       confirmButtonText: 'พิมพ์ / Save PDF',
       denyButtonText: 'คัดลอกวาง Excel'
-    }).then((res) => {
+    }).then(async (res) => {
       if (res.isConfirmed) {
         let area = document.getElementById('printable-report-area');
         if (!area) { area = document.createElement('div'); area.id = 'printable-report-area'; document.body.appendChild(area); }
         area.innerHTML = htmlTable;
         window.print();
       } else if (res.isDenied) {
-        const range = document.createRange();
-        range.selectNode(document.getElementById('export-rep-tbl'));
-        window.getSelection().removeAllRanges();
-        window.getSelection().addRange(range);
-        document.execCommand('copy');
-        window.getSelection().removeAllRanges();
-        Swal.fire('คัดลอกแล้ว', 'เปิด Excel แล้วกด Ctrl+V วางได้เลยครับ', 'success');
+        try {
+          const cleanCell = (v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim();
+          const tsvHeaders = ['ที่', 'รหัส', 'ชื่อ-สกุล', 'ชั้น', 'กลางภาค', 'ปลายภาค', 'รวม', 'เกรด', 'พลังงาน'].join('\t');
+          const tsvRows = list.map((s, i) => [
+            i + 1,
+            cleanCell(s.student_sid || s.member_id),
+            cleanCell(s.full_name),
+            cleanCell(s.class_name),
+            Number(s.academic.midterm_score || 0),
+            Number(s.academic.final_score || 0),
+            Number(s.academic.total_score || 0),
+            cleanCell(s.academic.grade || '-'),
+            Number(s.rpg.energy || 0)
+          ].join('\t'));
+          await copyTextSafe([tsvHeaders, ...tsvRows].join('\n'));
+          Swal.fire('คัดลอกแล้ว', 'เปิด Excel หรือ Google Sheets แล้วกดวาง (Ctrl+V / วาง) ได้เลยครับ', 'success');
+        } catch (copyErr) {
+          Swal.fire('คัดลอกไม่สำเร็จ', copyErr.message, 'warning');
+        }
       }
     });
   };
@@ -251,15 +284,15 @@ export function renderAdminTrackingTab(containerEl, bundle, reloadAdmin) {
             ${bundle.pendingSubmissions.length === 0 ? '<tr><td colspan="6" style="text-align:center; padding:18px; color:var(--text-muted);">ไม่มีงานรอตรวจ</td></tr>' :
               bundle.pendingSubmissions.map((s) => `
                 <tr>
-                  <td><input type="checkbox" class="chk-sub" value="${s.id}" data-special="${s.is_special}" /></td>
+                  <td><input type="checkbox" class="chk-sub" value="${escapeAttr(s.id)}" data-special="${Boolean(s.is_special)}" /></td>
                   <td class="font-num" style="font-size:0.75rem;">${new Date(s.submitted_at).toLocaleDateString('th-TH')}</td>
-                  <td><b>${s.studentName}</b><br><span style="font-size:0.72rem; color:var(--text-secondary);">${s.studentSid} (${s.className})</span></td>
-                  <td><b>${s.assignmentTitle}</b><br><span class="badge-arcane ${s.is_special ? 'badge-gold' : 'badge-violet'} font-num">${s.assignmentCode}</span></td>
-                  <td><a href="${s.file_url}" target="_blank" class="btn-ghost" style="padding:5px 10px; font-size:0.75rem; text-decoration:none;">เปิดดูไฟล์</a></td>
+                  <td><b>${escapeHtml(s.studentName)}</b><br><span style="font-size:0.72rem; color:var(--text-secondary);">${escapeHtml(s.studentSid)} (${escapeHtml(s.className)})</span></td>
+                  <td><b>${escapeHtml(s.assignmentTitle)}</b><br><span class="badge-arcane ${s.is_special ? 'badge-gold' : 'badge-violet'} font-num">${escapeHtml(s.assignmentCode)}</span></td>
+                  <td><a href="${safeHref(s.file_url)}" target="_blank" rel="noopener noreferrer" class="btn-ghost" style="padding:5px 10px; font-size:0.75rem; text-decoration:none;">เปิดดูไฟล์</a></td>
                   <td>
                     <div style="display:flex; gap:6px;">
-                      <button class="btn-arcane" style="padding:5px 10px; font-size:0.75rem;" data-pass-sub="${s.id}" data-special="${s.is_special}">ผ่าน</button>
-                      <button class="btn-danger-outline" style="padding:5px 10px; font-size:0.75rem;" data-reject-sub="${s.id}">ส่งใหม่</button>
+                      <button class="btn-arcane" style="padding:5px 10px; font-size:0.75rem;" data-pass-sub="${escapeAttr(s.id)}" data-special="${Boolean(s.is_special)}">ผ่าน</button>
+                      <button class="btn-danger-outline" style="padding:5px 10px; font-size:0.75rem;" data-reject-sub="${escapeAttr(s.id)}">ส่งใหม่</button>
                     </div>
                   </td>
                 </tr>
@@ -280,18 +313,18 @@ export function renderAdminTrackingTab(containerEl, bundle, reloadAdmin) {
       <div style="background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px;">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px; margin-bottom:6px;">
           <div>
-            <b style="color:#fff;">${t.title}</b>
-            <div class="font-num" style="font-size:0.7rem; color:var(--text-muted);">${t.code}</div>
+            <b style="color:#fff;">${escapeHtml(t.title)}</b>
+            <div class="font-num" style="font-size:0.7rem; color:var(--text-muted);">${escapeHtml(t.code)}</div>
           </div>
           <span class="badge-arcane ${t.missing.length ? 'badge-danger' : 'badge-cyan'} font-num">ค้าง ${t.missing.length}</span>
         </div>
         <div style="font-size:0.75rem; color:var(--text-secondary); max-height:110px; overflow-y:auto;">
-          ${t.missing.length === 0 ? '<span style="color:#10b981;">ส่งครบทุกคนแล้ว!</span>' : t.missing.map((m) => `<div>${m.student_sid || ''} ${m.full_name}</div>`).join('')}
+          ${t.missing.length === 0 ? '<span style="color:#10b981;">ส่งครบทุกคนแล้ว!</span>' : t.missing.map((m) => `<div>${escapeHtml(m.student_sid || '')} ${escapeHtml(m.full_name)}</div>`).join('')}
         </div>
         <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
           ${t.missing.length > 0 ? `<button class="btn-ghost" style="flex:1; padding:5px 8px; font-size:0.72rem;" data-copy-miss="${idx}">คัดลอกค้างส่ง</button>` : ''}
-          <button class="btn-arcane" style="padding:5px 9px; font-size:0.72rem;" data-edit-task="${t.id}" data-code="${t.code}" data-title="${t.title}">แก้ไข</button>
-          <button class="btn-danger-outline" style="padding:5px 9px; font-size:0.72rem;" data-del-task="${t.id}" data-title="${t.title}">ลบ</button>
+          <button class="btn-arcane" style="padding:5px 9px; font-size:0.72rem;" data-edit-task="${escapeAttr(t.id)}" data-code="${escapeAttr(t.code)}" data-title="${escapeAttr(t.title)}">แก้ไข</button>
+          <button class="btn-danger-outline" style="padding:5px 9px; font-size:0.72rem;" data-del-task="${escapeAttr(t.id)}" data-title="${escapeAttr(t.title)}">ลบ</button>
         </div>
       </div>
     `).join('');
@@ -322,11 +355,15 @@ export function renderAdminTrackingTab(containerEl, bundle, reloadAdmin) {
       };
     });
     grid.querySelectorAll('[data-copy-miss]').forEach((b) => {
-      b.onclick = () => {
+      b.onclick = async () => {
         const t = tasks[Number(b.dataset.copyMiss)];
         const txt = `แจ้งเตือนค้างส่งงาน: ${t.title} (${t.code})\n` + t.missing.map((m) => `- ${m.student_sid || ''} ${m.full_name}`).join('\n');
-        navigator.clipboard.writeText(txt);
-        Swal.fire({ icon: 'success', title: 'คัดลอกรายชื่อแล้ว', timer: 1200, showConfirmButton: false });
+        try {
+          await copyTextSafe(txt);
+          Swal.fire({ icon: 'success', title: 'คัดลอกรายชื่อแล้ว', timer: 1200, showConfirmButton: false });
+        } catch (err) {
+          Swal.fire('คัดลอกไม่สำเร็จ', err.message, 'warning');
+        }
       };
     });
   };
@@ -434,22 +471,29 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
     const tbody = document.getElementById('adm-stu-tbody');
     tbody.innerHTML = list.map((s) => `
       <tr>
-        <td><input type="checkbox" class="chk-stu" value="${s.id}" /></td>
-        <td><b>${s.full_name}</b><br><span class="font-num" style="font-size:0.72rem; color:var(--spore-cyan);">${s.member_id}</span></td>
-        <td>${s.class_name} ${s.room || ''}</td>
-        <td class="font-num">${s.academic.grade || '-'}</td>
+        <td><input type="checkbox" class="chk-stu" value="${escapeAttr(s.id)}" /></td>
+        <td><b>${escapeHtml(s.full_name)}</b><br><span class="font-num" style="font-size:0.72rem; color:var(--spore-cyan);">${escapeHtml(s.member_id)}</span></td>
+        <td>${escapeHtml(s.class_name)} ${escapeHtml(s.room || '')}</td>
+        <td class="font-num">${escapeHtml(s.academic.grade || '-')}<div style="font-size:0.68rem; color:var(--text-secondary);">${Number(s.academic.total_score || 0)}</div></td>
         <td class="font-num" style="color:#10b981; font-weight:600;">${fmt(s.rpg.net_worth)} MTB</td>
         <td class="font-num" style="font-size:0.78rem;">${s.rpg.energy || 0} / ${s.rpg.knowledge || 0} / ${s.rpg.happiness || 0} / ${s.rpg.credit || 0} / ${s.rpg.luck || 0}</td>
         <td>
-          <div style="display:flex; gap:5px;">
-            <button class="btn-gold" style="padding:4px 8px; font-size:0.72rem;" data-god-one="${s.id}" data-name="${s.full_name}">เสก</button>
-            <button class="btn-violet" style="padding:4px 8px; font-size:0.72rem;" data-title-one="${s.id}" data-name="${s.full_name}">ฉายา</button>
-            <button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-log-one="${s.id}" data-name="${s.full_name}">ประวัติ</button>
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button class="btn-arcane" style="padding:4px 8px; font-size:0.72rem;" data-score-one="${escapeAttr(s.id)}">คะแนน</button>
+            <button class="btn-gold" style="padding:4px 8px; font-size:0.72rem;" data-god-one="${escapeAttr(s.id)}" data-name="${escapeAttr(s.full_name)}">เสก</button>
+            <button class="btn-violet" style="padding:4px 8px; font-size:0.72rem;" data-title-one="${escapeAttr(s.id)}" data-name="${escapeAttr(s.full_name)}">ฉายา</button>
+            <button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-log-one="${escapeAttr(s.id)}" data-name="${escapeAttr(s.full_name)}">ประวัติ</button>
           </div>
         </td>
       </tr>
     `).join('');
 
+    tbody.querySelectorAll('[data-score-one]').forEach((b) => {
+      b.onclick = () => {
+        const stu = bundle.students.find((x) => x.id === b.dataset.scoreOne);
+        if (stu) openEditScoreModal(stu, reloadAdmin);
+      };
+    });
     tbody.querySelectorAll('[data-god-one]').forEach((b) => {
       b.onclick = () => openGodModeModal([b.dataset.godOne], b.dataset.name, reloadAdmin);
     });
@@ -470,7 +514,7 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
         const logs = await getActivityLogs(b.dataset.logOne);
         Swal.fire({
           title: `ประวัติ: ${b.dataset.name}`,
-          html: `<div style="max-height:50vh; overflow:auto;"><table class="dungeon-table"><thead><tr><th>เวลา</th><th>หมวด</th><th>รายการ</th><th>ยอด</th></tr></thead><tbody>${logs.map((l) => `<tr><td style="font-size:0.7rem;">${new Date(l.created_at).toLocaleString('th-TH')}</td><td>${l.category}</td><td>${l.detail}</td><td class="font-num">${fmt(l.amount)}</td></tr>`).join('') || '<tr><td colspan="4">ไม่มีประวัติ</td></tr>'}</tbody></table></div>`,
+          html: `<div style="max-height:50vh; overflow:auto;"><table class="dungeon-table"><thead><tr><th>เวลา</th><th>หมวด</th><th>รายการ</th><th>ยอด</th></tr></thead><tbody>${logs.map((l) => `<tr><td style="font-size:0.7rem;">${new Date(l.created_at).toLocaleString('th-TH')}</td><td>${escapeHtml(l.category)}</td><td>${escapeHtml(l.detail)}</td><td class="font-num">${fmt(l.amount)}</td></tr>`).join('') || '<tr><td colspan="4">ไม่มีประวัติ</td></tr>'}</tbody></table></div>`,
           customClass: { popup: 'swal-wide' }
         });
       };
@@ -488,6 +532,85 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
     if (ids.length === 0) return Swal.fire('แจ้งเตือน', 'กรุณาติ๊กเลือกนักเรียนก่อนครับ', 'warning');
     openGodModeModal(ids, `กลุ่มที่เลือก (${ids.length} คน)`, reloadAdmin);
   };
+}
+
+async function openEditScoreModal(student, reloadAdmin) {
+  const sc = student.academic || {};
+  const gradeOptions = ['-', '4', '3.5', '3', '2.5', '2', '1.5', '1', '0', 'ร', 'มส'];
+  const curGrade = String(sc.grade || '-').trim();
+  const calcGradeFromScore = (tot) => {
+    const t = Number(tot) || 0;
+    if (t >= 80) return '4';
+    if (t >= 75) return '3.5';
+    if (t >= 70) return '3';
+    if (t >= 65) return '2.5';
+    if (t >= 60) return '2';
+    if (t >= 55) return '1.5';
+    if (t >= 50) return '1';
+    return '0';
+  };
+
+  const r = await Swal.fire({
+    title: `แก้ไขคะแนน: ${student.full_name}`,
+    width: 'min(94vw, 560px)',
+    html: `
+      <div style="text-align:left; font-size:0.8rem; display:grid; gap:10px;">
+        <div style="color:var(--spore-cyan);" class="font-num">${escapeHtml(student.member_id)} &bull; ${escapeHtml(student.class_name)} ${escapeHtml(student.room || '')}</div>
+        <div class="tcg-modal-form-2col">
+          <div><label>กลางภาค (ได้)</label><input type="number" step="any" id="es-mid" class="dungeon-input font-num" value="${Number(sc.midterm_score ?? 0)}" /></div>
+          <div><label>กลางภาค (เต็ม)</label><input type="number" step="any" id="es-mid-full" class="dungeon-input font-num" value="${Number(sc.midterm_full ?? 20)}" /></div>
+          <div><label>ปลายภาค (ได้)</label><input type="number" step="any" id="es-fin" class="dungeon-input font-num" value="${Number(sc.final_score ?? 0)}" /></div>
+          <div><label>ปลายภาค (เต็ม)</label><input type="number" step="any" id="es-fin-full" class="dungeon-input font-num" value="${Number(sc.final_full ?? 30)}" /></div>
+          <div><label>คะแนนพิเศษ (ได้)</label><input type="number" step="any" id="es-spc" class="dungeon-input font-num" value="${Number(sc.special_score ?? 0)}" /></div>
+          <div><label>คะแนนพิเศษ (เต็ม)</label><input type="number" step="any" id="es-spc-full" class="dungeon-input font-num" value="${Number(sc.special_full ?? 10)}" /></div>
+          <div><label style="color:#2dd4bf;">คะแนนรวมทั้งหมด</label><input type="number" step="any" id="es-tot" class="dungeon-input font-num" value="${Number(sc.total_score ?? 0)}" /></div>
+          <div>
+            <label style="color:#fcd34d;">เกรด</label>
+            <select id="es-grade" class="dungeon-input font-num">
+              ${gradeOptions.map((g) => `<option value="${escapeAttr(g)}" ${curGrade === g ? 'selected' : ''}>${escapeHtml(g)}</option>`).join('')}
+              ${!gradeOptions.includes(curGrade) ? `<option value="${escapeAttr(curGrade)}" selected>${escapeHtml(curGrade)}</option>` : ''}
+            </select>
+          </div>
+        </div>
+        <button type="button" class="btn-ghost" id="btn-es-auto-calc" style="padding:6px 12px; font-size:0.76rem; justify-self:start;">
+          คำนวณคะแนนรวม &amp; เกรดตามสัดส่วน (กลาง+ปลาย+พิเศษ)
+        </button>
+        <div>
+          <label>ข้อความแจ้งเตือนหน้าผลการเรียน (Alert Message)</label>
+          <textarea id="es-alert" class="dungeon-input" rows="2" placeholder="เช่น ระวังงานค้างส่ง หรือ ยอดเยี่ยมมาก!">${escapeHtml(sc.alert_msg || '')}</textarea>
+        </div>
+      </div>
+    `,
+    showCancelButton: true,
+    confirmButtonText: 'บันทึกคะแนน & เกรด',
+    confirmButtonColor: '#2dd4bf',
+    didOpen: () => {
+      document.getElementById('btn-es-auto-calc').onclick = () => {
+        const m = Number(document.getElementById('es-mid').value) || 0;
+        const f = Number(document.getElementById('es-fin').value) || 0;
+        const sp = Number(document.getElementById('es-spc').value) || 0;
+        const sum = Math.round((m + f + sp) * 100) / 100;
+        document.getElementById('es-tot').value = String(sum);
+        const gEl = document.getElementById('es-grade');
+        gEl.value = calcGradeFromScore(sum);
+        gEl.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+    },
+    preConfirm: () => ({
+      userId: student.id,
+      studentName: student.full_name,
+      midtermScore: document.getElementById('es-mid').value,
+      midtermFull: document.getElementById('es-mid-full').value,
+      finalScore: document.getElementById('es-fin').value,
+      finalFull: document.getElementById('es-fin-full').value,
+      specialScore: document.getElementById('es-spc').value,
+      specialFull: document.getElementById('es-spc-full').value,
+      totalScore: document.getElementById('es-tot').value,
+      grade: document.getElementById('es-grade').value,
+      alertMsg: document.getElementById('es-alert').value
+    })
+  });
+  if (r.isConfirmed) await runAdminCall(() => adminUpdateAcademicScore(r.value), reloadAdmin);
 }
 
 async function openGodModeModal(userIds, label, reloadAdmin) {
@@ -538,7 +661,7 @@ export function renderAdminBankTab(containerEl, bundle, reloadAdmin) {
             ${bundle.pendingLoans.length === 0 ? '<tr><td colspan="5" style="text-align:center; padding:18px; color:var(--text-muted);">ไม่มีรายการรออนุมัติ</td></tr>' :
               bundle.pendingLoans.map((l) => `
                 <tr>
-                  <td class="font-num">${l.ref_code}</td><td>${l.borrowerName}</td><td>${l.guarantorName}</td>
+                  <td class="font-num">${escapeHtml(l.ref_code)}</td><td>${escapeHtml(l.borrowerName)}</td><td>${escapeHtml(l.guarantorName)}</td>
                   <td class="font-num">
                     <b style="color:#fca5a5;">${fmt(l.amount)} MTB</b>
                     <div style="font-size:0.74rem; color:#cbd5e1;">${l.term_weeks || 4} สัปดาห์ · ${fmt(l.weekly_payment || 0)} MTB/wk</div>
@@ -572,6 +695,7 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn-arcane" id="btn-adm-catalog-mgr">${iconHtml('sliders', 15)} จัดการอาชีพ / ธุรกิจ / สินค้า</button>
+          <button class="btn-gold" id="btn-adm-fate-ev-mgr">${iconHtml('sparkles', 15)} จัดการไพ่โชคชะตา & เหตุการณ์โลก</button>
           <button class="btn-ghost" id="btn-adm-edit-wk">แก้ไขเลขสัปดาห์</button>
           <button class="btn-violet" id="btn-adm-global-ev">${iconHtml('globe', 16)} สุ่มเหตุการณ์โลก (เหลือ ${bundle.availableEvents.length})</button>
         </div>
@@ -592,8 +716,8 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
         <div style="margin-top:12px; display:grid; gap:6px;">
           ${bundle.news.map((n) => `
             <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.6); padding:8px 12px; border-radius:8px; font-size:0.82rem;">
-              <span><b>${n.title}</b> ${n.amount_display} ${n.unit} ${n.detail}</span>
-              <button class="btn-danger-outline" style="padding:3px 8px;" data-del-news="${n.id}">ลบ</button>
+              <span><b>${escapeHtml(n.title)}</b> ${escapeHtml(n.amount_display)} ${escapeHtml(n.unit)} ${escapeHtml(n.detail)}</span>
+              <button class="btn-danger-outline" style="padding:3px 8px;" data-del-news="${escapeAttr(n.id)}">ลบ</button>
             </div>
           `).join('')}
         </div>
@@ -856,6 +980,231 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
   };
 
   document.getElementById('btn-adm-catalog-mgr').onclick = () => openCatalogManagerModal('shop_items');
+
+  const openFateAndEventsManagerModal = async (initialTab = 'fate_cards') => {
+    document.getElementById('global-loader').style.display = 'flex';
+    let fateData;
+    try {
+      fateData = await adminGetFateAndEventsBundle();
+      document.getElementById('global-loader').style.display = 'none';
+    } catch (err) {
+      document.getElementById('global-loader').style.display = 'none';
+      return Swal.fire('โหลดข้อมูลไม่สำเร็จ', err.message, 'error');
+    }
+
+    let curTab = initialTab;
+    const fmtEff = (o) => {
+      const p = [];
+      if (Number(o.money)) p.push(`${Number(o.money) > 0 ? '+' : ''}${fmt(o.money)} MTB`);
+      if (Number(o.energy)) p.push(`พลังงาน ${Number(o.energy) > 0 ? '+' : ''}${o.energy}`);
+      if (Number(o.knowledge)) p.push(`ความรู้ ${Number(o.knowledge) > 0 ? '+' : ''}${o.knowledge}`);
+      if (Number(o.happiness)) p.push(`ความสุข ${Number(o.happiness) > 0 ? '+' : ''}${o.happiness}`);
+      if (Number(o.credit)) p.push(`เครดิต ${Number(o.credit) > 0 ? '+' : ''}${o.credit}`);
+      if (Number(o.luck)) p.push(`โชค ${Number(o.luck) > 0 ? '+' : ''}${o.luck}`);
+      return p.join(' · ') || 'ไม่มีผลต่อค่าสถานะ';
+    };
+
+    const openEditorForm = async (prefill = null) => {
+      const isFate = curTab === 'fate_cards';
+      const res = await Swal.fire({
+        title: `${prefill ? 'แก้ไข' : 'เพิ่มใหม่'}: ${isFate ? 'ไพ่โชคชะตา' : 'เหตุการณ์โลก'}`,
+        width: 'min(94vw, 560px)',
+        html: `
+          <div class="tcg-modal-form-2col" style="font-size:0.78rem;">
+            <div style="grid-column:1/-1;">
+              <label>${isFate ? 'ชื่อไพ่โชคชะตา' : 'ชื่อเหตุการณ์โลก'}</label>
+              <input type="text" id="fe-title" class="dungeon-input" value="${escapeAttr(isFate ? (prefill?.name || '') : (prefill?.title || ''))}" />
+            </div>
+            ${!isFate ? `
+              <div style="grid-column:1/-1;">
+                <label>คำอธิบายเหตุการณ์</label>
+                <textarea id="fe-desc" class="dungeon-input" rows="2">${escapeHtml(prefill?.description || '')}</textarea>
+              </div>
+            ` : ''}
+            <div><label>เงินสด (MTB)</label><input type="number" id="fe-m" class="dungeon-input font-num" value="${prefill?.money ?? 0}" /></div>
+            <div><label>พลังงาน</label><input type="number" id="fe-e" class="dungeon-input font-num" value="${prefill?.energy ?? 0}" /></div>
+            <div><label>ความรู้</label><input type="number" id="fe-k" class="dungeon-input font-num" value="${prefill?.knowledge ?? 0}" /></div>
+            <div><label>ความสุข</label><input type="number" id="fe-h" class="dungeon-input font-num" value="${prefill?.happiness ?? 0}" /></div>
+            <div><label>เครดิต</label><input type="number" id="fe-c" class="dungeon-input font-num" value="${prefill?.credit ?? 0}" /></div>
+            <div><label>โชค</label><input type="number" id="fe-l" class="dungeon-input font-num" value="${prefill?.luck ?? 0}" /></div>
+            <div style="grid-column:1/-1;">
+              <label style="color:#fcd34d;">ลิงก์รูปด้านหน้าการ์ด (URL หรือ Google Drive)</label>
+              <input type="text" id="fe-front" class="dungeon-input font-num" value="${escapeAttr(prefill?.pic_front || '')}" placeholder="https://..." />
+            </div>
+            <div style="grid-column:1/-1;">
+              <label style="color:#2dd4bf;">ลิงก์รูปด้านหลังการ์ด (URL หรือ Google Drive)</label>
+              <input type="text" id="fe-back" class="dungeon-input font-num" value="${escapeAttr(prefill?.pic_back || '')}" placeholder="https://..." />
+            </div>
+          </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'บันทึก',
+        confirmButtonColor: '#2dd4bf',
+        preConfirm: () => {
+          const titleVal = document.getElementById('fe-title').value.trim();
+          if (!titleVal) {
+            Swal.showValidationMessage(isFate ? 'กรุณากรอกชื่อไพ่โชคชะตา' : 'กรุณากรอกชื่อเหตุการณ์โลก');
+            return false;
+          }
+          const obj = {
+            pic_front: document.getElementById('fe-front').value.trim(),
+            pic_back: document.getElementById('fe-back').value.trim(),
+            money: Number(document.getElementById('fe-m').value) || 0,
+            energy: Number(document.getElementById('fe-e').value) || 0,
+            knowledge: Number(document.getElementById('fe-k').value) || 0,
+            happiness: Number(document.getElementById('fe-h').value) || 0,
+            credit: Number(document.getElementById('fe-c').value) || 0,
+            luck: Number(document.getElementById('fe-l').value) || 0
+          };
+          if (isFate) return { ...obj, name: titleVal };
+          return {
+            ...obj,
+            title: titleVal,
+            description: document.getElementById('fe-desc').value.trim() || '-'
+          };
+        }
+      });
+
+      if (res.isConfirmed) {
+        document.getElementById('global-loader').style.display = 'flex';
+        try {
+          if (isFate) await adminSaveFateCard(res.value, prefill?.id || null);
+          else await adminSaveGlobalEvent(res.value, prefill?.id || null);
+          document.getElementById('global-loader').style.display = 'none';
+          await Swal.fire({ icon: 'success', title: 'บันทึกเรียบร้อย!', timer: 1000, showConfirmButton: false });
+          if (!isFate) reloadAdmin();
+        } catch (err) {
+          document.getElementById('global-loader').style.display = 'none';
+          await Swal.fire('บันทึกไม่สำเร็จ', err.message, 'error');
+        }
+      }
+      return openFateAndEventsManagerModal(curTab);
+    };
+
+    const renderBody = () => {
+      const isFate = curTab === 'fate_cards';
+      const rows = isFate ? fateData.fateCards : fateData.globalEvents;
+      const usedCount = fateData.globalEvents.filter((x) => x.is_used).length;
+
+      const listHtml = rows.map((row) => {
+        const titleTxt = isFate ? row.name : row.title;
+        const thumbUrl = normalizeEvPicUrl(row.pic_front || row.pic_back);
+        const thumbFb = getEvFallbackUrl(row.pic_front || row.pic_back);
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; background:rgba(7,10,16,0.72); border:1px solid ${!isFate && row.is_used ? 'rgba(239,68,68,0.35)' : 'var(--border-subtle)'}; font-size:0.78rem;">
+            <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+              <div style="width:42px; height:58px; border-radius:7px; overflow:hidden; flex-shrink:0; background:#0f172a; border:1px solid var(--border-subtle); display:flex; align-items:center; justify-content:center; color:var(--arcane-gold-light);">
+                ${thumbUrl
+                  ? `<img src="${escapeAttr(thumbUrl)}" data-fb="${escapeAttr(thumbFb)}" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />`
+                  : iconHtml(isFate ? 'sparkles' : 'globe', 18)}
+              </div>
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <b style="color:#fff;">${escapeHtml(titleTxt)}</b>
+                  ${!isFate ? `<span class="badge-arcane ${row.is_used ? 'badge-danger' : 'badge-cyan'}" style="font-size:0.64rem;">${row.is_used ? 'สุ่มใช้แล้ว' : 'ยังไม่ถูกสุ่ม'}</span>` : ''}
+                </div>
+                ${!isFate && row.description ? `<div style="font-size:0.71rem; color:var(--text-secondary); margin-top:2px;">${escapeHtml(row.description)}</div>` : ''}
+                <div class="font-num" style="font-size:0.71rem; color:var(--arcane-gold-light); margin-top:2px;">${escapeHtml(fmtEff(row))}</div>
+              </div>
+            </div>
+            <div style="display:flex; gap:5px; flex-shrink:0; flex-wrap:wrap;">
+              ${!isFate && row.is_used ? `<button type="button" class="btn-gold" style="padding:4px 8px; font-size:0.7rem;" data-fe-reset="${escapeAttr(row.id)}">รีเซ็ตใช้ใหม่</button>` : ''}
+              <button type="button" class="btn-arcane" style="padding:4px 8px; font-size:0.72rem;" data-fe-edit="${escapeAttr(row.id)}">แก้ไข</button>
+              <button type="button" class="btn-danger-outline" style="padding:4px 8px; font-size:0.72rem;" data-fe-del="${escapeAttr(row.id)}">ลบ</button>
+            </div>
+          </div>
+        `;
+      }).join('') || '<p style="color:var(--text-muted); text-align:center; padding:18px;">ยังไม่มีข้อมูลในหมวดนี้</p>';
+
+      return `
+        <div style="display:flex; gap:6px; margin-bottom:10px; justify-content:center; flex-wrap:wrap;">
+          <button type="button" class="${curTab === 'fate_cards' ? 'btn-gold' : 'btn-ghost'}" style="padding:6px 12px; font-size:0.78rem;" data-fe-tab="fate_cards">ไพ่โชคชะตา (${fateData.fateCards.length})</button>
+          <button type="button" class="${curTab === 'global_events' ? 'btn-violet' : 'btn-ghost'}" style="padding:6px 12px; font-size:0.78rem;" data-fe-tab="global_events">เหตุการณ์โลก (${fateData.globalEvents.length})</button>
+          <button type="button" class="btn-arcane" style="padding:6px 12px; font-size:0.78rem;" id="btn-fe-add">+ เพิ่มรายการใหม่</button>
+          ${!isFate && usedCount > 0 ? `<button type="button" class="btn-ghost" style="padding:6px 12px; font-size:0.78rem; border-color:#f59e0b; color:#fcd34d;" id="btn-fe-reset-all">รีเซ็ตที่ใช้แล้วทั้งหมด (${usedCount})</button>` : ''}
+        </div>
+        <div style="max-height:50vh; overflow-y:auto; display:grid; gap:7px; text-align:left;">${listHtml}</div>
+      `;
+    };
+
+    const bindActions = () => {
+      refreshIcons();
+      document.querySelectorAll('[data-fe-tab]').forEach((b) => {
+        b.onclick = () => {
+          curTab = b.dataset.feTab;
+          Swal.getHtmlContainer().innerHTML = renderBody();
+          bindActions();
+        };
+      });
+      document.getElementById('btn-fe-add').onclick = () => openEditorForm(null);
+      document.getElementById('btn-fe-reset-all')?.addEventListener('click', async () => {
+        const c = await Swal.fire({
+          icon: 'question',
+          title: 'รีเซ็ตเหตุการณ์โลกที่ใช้แล้วทั้งหมด?',
+          text: 'เหตุการณ์ทั้งหมดจะกลับมาอยู่ในกองให้สุ่มใหม่ได้อีกครั้ง',
+          showCancelButton: true,
+          confirmButtonText: 'ยืนยันรีเซ็ตทั้งหมด'
+        });
+        if (c.isConfirmed) {
+          await adminResetGlobalEventUsage(null);
+          reloadAdmin();
+        }
+        openFateAndEventsManagerModal(curTab);
+      });
+      document.querySelectorAll('[data-fe-reset]').forEach((b) => {
+        b.onclick = async () => {
+          const item = fateData.globalEvents.find((x) => String(x.id) === b.dataset.feReset);
+          await adminResetGlobalEventUsage(b.dataset.feReset, item?.title || '');
+          reloadAdmin();
+          openFateAndEventsManagerModal(curTab);
+        };
+      });
+      document.querySelectorAll('[data-fe-edit]').forEach((b) => {
+        b.onclick = () => {
+          const pool = curTab === 'fate_cards' ? fateData.fateCards : fateData.globalEvents;
+          const item = pool.find((x) => String(x.id) === b.dataset.feEdit);
+          if (item) openEditorForm(item);
+        };
+      });
+      document.querySelectorAll('[data-fe-del]').forEach((b) => {
+        b.onclick = async () => {
+          const isFate = curTab === 'fate_cards';
+          const pool = isFate ? fateData.fateCards : fateData.globalEvents;
+          const item = pool.find((x) => String(x.id) === b.dataset.feDel);
+          const nameTxt = isFate ? item?.name : item?.title;
+          const conf = await Swal.fire({
+            icon: 'warning',
+            title: `ยืนยันลบ "${nameTxt || ''}"?`,
+            showCancelButton: true,
+            confirmButtonText: 'ยืนยันลบ'
+          });
+          if (conf.isConfirmed) {
+            try {
+              if (isFate) await adminDeleteFateCard(b.dataset.feDel, nameTxt);
+              else {
+                await adminDeleteGlobalEvent(b.dataset.feDel, nameTxt);
+                reloadAdmin();
+              }
+              await Swal.fire({ icon: 'success', title: 'ลบเรียบร้อย', timer: 900, showConfirmButton: false });
+            } catch (err) {
+              await Swal.fire('ลบไม่สำเร็จ', err.message, 'error');
+            }
+          }
+          openFateAndEventsManagerModal(curTab);
+        };
+      });
+    };
+
+    await Swal.fire({
+      title: 'จัดการไพ่โชคชะตา & เหตุการณ์โลก',
+      html: renderBody(),
+      customClass: { popup: 'swal-wide' },
+      confirmButtonText: 'ปิด',
+      didOpen: bindActions
+    });
+  };
+
+  document.getElementById('btn-adm-fate-ev-mgr').onclick = () => openFateAndEventsManagerModal('fate_cards');
 
   document.getElementById('btn-post-news').onclick = async () => {
     const title = document.getElementById('nw-title').value.trim();

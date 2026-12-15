@@ -369,6 +369,9 @@ export async function adminGetAcademicArchives() {
 }
 
 export async function adminListActivePvpRooms() {
+  try {
+    await supabase.rpc('rpc_tcg_pvp_cleanup_idle_rooms', { p_wait_minutes: 15, p_play_minutes: 25 });
+  } catch (e) {}
   const { data, error } = await supabase.rpc('rpc_admin_list_active_pvp_rooms');
   if (error) throw new Error(error.message);
   if (data.status !== 'success') throw new Error(data.message);
@@ -381,4 +384,128 @@ export async function adminForceClosePvpRoom(roomId) {
   if (data.status !== 'success') throw new Error(data.message);
   await adminLogAction('FORCE_CLOSE_PVP', String(roomId), data.message || 'บังคับปิดห้อง PvP');
   return data;
+}
+
+export async function adminGetFateAndEventsBundle() {
+  const [fateRes, evRes] = await Promise.all([
+    supabase.from('fate_cards').select('*').order('name', { ascending: true }),
+    supabase.from('global_events').select('*').order('is_used', { ascending: true }).order('title', { ascending: true })
+  ]);
+  if (fateRes.error) throw fateRes.error;
+  if (evRes.error) throw evRes.error;
+  return {
+    fateCards: fateRes.data || [],
+    globalEvents: evRes.data || []
+  };
+}
+
+export async function adminSaveFateCard(payload, id = null) {
+  const clean = {
+    name: String(payload.name || '').trim(),
+    pic_front: String(payload.pic_front || '').trim(),
+    pic_back: String(payload.pic_back || '').trim(),
+    money: Number(payload.money) || 0,
+    energy: Number(payload.energy) || 0,
+    knowledge: Number(payload.knowledge) || 0,
+    happiness: Number(payload.happiness) || 0,
+    credit: Number(payload.credit) || 0,
+    luck: Number(payload.luck) || 0
+  };
+  if (id) {
+    const { error } = await supabase.from('fate_cards').update(clean).eq('id', id);
+    if (error) throw error;
+    await adminLogAction('UPDATE_FATE_CARD', clean.name, `แก้ไขไพ่โชคชะตา (${id})`);
+  } else {
+    const { error } = await supabase.from('fate_cards').insert(clean);
+    if (error) throw error;
+    await adminLogAction('CREATE_FATE_CARD', clean.name, 'เพิ่มไพ่โชคชะตาใหม่');
+  }
+}
+
+export async function adminDeleteFateCard(id, name = '') {
+  const { error } = await supabase.from('fate_cards').delete().eq('id', id);
+  if (error) throw error;
+  await adminLogAction('DELETE_FATE_CARD', name || String(id), 'ลบไพ่โชคชะตา');
+}
+
+export async function adminSaveGlobalEvent(payload, id = null) {
+  const clean = {
+    title: String(payload.title || '').trim(),
+    description: String(payload.description || '').trim(),
+    pic_front: String(payload.pic_front || '').trim(),
+    pic_back: String(payload.pic_back || '').trim(),
+    money: Number(payload.money) || 0,
+    energy: Number(payload.energy) || 0,
+    knowledge: Number(payload.knowledge) || 0,
+    happiness: Number(payload.happiness) || 0,
+    credit: Number(payload.credit) || 0,
+    luck: Number(payload.luck) || 0
+  };
+  if (id) {
+    const { error } = await supabase.from('global_events').update(clean).eq('id', id);
+    if (error) throw error;
+    await adminLogAction('UPDATE_GLOBAL_EVENT', clean.title, `แก้ไขเหตุการณ์โลก (${id})`);
+  } else {
+    const { error } = await supabase.from('global_events').insert({ ...clean, is_used: false, used_at: null });
+    if (error) throw error;
+    await adminLogAction('CREATE_GLOBAL_EVENT', clean.title, 'เพิ่มเหตุการณ์โลกใหม่');
+  }
+}
+
+export async function adminDeleteGlobalEvent(id, title = '') {
+  const { error } = await supabase.from('global_events').delete().eq('id', id);
+  if (error) throw error;
+  await adminLogAction('DELETE_GLOBAL_EVENT', title || String(id), 'ลบเหตุการณ์โลก');
+}
+
+export async function adminResetGlobalEventUsage(id = null, title = '') {
+  if (id) {
+    const { error } = await supabase.from('global_events').update({ is_used: false, used_at: null }).eq('id', id);
+    if (error) throw error;
+    await adminLogAction('RESET_GLOBAL_EVENT', title || String(id), 'รีเซ็ตเหตุการณ์โลกให้นำกลับมาสุ่มใหม่ได้');
+  } else {
+    const { error } = await supabase.from('global_events').update({ is_used: false, used_at: null }).eq('is_used', true);
+    if (error) throw error;
+    await adminLogAction('RESET_ALL_GLOBAL_EVENTS', 'ALL', 'รีเซ็ตเหตุการณ์โลกที่ใช้แล้วทั้งหมดให้สุ่มใหม่ได้');
+  }
+}
+
+export async function adminUpdateAcademicScore({
+  userId,
+  studentName = '',
+  midtermScore,
+  midtermFull,
+  finalScore,
+  finalFull,
+  specialScore,
+  specialFull,
+  totalScore,
+  grade,
+  alertMsg
+}) {
+  const payload = {
+    user_id: userId,
+    midterm_score: Number(midtermScore) || 0,
+    midterm_full: Number(midtermFull) || 20,
+    final_score: Number(finalScore) || 0,
+    final_full: Number(finalFull) || 30,
+    special_score: Number(specialScore) || 0,
+    special_full: Number(specialFull) || 10,
+    total_score: Number(totalScore) || 0,
+    grade: String(grade || '-').trim() || '-',
+    alert_msg: String(alertMsg || '').trim(),
+    updated_at: new Date().toISOString()
+  };
+
+  const { error } = await supabase
+    .from('academic_scores')
+    .upsert(payload, { onConflict: 'user_id' });
+  if (error) throw new Error(error.message);
+
+  await adminLogAction(
+    'UPDATE_ACADEMIC_SCORE',
+    studentName || String(userId),
+    `แก้ไขคะแนนรวม ${payload.total_score} | เกรด ${payload.grade} (กลางภาค ${payload.midterm_score}/${payload.midterm_full}, ปลายภาค ${payload.final_score}/${payload.final_full}, พิเศษ ${payload.special_score}/${payload.special_full})`
+  );
+  return { status: 'success', message: 'บันทึกคะแนนและเกรดเรียบร้อยแล้ว' };
 }

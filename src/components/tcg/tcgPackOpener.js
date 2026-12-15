@@ -1,6 +1,7 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { getDriveFileId } from '../../lib/driveUtils.js';
+import { playSfx } from '../../lib/soundFx.js';
 
 export const PACK_COVER_IMAGE_URL = '/pack-cover.png';
 export const CARD_BACK_IMAGE_URL = '/card-back.png';
@@ -227,6 +228,7 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
       const finishSlice = () => {
         if (stage !== 'sealed') return;
         stage = 'ripping';
+        playSfx('packOpen');
         updateCutProgress(100);
         wrap.classList.add('is-sliced-open');
         setTimeout(() => {
@@ -363,6 +365,7 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
       const revealNow = () => {
         if (isCurrentRevealed) return;
         isCurrentRevealed = true;
+        playSfx('reveal', card.rarity);
         activeCardEl.style.transform = '';
         activeCardEl.classList.add('is-flipped', `reveal-burst-${card.rarity}`);
         setTimeout(() => renderStage(), 460);

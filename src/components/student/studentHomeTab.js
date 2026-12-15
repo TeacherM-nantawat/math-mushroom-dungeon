@@ -6,6 +6,7 @@ import { updateOwnIdentity, changeOwnPin, changeOwnPassword } from '../../servic
 import { normalizeDriveImageUrl } from '../../lib/driveUtils.js';
 import { prepareUploadPayload } from '../../lib/imageUtils.js';
 import { buildPinBoxesHtml, bindPinBoxEvents, readPinBoxesValue } from '../../lib/pinBoxUtils.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 
 let newsTimer = null;
 
@@ -32,16 +33,16 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
         </div>
 
         <h3 style="font-size:1.15rem; color:#fff; margin-bottom:4px;">
-          ${profile.full_name}
-          ${profile.nickname ? `<span style="color:var(--spore-cyan); font-weight:500;">(${profile.nickname})</span>` : ''}
+          ${escapeHtml(profile.full_name)}
+          ${profile.nickname ? `<span style="color:var(--spore-cyan); font-weight:500;">(${escapeHtml(profile.nickname)})</span>` : ''}
         </h3>
-        ${profile.english_name ? `<div class="font-num" style="font-size:0.84rem; color:var(--arcane-gold-light); margin-bottom:6px;">${profile.english_name}</div>` : ''}
+        ${profile.english_name ? `<div class="font-num" style="font-size:0.84rem; color:var(--arcane-gold-light); margin-bottom:6px;">${escapeHtml(profile.english_name)}</div>` : ''}
 
         <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
           <button id="btn-open-titles" class="badge-arcane badge-gold" style="cursor:pointer; padding:6px 12px;">
-            ${iconHtml('medal', 14)} <span id="home-title-text">${rpg.equipped_title || 'ยังไม่มีฉายา'}</span>
+            ${iconHtml('medal', 14)} <span id="home-title-text">${escapeHtml(rpg.equipped_title || 'ยังไม่มีฉายา')}</span>
           </button>
-          <span class="badge-arcane badge-cyan">${iconHtml('briefcase', 13)} ${rpg.career_name || 'นักเดินทางฝึกหัด'}</span>
+          <span class="badge-arcane badge-cyan">${iconHtml('briefcase', 13)} ${escapeHtml(rpg.career_name || 'นักเดินทางฝึกหัด')}</span>
           <button id="btn-edit-own-profile" class="badge-arcane badge-violet" style="cursor:pointer; padding:6px 12px;">
             ${iconHtml('user-cog', 14)} ชื่อเล่น / ชื่ออังกฤษ / รหัส / PIN
           </button>
@@ -166,15 +167,15 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
 
   // 1. ประกาศจากครู
   (news || []).forEach((n) => {
-    const valText = n.amount_display ? `: <b style="color:var(--arcane-gold-light);" class="font-num">${n.amount_display}</b> ${n.unit || ''}` : '';
-    const detText = n.detail ? ` <span style="color:var(--text-secondary);">| ${n.detail}</span>` : '';
-    tickerSlides.push(`<span class="badge-arcane badge-gold" style="padding:2px 8px; font-size:0.68rem; margin-right:6px;">ประกาศ</span><b>${n.title}</b>${valText}${detText}`);
+    const valText = n.amount_display ? `: <b style="color:var(--arcane-gold-light);" class="font-num">${escapeHtml(n.amount_display)}</b> ${escapeHtml(n.unit || '')}` : '';
+    const detText = n.detail ? ` <span style="color:var(--text-secondary);">| ${escapeHtml(n.detail)}</span>` : '';
+    tickerSlides.push(`<span class="badge-arcane badge-gold" style="padding:2px 8px; font-size:0.68rem; margin-right:6px;">ประกาศ</span><b>${escapeHtml(n.title)}</b>${valText}${detText}`);
   });
 
   // 2. เหตุการณ์โลกล่าสุด (สูงสุด 2 เหตุการณ์ล่าสุด)
   (latestEvents || []).slice(0, 2).forEach((ev) => {
     const eff = formatEventSummary(ev);
-    tickerSlides.push(`<span class="badge-arcane badge-violet" style="padding:2px 8px; font-size:0.68rem; margin-right:6px;">เหตุการณ์โลก</span><b>${ev.title}</b>${eff ? `: <b style="color:var(--arcane-gold-light);" class="font-num">${eff}</b>` : ''} <span style="color:var(--text-secondary);">| ${ev.description}</span>`);
+    tickerSlides.push(`<span class="badge-arcane badge-violet" style="padding:2px 8px; font-size:0.68rem; margin-right:6px;">เหตุการณ์โลก</span><b>${escapeHtml(ev.title)}</b>${eff ? `: <b style="color:var(--arcane-gold-light);" class="font-num">${escapeHtml(eff)}</b>` : ''} <span style="color:var(--text-secondary);">| ${escapeHtml(ev.description)}</span>`);
   });
 
   // 3. ความเคลื่อนไหวราคาหุ้น 8 ตัว (แบ่ง 2 หน้า หน้าละ 4 ตัว)
@@ -215,8 +216,8 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
       ? '<p style="color:var(--text-muted); font-size:0.82rem;">ไม่มีประกาศจากครูผู้สอน</p>'
       : news.map((n) => `
           <div style="background:rgba(7,10,16,0.65); border-left:3px solid var(--arcane-gold); padding:8px 12px; border-radius:8px; margin-bottom:6px; font-size:0.84rem;">
-            <b>${n.title}</b> ${n.amount_display ? `<b style="color:var(--arcane-gold-light);" class="font-num">${n.amount_display} ${n.unit || ''}</b>` : ''}
-            ${n.detail ? `<div style="font-size:0.76rem; color:var(--text-secondary); margin-top:2px;">${n.detail}</div>` : ''}
+            <b>${escapeHtml(n.title)}</b> ${n.amount_display ? `<b style="color:var(--arcane-gold-light);" class="font-num">${escapeHtml(n.amount_display)} ${escapeHtml(n.unit || '')}</b>` : ''}
+            ${n.detail ? `<div style="font-size:0.76rem; color:var(--text-secondary); margin-top:2px;">${escapeHtml(n.detail)}</div>` : ''}
           </div>
         `).join('');
 
@@ -225,10 +226,10 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
       : latestEvents.map((ev) => `
           <div style="background:rgba(7,10,16,0.65); border-left:3px solid #8b5cf6; padding:8px 12px; border-radius:8px; margin-bottom:6px; font-size:0.84rem;">
             <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-              <b style="color:#fff;">${ev.title}</b>
-              <span class="font-num" style="font-size:0.74rem; color:#fcd34d;">${formatEventSummary(ev)}</span>
+              <b style="color:#fff;">${escapeHtml(ev.title)}</b>
+              <span class="font-num" style="font-size:0.74rem; color:#fcd34d;">${escapeHtml(formatEventSummary(ev))}</span>
             </div>
-            <div style="font-size:0.76rem; color:var(--text-secondary); margin-top:2px;">${ev.description}</div>
+            <div style="font-size:0.76rem; color:var(--text-secondary); margin-top:2px;">${escapeHtml(ev.description)}</div>
           </div>
         `).join('');
 
@@ -330,16 +331,16 @@ async function openTitlesModal(onReload) {
 
       return `
         <div class="title-item-card ${isEquipped ? 'equipped' : (isUnlocked ? 'unlocked' : 'locked')}"
-             ${isUnlocked && !isEquipped ? `data-equip-title="${t.name}"` : ''}>
+             ${isUnlocked && !isEquipped ? `data-equip-title="${escapeAttr(t.name)}"` : ''}>
           <div style="width:40px; height:40px; border-radius:10px; background:rgba(245,158,11,0.12); color:${isUnlocked ? '#fcd34d' : '#64748b'}; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
             ${iconHtml(showIcon, 20)}
           </div>
           <div style="flex:1; text-align:left;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <b style="color:${isUnlocked ? '#fff' : '#94a3b8'}; font-size:0.9rem;">${showName}</b>
+              <b style="color:${isUnlocked ? '#fff' : '#94a3b8'}; font-size:0.9rem;">${escapeHtml(showName)}</b>
               ${isUnlocked ? `<span class="badge-arcane badge-gold font-num">${Number(t.rewardCash || 0).toLocaleString()} MTB</span>` : ''}
             </div>
-            <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;">${showDesc}</div>
+            <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;">${escapeHtml(showDesc)}</div>
             <div style="font-size:0.72rem; margin-top:4px; color:${isEquipped ? '#10b981' : (isUnlocked ? '#38bdf8' : '#ef4444')};">
               ${isEquipped ? 'กำลังสวมใส่อยู่' : (isUnlocked ? 'คลิกเพื่อสวมใส่ฉายา' : 'ยังไม่ปลดล็อก')}
             </div>
@@ -400,14 +401,14 @@ async function openMyArchivesModal(profile) {
       : rows.map((a) => `
           <div style="background:rgba(7,10,16,0.72); border:1px solid var(--border-gold); border-radius:12px; padding:12px; margin-bottom:8px; text-align:left;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-              <b style="color:var(--arcane-gold-light);">ภาคเรียนที่ ${a.term_no}/${a.academic_year} (${a.class_name} ${a.room || ''})</b>
-              <span class="badge-arcane badge-cyan font-num">อันดับ #${a.final_rank || '-'}</span>
+              <b style="color:var(--arcane-gold-light);">ภาคเรียนที่ ${escapeHtml(a.term_no)}/${escapeHtml(a.academic_year)} (${escapeHtml(a.class_name)} ${escapeHtml(a.room || '')})</b>
+              <span class="badge-arcane badge-cyan font-num">อันดับ #${escapeHtml(a.final_rank || '-')}</span>
             </div>
             <div class="font-num" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:6px; margin-top:8px; font-size:0.78rem; color:#cbd5e1;">
               <div>Net Worth: <b style="color:#10b981;">${Number(a.net_worth || 0).toLocaleString()} MTB</b></div>
-              <div>คะแนน/เกรด: <b style="color:#fcd34d;">${a.total_score} (${a.grade})</b></div>
-              <div>อาชีพ: <b>${a.career_name || '-'}</b></div>
-              <div>TCG Lv: <b style="color:#38bdf8;">Lv.${a.tcg_level || 1}</b></div>
+              <div>คะแนน/เกรด: <b style="color:#fcd34d;">${escapeHtml(a.total_score)} (${escapeHtml(a.grade)})</b></div>
+              <div>อาชีพ: <b>${escapeHtml(a.career_name || '-')}</b></div>
+              <div>TCG Lv: <b style="color:#38bdf8;">Lv.${Number(a.tcg_level || 1)}</b></div>
             </div>
           </div>
         `).join('');
@@ -426,34 +427,37 @@ async function openMyArchivesModal(profile) {
 }
 
 async function openEditProfileModal(profile, onReload) {
+  let needsReload = false;
   const r = await Swal.fire({
     title: 'ตั้งค่าโปรไฟล์ & ความปลอดภัย',
     width: 'min(94vw, 520px)',
     html: `
       <div style="text-align:left; font-size:0.82rem;">
-        <div class="portal-tabs" id="ep-tabs-bar" style="margin-bottom:14px;">
+        <div class="portal-tabs" id="ep-tabs-bar" style="margin-bottom:12px;">
           <button type="button" class="portal-tab active" id="ep-tab-info">ชื่อเล่น & ข้อมูล</button>
           <button type="button" class="portal-tab" id="ep-tab-sec">รหัสผ่าน & PIN</button>
         </div>
 
+        <div id="ep-inline-alert" style="display:none; margin-bottom:10px; padding:9px 12px; border-radius:10px; font-size:0.78rem; font-weight:600; line-height:1.45;"></div>
+
         <div id="ep-pane-info" style="display:grid; gap:10px;">
           <div>
             <label style="color:var(--spore-cyan); font-weight:600;">ชื่อเล่น (แก้ไขได้)</label>
-            <input type="text" id="ep-nickname" class="dungeon-input" maxlength="40" placeholder="เช่น น้องเห็ด, กัปตัน" value="${String(profile.nickname || '').replace(/"/g, '&quot;')}" />
+            <input type="text" id="ep-nickname" class="dungeon-input" maxlength="40" placeholder="เช่น น้องเห็ด, กัปตัน" value="${escapeAttr(profile.nickname || '')}" />
           </div>
           <div>
             <label style="color:var(--arcane-gold-light); font-weight:600;">ชื่อภาษาอังกฤษ (English Name)</label>
-            <input type="text" id="ep-english-name" class="dungeon-input font-num" maxlength="60" placeholder="เช่น Somchai Jaidee" value="${String(profile.english_name || '').replace(/"/g, '&quot;')}" />
+            <input type="text" id="ep-english-name" class="dungeon-input font-num" maxlength="60" placeholder="เช่น Somchai Jaidee" value="${escapeAttr(profile.english_name || '')}" />
           </div>
           <div style="background:rgba(7,10,16,0.62); border:1px solid var(--border-subtle); border-radius:12px; padding:10px 12px; display:grid; gap:6px; opacity:0.85;">
             <div style="font-size:0.72rem; color:#fcd34d;">* ข้อมูลทางการด้านล่างล็อกไว้เพื่อความถูกต้องของผลการเรียน (หากผิดพลาดกรุณาแจ้งครูผู้สอน)</div>
-            <div><b>ชื่อ - สกุล:</b> ${profile.full_name || '-'}</div>
-            <div class="font-num"><b>ชั้น/ห้อง:</b> ${profile.class_name || '-'} ${profile.room || ''} &bull; <b>รหัสนักเรียน:</b> ${profile.student_sid || '-'}</div>
+            <div><b>ชื่อ - สกุล:</b> ${escapeHtml(profile.full_name || '-')}</div>
+            <div class="font-num"><b>ชั้น/ห้อง:</b> ${escapeHtml(profile.class_name || '-')} ${escapeHtml(profile.room || '')} &bull; <b>รหัสนักเรียน:</b> ${escapeHtml(profile.student_sid || '-')}</div>
           </div>
           <button type="button" class="btn-arcane" id="btn-save-ep-info" style="margin-top:4px;">บันทึกข้อมูล</button>
         </div>
 
-        <div id="ep-pane-sec" style="display:none; gap:12px; max-height:56vh; overflow-y:auto;">
+        <div id="ep-pane-sec" style="display:none; gap:12px; max-height:52vh; overflow-y:auto;">
           <div style="background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; display:grid; gap:8px;">
             <b style="color:var(--spore-cyan);">เปลี่ยนรหัสผ่านเข้าสู่ระบบ</b>
             <div style="font-size:0.74rem; color:var(--text-secondary); text-align:center;">กรอก 2FA PIN เดิม 6 หลัก (เพื่อยืนยันตัวตน)</div>
@@ -484,6 +488,29 @@ async function openEditProfileModal(profile, onReload) {
       const tSec = document.getElementById('ep-tab-sec');
       const pInfo = document.getElementById('ep-pane-info');
       const pSec = document.getElementById('ep-pane-sec');
+      const alertBox = document.getElementById('ep-inline-alert');
+
+      const showInlineAlert = (msg, type = 'error') => {
+        if (!alertBox) return;
+        alertBox.textContent = msg;
+        alertBox.style.display = 'block';
+        if (type === 'success') {
+          alertBox.style.background = 'rgba(16,185,129,0.16)';
+          alertBox.style.border = '1px solid rgba(16,185,129,0.55)';
+          alertBox.style.color = '#6ee7b7';
+        } else {
+          alertBox.style.background = 'rgba(239,68,68,0.16)';
+          alertBox.style.border = '1px solid rgba(239,68,68,0.55)';
+          alertBox.style.color = '#fca5a5';
+        }
+        alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+      const clearInlineAlert = () => {
+        if (alertBox) alertBox.style.display = 'none';
+      };
+      const clearPinBoxes = (id) => {
+        document.querySelectorAll(`#${id} .pin-digit-box`).forEach((inp) => { inp.value = ''; });
+      };
 
       bindPinBoxEvents('ep-pw-pin-boxes');
       bindPinBoxEvents('ep-pin-old-boxes');
@@ -491,69 +518,95 @@ async function openEditProfileModal(profile, onReload) {
       bindPinBoxEvents('ep-pin-new2-boxes');
 
       tInfo.onclick = () => {
+        clearInlineAlert();
         tInfo.classList.add('active'); tSec.classList.remove('active');
         tabsBar?.classList.remove('is-tab-2');
         pInfo.style.display = 'grid'; pSec.style.display = 'none';
       };
       tSec.onclick = () => {
+        clearInlineAlert();
         tSec.classList.add('active'); tInfo.classList.remove('active');
         tabsBar?.classList.add('is-tab-2');
         pSec.style.display = 'grid'; pInfo.style.display = 'none';
       };
 
-      document.getElementById('btn-save-ep-info').onclick = async () => {
+      document.getElementById('btn-save-ep-info').onclick = async (e) => {
+        const btn = e.currentTarget;
         const nickname = document.getElementById('ep-nickname').value.trim();
         const englishName = document.getElementById('ep-english-name').value.trim();
-        document.getElementById('global-loader').style.display = 'flex';
+        const oldTxt = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'กำลังบันทึก...';
+        clearInlineAlert();
         try {
           const out = await updateOwnIdentity({ nickname, englishName });
           profile.nickname = out.nickname ?? nickname;
           profile.english_name = out.english_name ?? englishName;
-          document.getElementById('global-loader').style.display = 'none';
-          await Swal.fire('สำเร็จ', out.message, 'success');
-          onReload();
+          needsReload = true;
+          showInlineAlert(out.message || 'บันทึกชื่อเล่นและชื่อภาษาอังกฤษเรียบร้อยแล้ว!', 'success');
         } catch (err) {
-          document.getElementById('global-loader').style.display = 'none';
-          Swal.fire('ผิดพลาด', err.message, 'error');
+          showInlineAlert(err.message || 'บันทึกข้อมูลไม่สำเร็จ', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = oldTxt;
         }
       };
 
-      document.getElementById('btn-save-ep-pw').onclick = async () => {
+      document.getElementById('btn-save-ep-pw').onclick = async (e) => {
+        const btn = e.currentTarget;
         const pin = readPinBoxesValue('ep-pw-pin-boxes');
         const p1 = document.getElementById('ep-pw-new1').value;
         const p2 = document.getElementById('ep-pw-new2').value;
-        if (!/^\d{6}$/.test(pin)) return Swal.showValidationMessage('กรุณากรอก PIN เดิมให้ครบ 6 หลัก');
-        if (p1.length < 6) return Swal.showValidationMessage('รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร');
-        if (p1 !== p2) return Swal.showValidationMessage('รหัสผ่านใหม่ทั้ง 2 ช่องไม่ตรงกัน');
-        document.getElementById('global-loader').style.display = 'flex';
+        if (!/^\d{6}$/.test(pin)) return showInlineAlert('กรุณากรอก PIN เดิมให้ครบ 6 หลัก');
+        if (p1.length < 6) return showInlineAlert('รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร');
+        if (p1 !== p2) return showInlineAlert('รหัสผ่านใหม่ทั้ง 2 ช่องไม่ตรงกัน');
+
+        const oldTxt = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'กำลังอัปเดต...';
+        clearInlineAlert();
         try {
           const out = await changeOwnPassword(pin, p1);
-          document.getElementById('global-loader').style.display = 'none';
-          await Swal.fire('สำเร็จ', out.message, 'success');
+          clearPinBoxes('ep-pw-pin-boxes');
+          document.getElementById('ep-pw-new1').value = '';
+          document.getElementById('ep-pw-new2').value = '';
+          showInlineAlert(out.message || 'เปลี่ยนรหัสผ่านเข้าสู่ระบบเรียบร้อยแล้ว!', 'success');
         } catch (err) {
-          document.getElementById('global-loader').style.display = 'none';
-          Swal.fire('ผิดพลาด', err.message, 'error');
+          showInlineAlert(err.message || 'ไม่สามารถเปลี่ยนรหัสผ่านได้', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = oldTxt;
         }
       };
 
-      document.getElementById('btn-save-ep-pin').onclick = async () => {
+      document.getElementById('btn-save-ep-pin').onclick = async (e) => {
+        const btn = e.currentTarget;
         const oldPin = readPinBoxesValue('ep-pin-old-boxes');
         const n1 = readPinBoxesValue('ep-pin-new1-boxes');
         const n2 = readPinBoxesValue('ep-pin-new2-boxes');
-        if (!/^\d{6}$/.test(oldPin) || !/^\d{6}$/.test(n1)) return Swal.showValidationMessage('กรุณากรอกรหัส PIN ให้ครบ 6 หลัก');
-        if (n1 !== n2) return Swal.showValidationMessage('PIN ใหม่ทั้ง 2 ช่องไม่ตรงกัน');
-        document.getElementById('global-loader').style.display = 'flex';
+        if (!/^\d{6}$/.test(oldPin) || !/^\d{6}$/.test(n1)) return showInlineAlert('กรุณากรอกรหัส PIN ให้ครบ 6 หลัก');
+        if (n1 !== n2) return showInlineAlert('PIN ใหม่ทั้ง 2 ช่องไม่ตรงกัน');
+
+        const oldTxt = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'กำลังอัปเดต...';
+        clearInlineAlert();
         try {
           const out = await changeOwnPin(oldPin, n1);
-          document.getElementById('global-loader').style.display = 'none';
-          await Swal.fire('สำเร็จ', out.message, 'success');
+          clearPinBoxes('ep-pin-old-boxes');
+          clearPinBoxes('ep-pin-new1-boxes');
+          clearPinBoxes('ep-pin-new2-boxes');
+          showInlineAlert(out.message || 'เปลี่ยนรหัส PIN 6 หลักเรียบร้อยแล้ว!', 'success');
         } catch (err) {
-          document.getElementById('global-loader').style.display = 'none';
-          Swal.fire('ผิดพลาด', err.message, 'error');
+          showInlineAlert(err.message || 'ไม่สามารถเปลี่ยนรหัส PIN ได้', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = oldTxt;
         }
       };
     }
   });
+  if (needsReload) onReload();
   return r;
 }
 

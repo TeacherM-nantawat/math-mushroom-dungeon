@@ -8,6 +8,9 @@ import { renderTcgPvpPane } from './tcgPvpArena.js';
 import { renderTcgMarketPane } from './tcgMarketView.js';
 import { renderMathWorldClassPane } from './mathWorldClassView.js';
 import { openInteractivePackModal, normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
+import { escapeHtml } from '../../lib/sanitize.js';
+import { isSfxMuted, toggleSfxMuted, syncAllSfxButtons } from '../../lib/soundFx.js';
+import { maybeShowTcgOnboarding, openTcgTourModal } from '../student/onboardingGuide.js';
 
 let activeTcgSubTab = 'hub';
 onSessionReset(() => { activeTcgSubTab = 'hub'; });
@@ -153,18 +156,44 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
 
     const openTcgGuideModal = () => {
       Swal.fire({
-        title: 'คู่มือโลก Math World & Math TCG',
-        width: 'min(94vw, 680px)',
+        title: 'คู่มือฉบับสมบูรณ์ Math World & Math TCG',
+        width: 'min(94vw, 720px)',
         html: `
-          <div style="text-align:left; font-size:0.82rem; line-height:1.65; max-height:60vh; overflow-y:auto; padding-right:6px;">
-            <p><b style="color:#fcd34d;">1. สกุลเงิน 2 โลก (MTB & MTC):</b> โลกจริงใช้ <b>แมตบาท (MTB)</b> ส่วนในเกมใช้ <b>แมตคอย (MTC)</b> สามารถเติมจากโลกจริงเข้าเกมได้ (ห้ามถอนกลับ) พร้อมระบบกันล้มละลาย</p>
-            <p><b style="color:#2dd4bf;">2. คลาสตัวละคร (Class):</b> เลือกคลาสได้ฟรี 1 ครั้งแรก และอัปขั้น Tier 2 ได้ตอนตัวละคร Lv.5 ส่งผลเฉพาะในดันเจี้ยน PvE & เศรษฐกิจในเกม <i>(ใน PvP ใช้เด็คสู้กันตรงๆ ไม่มีผลคลาส)</i></p>
-            <p><b style="color:#38bdf8;">3. เล่นเกมคลายเครียด & Stamina:</b> เข้าดันเจี้ยนใช้ <b>4 Stamina</b> (รีเซ็ต 20/20 ทุกวัน) + <b>1 พลังงานโลกจริง</b> (ถ้าพลังงานหมดเหลือ 0 ก็ยังเล่นคลายเครียดได้!) และเมื่อเล่นชนะจะได้รับ <b>+1 ความสุข</b> ในโลกจริง (สูงสุดวันละ 2 ครั้ง)</p>
-            <p><b style="color:#c4b5fd;">4. กติกา Math TCG:</b> เด็ค 40 ใบ + Domain Character 1 ใบ (ซ้ำไม่เกิน 3 ใบ/ชื่อ) คลิกกองเด็คเพื่อจั่วการ์ด • Main Phase ลงการ์ด • Battle Phase สั่งโจมตี • เก็บ Mana ไว้ร่ายเวท Instant สวนกลับได้</p>
+          <div style="text-align:left; font-size:0.82rem; line-height:1.65; max-height:60vh; overflow-y:auto; padding-right:6px; display:grid; gap:8px;">
+            <div style="background:rgba(7,10,16,0.72); border-left:3px solid #fcd34d; padding:9px 12px; border-radius:10px;">
+              <b style="color:#fcd34d;">1. สกุลเงิน 2 โลก (MTB &rarr; MTC) &amp; กฎกันล้มละลาย:</b><br>
+              โลกจริงใช้ <b>MTB</b> ส่วนในเกมใช้ <b>แมตคอย (MTC)</b> เติมเข้าเกมได้ (โอนกลับไม่ได้) โดยต้องเหลือเงินสดโลกจริง ≥ 500 MTB, หนี้ ≤ 10,000 MTB, จำกัดสูงสุด 10,000 MTB/สัปดาห์ (เติมครั้งแรกได้โบนัส +20%)
+            </div>
+            <div style="background:rgba(7,10,16,0.72); border-left:3px solid #2dd4bf; padding:9px 12px; border-radius:10px;">
+              <b style="color:#2dd4bf;">2. คลาสตัวละคร (4 สาย 8 คลาส):</b><br>
+              เลือกคลาสเริ่มต้น Tier 1 ฟรีครั้งแรก และอัปขั้น Tier 2 เมื่อสาขานั้นถึง <b>Lv.5</b> คลาสช่วยเพิ่มโบนัสในดันเจี้ยน PvE, ดรอปเงิน/EXP และส่วนลดเปิดซอง <i>(ในโหมด PvP ไม่นำบัฟคลาสมาคิดเพื่อความยุติธรรม)</i>
+            </div>
+            <div style="background:rgba(7,10,16,0.72); border-left:3px solid #38bdf8; padding:9px 12px; border-radius:10px;">
+              <b style="color:#38bdf8;">3. การจัดเด็ค 40 ใบ &amp; การ์ดบอส:</b><br>
+              เด็คมาตรฐานประกอบด้วย <b>Domain Character 1 ใบ + Main Deck 40 ใบ</b> (ชื่อเดียวกันใส่ได้สูงสุด 3 ใบ และสีต้องตรงกับ Domain) เปิดซอง 5 ใบการันตีระดับ R+ ใบที่ 5 และซื้อขายการ์ดกับเพื่อนในตลาดได้
+            </div>
+            <div style="background:rgba(7,10,16,0.72); border-left:3px solid #c084fc; padding:9px 12px; border-radius:10px;">
+              <b style="color:#c084fc;">4. วิธีเล่น Math TCG &amp; เงื่อนไขชนะ 2 แบบ:</b><br>
+              &bull; <b>เริ่มเกม:</b> ทอยเหรียญหาคนเริ่มก่อน &rarr; Mulligan เปลี่ยนมือ (คนที่เริ่มก่อนห้ามตีในรอบที่ 1)<br>
+              &bull; <b>แต่ละเทิร์น:</b> Draw Phase (<u>แตะกองเด็คซ้ายเพื่อจั่ว</u>) &rarr; Main Phase (ลง Unit/Spell/Field) &rarr; Battle Phase (แตะการ์ดขอบทองแล้วจิ้มเป้าหมาย) &rarr; จบเทิร์น (มือเกิน 7 ใบต้องทิ้ง)<br>
+              &bull; <b>เวท Instant:</b> หากเหลือ Mana พอ สามารถร่ายสวนกลับในช่วงเทิร์นคู่ต่อสู้ได้<br>
+              &bull; <b>วิธีชนะ:</b> ลด HP คู่แข่งเหลือ 0 (<b>Combat Victory</b>) หรือสะสมครบ <b>6 Domain Marks</b> (<b>Domain Victory</b>)
+            </div>
+            <div style="background:rgba(7,10,16,0.72); border-left:3px solid #10b981; padding:9px 12px; border-radius:10px;">
+              <b style="color:#10b981;">5. Stamina, PvP &amp; รางวัลความสุขโลกจริง:</b><br>
+              &bull; เข้าดันเจี้ยน PvE ใช้ <b>4 Stamina</b> (รีเซ็ต 20/20 ทุกวัน) เซฟเกมค้างไว้กลับมาเล่นต่อได้ และบอสมีโอกาสดรอปการ์ด Domain ประจำชั้น<br>
+              &bull; ห้อง PvP ใช้ค่าเข้า 1,000 MTC + 2 พลังงาน (คืนเงินหากยกเลิกก่อนเริ่ม) มีนาฬิกาจับ 90 วิ/ตา และระบบปิดห้องค้างอัตโนมัติ<br>
+              &bull; เล่นชนะรับ <b>+1 ความสุขในโลกจริง</b> (สูงสุดวันละ 2 ครั้ง)
+            </div>
           </div>
         `,
+        showDenyButton: true,
         confirmButtonText: 'เข้าใจแล้ว',
-        confirmButtonColor: '#2dd4bf'
+        denyButtonText: 'เปิดสอนเล่นทีละขั้น (Tour)',
+        confirmButtonColor: '#2dd4bf',
+        denyButtonColor: '#8b5cf6'
+      }).then((res) => {
+        if (res.isDenied) openTcgTourModal();
       });
     };
 
@@ -268,23 +297,23 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
                   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                     <span class="badge-arcane ${isWin ? 'badge-cyan' : 'badge-danger'}">${isWin ? 'ชนะ' : 'แพ้'}</span>
-                    <span class="badge-arcane ${m.mode === 'PVP' ? 'badge-violet' : 'badge-gold'} font-num">${m.mode}</span>
-                    <b style="color:#fff; font-size:0.86rem;">vs ${m.opponent_name}</b>
-                    ${m.stage_label ? `<span style="font-size:0.72rem; color:var(--text-secondary);">(${m.stage_label})</span>` : ''}
+                    <span class="badge-arcane ${m.mode === 'PVP' ? 'badge-violet' : 'badge-gold'} font-num">${escapeHtml(m.mode)}</span>
+                    <b style="color:#fff; font-size:0.86rem;">vs ${escapeHtml(m.opponent_name)}</b>
+                    ${m.stage_label ? `<span style="font-size:0.72rem; color:var(--text-secondary);">(${escapeHtml(m.stage_label)})</span>` : ''}
                   </div>
                   <span class="font-num" style="font-size:0.7rem; color:var(--text-muted);">${new Date(m.created_at).toLocaleString('th-TH')}</span>
                 </div>
                 <div class="font-num" style="display:flex; gap:12px; flex-wrap:wrap; font-size:0.74rem; color:#cbd5e1; margin-top:6px;">
-                  <span>รูปแบบ: <b style="color:#fde047;">${m.victory_type || '-'}</b></span>
-                  <span>รอบ: <b>${m.turns}</b></span>
-                  <span>HP เหลือ: <b style="color:#2dd4bf;">เรา ${m.my_hp_left}</b> / <b style="color:#fca5a5;">คู่แข่ง ${m.opp_hp_left}</b></span>
+                  <span>รูปแบบ: <b style="color:#fde047;">${escapeHtml(m.victory_type || '-')}</b></span>
+                  <span>รอบ: <b>${Number(m.turns)}</b></span>
+                  <span>HP เหลือ: <b style="color:#2dd4bf;">เรา ${Number(m.my_hp_left)}</b> / <b style="color:#fca5a5;">คู่แข่ง ${Number(m.opp_hp_left)}</b></span>
                   ${(Number(m.reward_cash) > 0 || Number(m.reward_exp) > 0) ? `<span style="color:#10b981;">รางวัล: +${fmt(m.reward_cash)} MTC / +${m.reward_exp} EXP</span>` : ''}
                 </div>
                 ${logsArr.length > 0 ? `
                   <details style="margin-top:6px; font-size:0.72rem;">
                     <summary style="cursor:pointer; color:var(--spore-cyan);">ดูบันทึกการต่อสู้ (${logsArr.length} เหตุการณ์)</summary>
                     <div style="margin-top:5px; max-height:110px; overflow-y:auto; background:rgba(0,0,0,0.45); padding:6px 8px; border-radius:8px; color:var(--text-secondary); line-height:1.4;">
-                      ${logsArr.map((lg) => `<div>${lg}</div>`).join('')}
+                      ${logsArr.map((lg) => `<div>${escapeHtml(lg)}</div>`).join('')}
                     </div>
                   </details>
                 ` : ''}
@@ -341,7 +370,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
           </div>
           <div style="min-width:0;">
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-              <b style="color:#fff; font-size:0.86rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${tcgProfile.character_name || profile.english_name || profile.full_name}</b>
+              <b style="color:#fff; font-size:0.86rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(tcgProfile.character_name || profile.english_name || profile.full_name)}</b>
               <button type="button" id="btn-mw-edit-charname" class="btn-ghost" style="padding:2px 7px; font-size:0.66rem;" title="ตั้งชื่อตัวละครใน Math World">
                 ${iconHtml('pencil', 11)} ตั้งชื่อ
               </button>
@@ -382,6 +411,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
           <button type="button" class="btn-ghost" id="btn-tcg-match-history" style="padding:5px 10px; font-size:0.74rem;">
             ${iconHtml('history', 14)} <span>ประวัติ</span>
           </button>
+          <button type="button" class="btn-ghost tcg-top-icon-btn" id="btn-tcg-sfx" data-sfx-toggle="1" title="เปิด/ปิดเสียงเอฟเฟกต์" style="padding:5px 9px;">${iconHtml(isSfxMuted() ? 'volume-x' : 'volume-2', 14)}</button>
           <button type="button" class="btn-ghost tcg-top-icon-btn" id="btn-tcg-fullscreen" title="เต็มจอ">${iconHtml('maximize-2', 14)}</button>
           <button type="button" class="btn-danger-outline tcg-top-icon-btn" id="btn-tcg-exit-home" style="padding:5px 11px;">
             ${iconHtml('log-out', 14)} <span>กลับโลกจริง</span>
@@ -418,6 +448,16 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
       document.getElementById('btn-mw-topup').onclick = openTopupModal;
       document.getElementById('btn-tcg-level-rewards').onclick = openLevelRewardsModal;
       document.getElementById('btn-tcg-match-history').onclick = openMatchHistoryModal;
+      const tcgSfxBtn = document.getElementById('btn-tcg-sfx');
+      if (tcgSfxBtn) {
+        tcgSfxBtn.onclick = () => {
+          const muted = toggleSfxMuted();
+          tcgSfxBtn.innerHTML = iconHtml(muted ? 'volume-x' : 'volume-2', 14);
+          refreshIcons();
+          syncAllSfxButtons();
+        };
+        syncAllSfxButtons();
+      }
       document.getElementById('btn-tcg-fullscreen').onclick = requestLandscapeFullscreen;
       document.getElementById('btn-tcg-exit-home').onclick = () => {
         exitLandscapeFullscreen();
@@ -463,7 +503,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
               <div class="tcg-lobby-info-box">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                   <b style="color:#fde047; font-size:0.8rem;">สถานะตัวละคร Math World</b>
-                  <span class="font-num" style="font-size:0.72rem; color:#2dd4bf;">เด็ค: ${activeDeck ? activeDeck.deck_name : 'ยังไม่พร้อม'}</span>
+                  <span class="font-num" style="font-size:0.72rem; color:#2dd4bf;">เด็ค: ${activeDeck ? escapeHtml(activeDeck.deck_name) : 'ยังไม่พร้อม'}</span>
                 </div>
                 <div class="font-num tcg-info-stats-row">
                   <div>
@@ -503,6 +543,9 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
               </div>
 
               <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+                <button type="button" class="btn-arcane" id="btn-tcg-open-tour" style="padding:8px 16px; font-size:0.8rem;">
+                  ${iconHtml('compass', 15)} สอนวิธีเล่นทีละขั้น (Tour)
+                </button>
                 <button type="button" class="btn-ghost" id="btn-tcg-open-guide" style="padding:8px 16px; font-size:0.8rem;">
                   ${iconHtml('book-open', 15)} คู่มือและกติกา Math World
                 </button>
@@ -515,6 +558,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
       bindTopbar();
 
       document.getElementById('btn-tcg-wl-card').onclick = openMatchHistoryModal;
+      document.getElementById('btn-tcg-open-tour').onclick = openTcgTourModal;
       document.getElementById('btn-tcg-open-guide').onclick = openTcgGuideModal;
       document.getElementById('btn-quick-pick-class')?.addEventListener('click', () => switchSub('class'));
       subView.querySelectorAll('[data-tcgtab]').forEach((b) => {
@@ -624,6 +668,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
             </button>
             <b style="color:var(--arcane-gold-light); font-size:0.9rem;">${title}</b>
             <div style="display:flex; gap:6px;">
+              <button type="button" class="btn-ghost" id="btn-sub-sfx" data-sfx-toggle="1" style="padding:6px 10px;" title="เปิด/ปิดเสียง">${iconHtml(isSfxMuted() ? 'volume-x' : 'volume-2', 14)}</button>
               <button type="button" class="btn-ghost" id="btn-sub-fullscreen" style="padding:6px 10px;" title="เต็มจอ">${iconHtml('maximize-2', 14)}</button>
               <button type="button" class="btn-danger-outline" id="btn-sub-exit-home" style="padding:6px 10px; font-size:0.75rem;">กลับโลกจริง</button>
             </div>
@@ -633,6 +678,16 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
       `;
       refreshIcons();
       document.getElementById('btn-back-tcg-hub').onclick = () => switchSub(backTarget);
+      const subSfxBtn = document.getElementById('btn-sub-sfx');
+      if (subSfxBtn) {
+        subSfxBtn.onclick = () => {
+          const muted = toggleSfxMuted();
+          subSfxBtn.innerHTML = iconHtml(muted ? 'volume-x' : 'volume-2', 14);
+          refreshIcons();
+          syncAllSfxButtons();
+        };
+        syncAllSfxButtons();
+      }
       document.getElementById('btn-sub-fullscreen').onclick = requestLandscapeFullscreen;
       document.getElementById('btn-sub-exit-home').onclick = () => {
         exitLandscapeFullscreen();
@@ -654,6 +709,11 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
     };
 
     switchSub(activeTcgSubTab);
+    if (activeTcgSubTab === 'hub') {
+      setTimeout(() => {
+        if (!Swal.isVisible()) maybeShowTcgOnboarding(profile);
+      }, 350);
+    }
   } catch (err) {
     containerEl.innerHTML = `<div class="tcg-immersive-shell"><div class="dungeon-panel" style="margin:auto;"><p style="color:#ef4444;">Error: ${err.message}</p></div></div>`;
   }

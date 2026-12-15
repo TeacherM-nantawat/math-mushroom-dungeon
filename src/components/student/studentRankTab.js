@@ -1,5 +1,6 @@
 import Chart from 'chart.js/auto';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
+import { escapeHtml } from '../../lib/sanitize.js';
 import { getLeaderboardBundle } from '../../services/rpgService.js';
 
 let rankChartInst = null;
@@ -20,8 +21,8 @@ export async function renderStudentRankTab(containerEl, { profile }) {
                 #${i + 1}
               </div>
               <div style="flex:1; min-width:0;">
-                <div style="font-weight:600; color:#fff; font-size:0.88rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${s.name}</div>
-                <div style="font-size:0.72rem; color:var(--text-secondary);">${s.classLabel}</div>
+                <div style="font-weight:600; color:#fff; font-size:0.88rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(s.name)}</div>
+                <div style="font-size:0.72rem; color:var(--text-secondary);">${escapeHtml(s.classLabel)}</div>
               </div>
               <div class="font-num" style="font-weight:700; color:${color}; white-space:nowrap;">${fmt(s.val)}${suffix}</div>
             </div>
