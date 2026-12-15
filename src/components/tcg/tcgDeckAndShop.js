@@ -113,6 +113,7 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
   let filterColor = 'all';
   let filterType = 'all';
   let onlyMatchDomain = true;
+  let mobileDeckPane = 'vault';
 
   const ownedDomains = allCards.filter((c) => c.card_type === 'Domain Character' && (ownedMap[c.id] || 0) > 0);
 
@@ -192,8 +193,18 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
 
     containerEl.innerHTML = `
       <div class="deck-workbench fade-in">
+        <!-- แถบสลับหน้าจอบนมือถือ (PC จะซ่อนอัตโนมัติ) -->
+        <div class="deck-mobile-tabs">
+          <button type="button" class="deck-mobile-tab-btn ${mobileDeckPane === 'vault' ? 'active' : ''}" data-mob-decktab="vault">
+            ${iconHtml('layers', 15)} <span>คลังการ์ด (${filteredPool.length})</span>
+          </button>
+          <button type="button" class="deck-mobile-tab-btn ${mobileDeckPane === 'deck' ? 'active' : ''}" data-mob-decktab="deck">
+            ${iconHtml('sparkles', 15)} <span>เด็คของฉัน <b class="font-num" style="color:${totalCards === 40 ? '#10b981' : '#fcd34d'};">(${totalCards}/40)</b></span>
+          </button>
+        </div>
+
         <!-- ฝั่งซ้าย: คลังการ์ดส่วนตัว -->
-        <div class="dungeon-panel deck-vault-pane">
+        <div class="dungeon-panel deck-vault-pane ${mobileDeckPane !== 'vault' ? 'is-mob-hidden' : ''}">
           <div class="deck-vault-toolbar">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
               <h3 style="color:var(--spore-cyan); font-size:0.98rem; display:flex; align-items:center; gap:6px;">
@@ -282,7 +293,7 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
         </div>
 
         <!-- ฝั่งขวา: เด็ค 40 ใบที่กำลังจัด -->
-        <aside class="dungeon-panel dungeon-panel-gold deck-sidebar-pane">
+        <aside class="dungeon-panel dungeon-panel-gold deck-sidebar-pane ${mobileDeckPane !== 'deck' ? 'is-mob-hidden' : ''}">
           <div class="deck-name-row">
             <select id="db-deck-select" class="dungeon-input" style="padding:7px 10px; font-size:0.8rem;">
               ${decks.map((d) => `<option value="${d.id}" ${activeDeck?.id === d.id ? 'selected' : ''}>${d.deck_name} ${tcgProfile.active_deck_id === d.id ? '(ใช้งานอยู่)' : ''}</option>`).join('')}
@@ -356,6 +367,9 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
     refreshIcons();
 
     document.getElementById('chk-only-match-dom').onchange = (e) => { onlyMatchDomain = e.target.checked; renderUI(); };
+    containerEl.querySelectorAll('[data-mob-decktab]').forEach((b) => {
+      b.onclick = () => { mobileDeckPane = b.dataset.mobDecktab; renderUI(); };
+    });
     const searchEl = document.getElementById('vault-search-inp');
     searchEl.oninput = (e) => {
       searchQuery = e.target.value;

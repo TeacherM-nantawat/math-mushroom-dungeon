@@ -327,6 +327,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         domain: pDomain, domainAttacked: false, marks: 0,
         turnMarks: 0, markCounts: {},
         attacksThisTurn: 0, zeroManaMarkDone: false, lostUnitThisTurn: false,
+        reactionShield: 0,
         mana: tcgProfile.class_selected ? Number(playerClass?.bonus_start_mana || 0) : 0,
         deck: pDeck, hand: pDeck.splice(0, 5), field: [], fieldCard: null, graveyard: []
       },
@@ -483,7 +484,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       html: `
         <p style="font-size:0.82rem; margin-bottom:10px;">
           ผู้ได้สิทธิ์เริ่มก่อน: <b style="color:${G.firstPlayer === 'player' ? '#2dd4bf' : '#ef4444'};">${G.firstPlayer === 'player' ? 'คุณ' : dungeon.boss_name}</b> &bull;
-          แตะการ์ดที่ต้องการเปลี่ยนให้เด้งขึ้น (หากเปลี่ยนจะสลับสิทธิ์เริ่มก่อน)
+          แตะการ์ดที่ต้องการเปลี่ยนให้เด้งขึ้น (สิทธิ์เริ่มก่อนยึดตามผลทอยเหรียญ)
         </p>
         <div class="tcg-mulligan-grid" id="pve-mulligan-grid">
           ${G.p.hand.map((c, i) => `
@@ -531,7 +532,6 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         for (let k = 0; k < idxs.length; k++) {
           if (G.p.deck.length > 0) G.p.hand.push(G.p.deck.shift());
         }
-        G.firstPlayer = G.firstPlayer === 'player' ? 'boss' : 'player';
         addLog(`Mulligan เปลี่ยน ${idxs.length} ใบและสับกองใหม่ (เริ่มก่อน: ${G.firstPlayer === 'player' ? 'คุณ' : G.b.name})`);
       }
     }
@@ -951,6 +951,31 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       return dmg;
     };
 
+    const applyPlayerDamage = (rawDmg) => {
+      let dmg = Math.max(0, Number(rawDmg) || 0);
+      const shield = Number(G.p.reactionShield || 0);
+      if (shield > 0 && dmg > 0) {
+        const blocked = Math.min(shield, dmg);
+        G.p.reactionShield = shield - blocked;
+        dmg -= blocked;
+        addLog(`โล่เวท Instant ดูดซับความเสียหาย -${blocked} หน่วย!`);
+      }
+      if (dmg > 0) G.p.hp -= dmg;
+      return dmg;
+    };
+
+    const healPlayerReaction = (rawHeal) => {
+      const amt = Math.max(0, Number(rawHeal) || 0);
+      const room = Math.max(0, G.p.maxHp - G.p.hp);
+      const directHeal = Math.min(room, amt);
+      const overflow = amt - directHeal;
+      G.p.hp += directHeal;
+      if (overflow > 0) {
+        G.p.reactionShield = (G.p.reactionShield || 0) + overflow;
+      }
+      return { directHeal, overflow };
+    };
+
     // ฝั่งบอสเล่นทีละขั้นตอน + สกิลบอส + Field/Spell/Unit + เปิดช่วงร่าย Instant สวนกลับ
     const runBossTurn = async () => {
       if (G.ended) return;
@@ -962,6 +987,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       const manaAdd = Math.min(10, G.turn) + fieldManaBonus;
       G.b.mana = Math.min(15, G.b.mana + manaAdd);
       G.b.field.forEach((u) => { u.summonedThisTurn = false; u.attacked = false; });
+
+      if (G.turn === 1 && G.firstPlayer === 'boss') {
+        G.anim.bannerText = `${G.b.name} ได้สิทธิ์เริ่มก่อน! (รอบที่ 1 ยังโจมตีไม่ได้)`;
+        renderBoard();
+        await sleep(1100);
+      }
 
       // ขั้นที่ 0: สกิลบอสช่วงเริ่มเทิร์น
       if (G.b.skillCode === 'skill_balance_x' && G.turn % 2 === 0) {
@@ -1116,7 +1147,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         if (ef === 'gain_mana') G.b.mana = Math.min(15, G.b.mana + (ed.mana || 3));
         else if (ef === 'draw') drawCard('boss', ed.count || 2, false);
         else if (ef === 'heal_domain') G.b.hp = Math.min(G.b.maxHp, G.b.hp + (ed.heal || 4));
-        else if (ef === 'direct_damage_enemy') G.p.hp -= (ed.damage || 3);
+        else if (ef === 'direct_damage_enemy') applyPlayerDamage(ed.damage || 3);
         else if (ef === 'buff_unit_atk' && G.b.field.length > 0) G.b.field[0].curAtk += (ed.atk || 2);
         else if (ef === 'buff_unit_hp' && G.b.field.length > 0) G.b.field[0].curHp += (ed.hp || 4);
         else if (ef === 'buff_all_atk') G.b.field.forEach((u) => { u.curAtk += (ed.atk || 2); });
@@ -1182,10 +1213,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       // ขั้นที่ 3: บอสโจมตีทีละตัว
       const canBossAttack = !(G.turn === 1 && G.firstPlayer === 'boss');
       if (canBossAttack) {
-        for (let bIdx = 0; bIdx < G.b.field.length; bIdx++) {
-          if (G.ended) return;
+        const actedBossUids = new Set();
+        while (!G.ended) {
+          const bIdx = G.b.field.findIndex((x) => x && !x.summonedThisTurn && !x.attacked && !actedBossUids.has(x.uid));
+          if (bIdx < 0) break;
           const u = G.b.field[bIdx];
-          if (!u || u.summonedThisTurn || u.attacked) continue;
+          actedBossUids.add(u.uid);
           u.attacked = true;
 
           G.anim.attackerKey = `b_u_${bIdx}`;
@@ -1217,12 +1250,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             await sleep(1200);
             if (G.p.marks >= 6 && !G.ended) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
           } else {
-            G.p.hp -= u.curAtk;
+            const dealt = applyPlayerDamage(u.curAtk);
             G.anim.hitFlashKey = 'p_dom';
             G.anim.dmgKey = 'p_dom';
-            G.anim.dmgText = `-${u.curAtk} HP`;
-            G.anim.bannerText = `${u.name} โจมตีคุณ -${u.curAtk} HP!`;
-            addLog(`${u.name} โจมตีคุณ -${u.curAtk} HP!`);
+            G.anim.dmgText = dealt > 0 ? `-${dealt} HP` : 'ป้องกัน!';
+            G.anim.bannerText = dealt > 0 ? `${u.name} โจมตีคุณ -${dealt} HP!` : `${u.name} โจมตีแต่ถูกป้องกันได้ทั้งหมด!`;
+            addLog(dealt > 0 ? `${u.name} โจมตีคุณ -${dealt} HP!` : `${u.name} โจมตีแต่ถูกโล่เวทป้องกันไว้!`);
             renderBoard();
             await sleep(1200);
           }
@@ -1252,12 +1285,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         await maybeRunInstantReaction(`${G.b.name} กำลังจะโจมตีตรง (-${G.b.atk} HP)!`);
         if (G.ended) return;
 
-        G.p.hp -= G.b.atk;
+        const dealtBoss = applyPlayerDamage(G.b.atk);
         G.anim.hitFlashKey = 'p_dom';
         G.anim.dmgKey = 'p_dom';
-        G.anim.dmgText = `-${G.b.atk} HP`;
-        G.anim.bannerText = `${G.b.name} โจมตีใส่คุณ -${G.b.atk} HP!`;
-        addLog(`${G.b.name} โจมตีตรงใส่คุณ -${G.b.atk} HP!`);
+        G.anim.dmgText = dealtBoss > 0 ? `-${dealtBoss} HP` : 'ป้องกัน!';
+        G.anim.bannerText = dealtBoss > 0 ? `${G.b.name} โจมตีใส่คุณ -${dealtBoss} HP!` : `${G.b.name} โจมตีแต่ถูกป้องกันได้ทั้งหมด!`;
+        addLog(dealtBoss > 0 ? `${G.b.name} โจมตีตรงใส่คุณ -${dealtBoss} HP!` : `${G.b.name} โจมตีตรงแต่ถูกโล่เวทป้องกันไว้!`);
         renderBoard();
         await sleep(1200);
 
@@ -1267,6 +1300,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         G.anim.dmgText = '';
       }
 
+      G.p.reactionShield = 0;
       G.anim.bannerText = 'จบเทิร์นของบอส — เตรียมเข้าสู่เทิร์นของคุณ!';
       renderBoard();
       await sleep(700);
@@ -1414,7 +1448,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         else if (eff === 'gain_mana') G.p.mana = Math.min(15, G.p.mana + (d.mana || 3));
         else if (eff === 'direct_damage_enemy') applyBossDamage((d.damage || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0), false);
         else if (eff === 'heal_domain') {
-          G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
+          healPlayerReaction((d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
           triggerPlayerDomainEvent('hp_support');
         } else if (eff === 'buff_all_atk') G.p.field.forEach((u) => { u.curAtk += (d.atk || 2); });
         else if (eff === 'buff_all_hp') {
@@ -1434,7 +1468,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           G.p.atk += (d.atk || 2);
         } else if (eff === 'add_domain_mark_and_heal') {
           G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));
-          G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 6));
+          healPlayerReaction(d.heal || 6);
         } else if (eff === 'add_domain_mark_and_draw') {
           G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));
           drawCard('player', d.count || 2, true, false);
@@ -1541,7 +1575,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         else if (eff === 'gain_mana') G.p.mana = Math.min(15, G.p.mana + (d.mana || 3));
         else if (eff === 'direct_damage_enemy') applyBossDamage((d.damage || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0), false);
         else if (eff === 'heal_domain') {
-          G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
+          healPlayerReaction((d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
           triggerPlayerDomainEvent('hp_support');
         } else if (eff === 'buff_all_atk') G.p.field.forEach((u) => { u.curAtk += (d.atk || 2); });
         else if (eff === 'buff_all_hp') {
@@ -1561,7 +1595,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           G.p.atk += (d.atk || 2);
         } else if (eff === 'add_domain_mark_and_heal') {
           G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));
-          G.p.hp = Math.min(G.p.maxHp, G.p.hp + (d.heal || 6));
+          healPlayerReaction(d.heal || 6);
         } else if (eff === 'add_domain_mark_and_draw') {
           G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));
           drawCard('player', d.count || 2, true, false);

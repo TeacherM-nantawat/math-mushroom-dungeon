@@ -278,8 +278,11 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
           String(p.member_id || '').toLowerCase().includes(cleanQ) ||
           String(p.class_name || '').toLowerCase().includes(cleanQ)
         );
-        return filtered.map((p) => `<option value="${p.id}">${p.member_id} - ${p.full_name} (${p.class_name})</option>`).join('') ||
-          '<option value="" disabled>ไม่พบรายชื่อที่ค้นหา</option>';
+        if (filtered.length === 0) {
+          return '<option value="" disabled selected>ไม่พบรายชื่อที่ค้นหา</option>';
+        }
+        return `<option value="" selected>-- กรุณาเลือกเพื่อนผู้ค้ำประกัน (${filtered.length} คน) --</option>` +
+          filtered.map((p) => `<option value="${p.id}">${p.member_id} - ${p.full_name} (${p.class_name})</option>`).join('');
       };
 
       const r = await Swal.fire({
@@ -340,15 +343,15 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
           wkEl.addEventListener('change', updatePreview);
           guaSearch.addEventListener('input', () => {
             guaEl.innerHTML = renderGuaOpts(guaSearch.value);
-            const firstOpt = [...guaEl.options].find((o) => !o.disabled);
-            if (firstOpt) guaEl.value = firstOpt.value;
+            guaEl.value = '';
           });
         },
         preConfirm: () => {
           const amt = parseCommaNum(document.getElementById('ln-amt').value);
           const weeks = Number(document.getElementById('ln-weeks').value) || 4;
           const gua = document.getElementById('ln-gua').value;
-          if (!amt || amt <= 0 || !gua) { Swal.showValidationMessage('กรอกข้อมูลและเลือกผู้ค้ำให้ครบ'); return false; }
+          if (!amt || amt <= 0) { Swal.showValidationMessage('กรุณาระบุจำนวนเงินที่ขอกู้'); return false; }
+          if (!gua) { Swal.showValidationMessage('กรุณาพิมพ์ค้นหาและเลือกเพื่อนผู้ค้ำประกันก่อนครับ'); return false; }
           return { amt, weeks, gua };
         }
       });
