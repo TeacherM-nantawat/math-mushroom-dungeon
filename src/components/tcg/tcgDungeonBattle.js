@@ -1510,6 +1510,11 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           });
         }
         addLog(`ร่าย Instant สวนกลับ: ${card.name}!`);
+        recordPveActionStep(runId, {
+          floor: dungeon.floor, action: 'play_card', turn: G.turn,
+          card_code: card.card_code, mana_cost: card.mana_cost,
+          player_hp: G.p.hp, boss_hp: G.b.hp, player_marks: G.p.marks, mana: G.p.mana
+        });
         if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
         if (G.b.hp <= 0) return await endGame(true, `Combat Victory! โค่น ${G.b.name} สำเร็จ!`);
         if (G.anim.reactionResolve) G.anim.reactionResolve('cast');
@@ -1644,10 +1649,6 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         card_code: card.card_code, mana_cost: card.mana_cost,
         player_hp: G.p.hp, boss_hp: G.b.hp, player_marks: G.p.marks, mana: G.p.mana
       });
-      recordPveActionStep(runId, {
-        floor: dungeon.floor, action: 'attack', turn: G.turn, dmg,
-        player_hp: G.p.hp, boss_hp: G.b.hp, player_marks: G.p.marks, mana: G.p.mana
-      });
       if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
       if (G.b.hp <= 0) return await endGame(true, `Combat Victory! โค่น ${G.b.name} สำเร็จ!`);
       persistPveState();
@@ -1691,6 +1692,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
       G.selectedAttacker = null;
 
+      recordPveActionStep(runId, {
+        floor: dungeon.floor, action: 'attack', turn: G.turn, dmg,
+        player_hp: G.p.hp, boss_hp: G.b.hp, player_marks: G.p.marks, mana: G.p.mana
+      });
       if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
       if (G.b.hp <= 0) return await endGame(true, `Combat Victory! โค่น ${G.b.name} สำเร็จ!`);
       persistPveState();
