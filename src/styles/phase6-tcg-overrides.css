@@ -181,3 +181,212 @@ button,
     height: 34px;
   }
 }
+
+/* ============================================================================
+   HOTFIX: MOBILE DECK BUILDER STICKY FOOTER & LANDSCAPE ARENA NON-OVERLAP
+   ============================================================================ */
+
+/* 1. ป้องกันปุ่มบันทึกหน้าจัดเด็คค้างกลางจอ (ให้ไหลตามเนื้อหาและติดขอบล่างอย่างสวยงาม) */
+.deck-actions-footer {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .tcg-submode-wrap,
+  #tcg-submode-body,
+  .deck-workbench,
+  .deck-vault-pane,
+  .deck-sidebar-pane {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .deck-side-list {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 80px !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding-bottom: 10px;
+  }
+
+  .deck-actions-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 30;
+    background: rgba(11, 16, 27, 0.96);
+    backdrop-filter: blur(8px);
+    padding: 10px 0 4px;
+    margin-top: 6px;
+    border-top: 1px solid var(--border-arcane);
+  }
+}
+
+/* 2. ลดภาระ GPU บนมือถือระหว่างสู้ (แก้อาการกระตุก iOS Safari) */
+body.tcg-in-battle #spore-layer {
+  display: none !important;
+}
+
+@media (max-width: 960px), (max-height: 540px) {
+  .arena-landscape-board .reaction-banner {
+    animation: none !important;
+  }
+  .arena-landscape-board .arena-left-log-drawer {
+    backdrop-filter: none !important;
+    background: rgba(10, 15, 26, 0.98) !important;
+  }
+}
+
+/* 3. แก้หน้าจอแนวนอนทับซ้อน (iPhone/Android Landscape max-height: 540px) */
+@media (max-height: 540px) and (min-width: 520px) {
+  .tcg-immersive-shell {
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tcg-shell-inner,
+  .tcg-submode-wrap,
+  #tcg-submode-body,
+  #tcg-submode-body > .fade-in:has(.arena-landscape-board),
+  #tcg-submode-body > .arena-board-host {
+    height: auto !important;
+    min-height: 100% !important;
+    flex: 1 0 auto !important;
+  }
+
+  .tcg-submode-bar {
+    padding: 4px 10px !important;
+    margin-bottom: 4px;
+    gap: 6px;
+  }
+  .tcg-submode-bar b {
+    font-size: 0.78rem !important;
+  }
+  .tcg-submode-bar button {
+    padding: 4px 9px !important;
+    font-size: 0.72rem !important;
+  }
+
+  .arena-landscape-board {
+    flex: 1 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    justify-content: flex-start !important;
+    padding: 6px 8px !important;
+    gap: 5px !important;
+  }
+
+  .arena-top-hud,
+  .arena-bottom-hud,
+  .reaction-banner,
+  .boss-turn-banner,
+  .spell-target-banner {
+    flex: 0 0 auto !important;
+  }
+
+  /* บีบแถบแจ้งเตือน Instant/Boss Turn ให้เป็นแถบเดียวไม่กินที่แนวตั้ง */
+  .reaction-banner,
+  .boss-turn-banner,
+  .spell-target-banner {
+    padding: 4px 10px !important;
+    font-size: 0.68rem !important;
+    line-height: 1.25 !important;
+    gap: 6px !important;
+    border-radius: 9px !important;
+  }
+
+  /* ป้องกันแถบกลางหดตัวจนโดนแถบล่างทับ */
+  .arena-center-stage {
+    flex: 0 0 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    grid-template-columns: 94px 1fr 86px !important;
+    gap: 5px !important;
+    align-items: center !important;
+  }
+
+  .arena-battle-mat {
+    height: auto !important;
+    gap: 4px !important;
+  }
+
+  .arena-top-hud {
+    gap: 6px !important;
+  }
+  .arena-top-hud .arena-hud-box {
+    min-width: 0 !important;
+    max-width: 245px !important;
+    padding: 3px 6px !important;
+  }
+  .opp-mini-hand-fan {
+    flex: 0 0 auto;
+    padding: 0 4px !important;
+  }
+  .opp-mini-back {
+    width: 22px !important;
+    height: 32px !important;
+    margin-left: -9px !important;
+  }
+
+  .arena-slot-empty,
+  .arena-unit-card,
+  .arena-field-slot {
+    height: 66px !important;
+    padding: 3px !important;
+  }
+  .arena-unit-art {
+    height: 26px !important;
+  }
+  .arena-unit-name {
+    font-size: 0.58rem !important;
+  }
+  .arena-unit-stats {
+    font-size: 0.6rem !important;
+  }
+  .card-inspect-btn {
+    width: 17px !important;
+    height: 17px !important;
+  }
+
+  .arena-bottom-hud {
+    gap: 6px !important;
+    align-items: stretch !important;
+  }
+  .arena-bottom-left-col {
+    min-width: 146px !important;
+    max-width: 168px !important;
+    flex-shrink: 0 !important;
+    gap: 4px !important;
+  }
+  .arena-hand-fan-wrap {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+  .battle-hand-fan.is-compact {
+    min-height: 80px !important;
+    padding: 5px 28px 3px !important;
+    gap: 5px !important;
+  }
+  .battle-hand-fan.is-compact .battle-hand-fan-card {
+    width: 88px !important;
+    min-height: 78px !important;
+    margin-left: 0 !important;
+    transform: none !important;
+    padding: 4px !important;
+  }
+  .battle-hand-fan.is-compact .battle-hand-fan-card:hover {
+    transform: translateY(-4px) !important;
+  }
+  .arena-hand-counter {
+    flex-shrink: 0 !important;
+    padding: 5px 8px !important;
+    font-size: 0.72rem !important;
+  }
+}

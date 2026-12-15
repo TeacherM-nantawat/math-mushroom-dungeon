@@ -79,6 +79,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
   // หน้าล็อบบี้: สร้างห้อง / กรอก Room Code / เลือกห้องที่เปิดรอ
   // ==========================================================================
   async function renderLobby() {
+    document.body.classList.remove('tcg-in-battle');
     currentMode = 'lobby';
     const myNonce = ++sessionNonce;
     cleanupSubscriptions();
@@ -428,6 +429,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           pendingFinishedRoom = room;
           return;
         }
+        document.body.classList.remove('tcg-in-battle');
         cleanupSubscriptions();
         const iWon = room.winner_id === profile.id;
         playSfx(iWon ? 'victory' : 'defeat');
@@ -671,6 +673,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       }
 
       // 3B. สนามต่อสู้จริง (Landscape Game Board)
+      document.body.classList.add('tcg-in-battle');
       const prevHandScroll = document.getElementById('pvp-hand-scroll')?.scrollLeft || 0;
       const prevLogScroll = document.querySelector('#pvp-left-log-drawer .left-log-body')?.scrollTop || 0;
       const isMyTurn = st.activeSide === myRole;
@@ -1291,24 +1294,26 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       }
     };
 
+    let isSendingMove = false;
     const runPvpMove = async (action, payload = {}) => {
+      if (isSendingMove) return;
+      isSendingMove = true;
       try {
         if (action === 'draw_card') playSfx('draw');
         else if (action === 'attack') playSfx('attack');
         else if (action === 'roll_dice') playSfx('dice');
         const beforeUpdated = currentRoom.updated_at;
         await sendPvpAction(currentRoom.id, action, payload);
-        setTimeout(async () => {
-          if (currentMode !== 'room' || !document.body.contains(containerEl)) return;
-          if (currentRoom.updated_at === beforeUpdated) {
-            const latest = await fetchRoomById(currentRoom.id).catch(() => null);
-            if (latest && (latest.updated_at !== currentRoom.updated_at || latest.status !== currentRoom.status)) {
-              renderRoomState(latest);
-            }
+        if (currentMode === 'room' && document.body.contains(containerEl) && currentRoom.updated_at === beforeUpdated) {
+          const latest = await fetchRoomById(currentRoom.id).catch(() => null);
+          if (latest && (latest.updated_at !== currentRoom.updated_at || latest.status !== currentRoom.status)) {
+            renderRoomState(latest);
           }
-        }, 350);
+        }
       } catch (err) {
         Swal.fire('ไม่สามารถทำรายการได้', err.message, 'warning');
+      } finally {
+        isSendingMove = false;
       }
     };
 

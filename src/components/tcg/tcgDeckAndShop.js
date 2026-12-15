@@ -343,7 +343,10 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
           </div>
 
           <!-- ปุ่มควบคุมเด็ค -->
-          <div style="display:grid; gap:6px; margin-top:8px;">
+          <div class="deck-actions-footer">
+            <button type="button" class="btn-gold" id="btn-smart-autobuild" style="width:100%; padding:8px; font-size:0.78rem;" ${!selDomain ? 'disabled' : ''}>
+              ${iconHtml('sparkles', 15)} จัดเด็คอัตโนมัติ (ตาม Domain ที่เลือก)
+            </button>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
               <button type="button" class="btn-ghost" id="btn-autofill-deck" style="padding:7px; font-size:0.74rem;" ${!selDomain || totalCards >= 40 ? 'disabled' : ''}>
                 ${iconHtml('wand-sparkles', 14)} เติมให้ครบ 40
@@ -415,7 +418,107 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
       }
     };
 
-    const switchDomain = (newDomId) => {
+    const runSmartAutoBuild = (targetDomain = selDomain, showFeedback = true) => {
+      if (!targetDomain) return;
+      const eff = String(targetDomain.effect_type || '');
+      const isSpellFocus = ['domain_mark_spell', 'domain_mark_boss_05', 'domain_mark_boss_06', 'domain_mark_boss_09'].includes(eff);
+      const isAggroFocus = ['domain_mark_damage', 'domain_mark_atk', 'domain_mark_boss_01', 'domain_mark_boss_02', 'domain_mark_boss_07'].includes(eff);
+      const isTankFocus = ['domain_mark_survive', 'domain_mark_boss_03', 'domain_mark_boss_04', 'domain_mark_boss_08'].includes(eff);
+
+      const quotas = isSpellFocus
+        ? { Unit: 20, Spell: 17, Field: 3 }
+        : (isAggroFocus
+          ? { Unit: 26, Spell: 11, Field: 3 }
+          : (isTankFocus ? { Unit: 25, Spell: 12, Field: 3 } : { Unit: 24, Spell: 13, Field: 3 }));
+
+      const rarityWeight = { UR: 35, SR: 26, R: 18, UC: 10, C: 4 };
+      const scoreCard = (c) => {
+        let s = rarityWeight[c.rarity] || 4;
+        const cost = Number(c.mana_cost || 0);
+        if (cost >= 1 && cost <= 4) s += 14;
+        else if (cost === 5) s += 6;
+        else s -= 2;
+
+        if (c.card_type === 'Unit') {
+          s += Number(c.atk || 0) * 1.4 + Number(c.hp || 0) * 1.1;
+          if (eff === 'domain_mark_boss_01' && cost <= 2) s += 18;
+          if (isAggroFocus && Number(c.atk || 0) >= 4) s += 10;
+          if (isTankFocus && Number(c.hp || 0) >= 6) s += 10;
+        } else if (c.card_type === 'Spell') {
+          if (/instant/i.test(String(c.spell_timing || ''))) s += 10;
+          if (isSpellFocus && ['draw', 'gain_mana', 'damage_all_enemy_units', 'damage_enemy_unit'].includes(c.effect_type)) s += 14;
+          if (isTankFocus && ['heal_domain', 'heal_all_units', 'buff_unit_hp', 'buff_all_hp'].includes(c.effect_type)) s += 12;
+          if (isAggroFocus && ['buff_unit_atk', 'buff_all_atk', 'direct_damage_enemy'].includes(c.effect_type)) s += 12;
+        } else if (c.card_type === 'Field') {
+          s += 16;
+        }
+        return s;
+      };
+
+      const pool = allCards
+        .filter((c) => c.card_type !== 'Domain Character' && (ownedMap[c.id] || 0) > 0 && (targetDomain.color === 'Multicolor' || c.color === targetDomain.color))
+        .sort((a, b) => scoreCard(b) - scoreCard(a));
+
+      draftCounts = {};
+      let total = 0;
+      const typeTotals = { Unit: 0, Spell: 0, Field: 0 };
+      const nameTotals = {};
+      let highCostCount = 0;
+
+      const tryAddCard = (c, limitPerPass = 3) => {
+        const own = ownedMap[c.id] || 0;
+        const nKey = String(c.name || '').trim().toLowerCase();
+        const curName = nameTotals[nKey] || 0;
+        const curId = draftCounts[c.id] || 0;
+        if (total >= 40 || curName >= 3 || curId >= own || curId >= limitPerPass) return false;
+        if (Number(c.mana_cost || 0) >= 6 && highCostCount >= 6 && total < 34) return false;
+        draftCounts[c.id] = curId + 1;
+        nameTotals[nKey] = curName + 1;
+        typeTotals[c.card_type] = (typeTotals[c.card_type] || 0) + 1;
+        if (Number(c.mana_cost || 0) >= 6) highCostCount++;
+        total++;
+        return true;
+      };
+
+      // รอบที่ 1: จัดสมดุลตามสัดส่วน (ให้ Multicolor ดึงสลับสีด้วย)
+      const colorsOrder = targetDomain.color === 'Multicolor' ? ['Yellow', 'Red', 'Blue'] : [targetDomain.color];
+      ['Field', 'Unit', 'Spell'].forEach((tName) => {
+        const targetQty = quotas[tName] || 0;
+        let round = 0;
+        while (typeTotals[tName] < targetQty && total < 40 && round < 4) {
+          round++;
+          let addedInRound = false;
+          for (const clr of colorsOrder) {
+            const candidates = pool.filter((c) => c.card_type === tName && (targetDomain.color !== 'Multicolor' || c.color === clr));
+            for (const c of candidates) {
+              if (typeTotals[tName] >= targetQty || total >= 40) break;
+              if (tryAddCard(c, Math.min(3, round))) addedInRound = true;
+            }
+          }
+          if (!addedInRound) break;
+        }
+      });
+
+      // รอบที่ 2: หากยังไม่ครบ 40 ใบ เติมจากการ์ดที่เหลือทั้งหมดที่มี
+      for (const c of pool) {
+        while (total < 40 && tryAddCard(c, 3)) {}
+        if (total >= 40) break;
+      }
+
+      renderUI();
+      if (showFeedback) {
+        Swal.fire({
+          icon: total === 40 ? 'success' : 'info',
+          title: total === 40 ? 'จัดเด็คอัตโนมัติ 40 ใบสำเร็จ!' : `จัดได้สูงสุด ${total} ใบ`,
+          html: total === 40
+            ? `จัดตามสไตล์ <b>${escapeHtml(targetDomain.name)}</b><br><span class="font-num" style="color:#2dd4bf;">Unit ${typeTotals.Unit} · Spell ${typeTotals.Spell} · Field ${typeTotals.Field}</span><br><span style="font-size:0.78rem; color:#fcd34d;">(อย่าลืมกด "บันทึกเด็ค &amp; ตั้งเป็นเด็คหลัก" ด้านล่างนะครับ)</span>`
+            : `คุณมีการ์ดสีนี้ในคลังรวม ${total} ใบ (ยังไม่ครบ 40 ใบ) ลองเปิดซองเพิ่มหรือซื้อในตลาดการ์ดนะครับ`,
+          confirmButtonColor: '#2dd4bf'
+        });
+      }
+    };
+
+    const switchDomain = async (newDomId) => {
       draftDomainId = newDomId;
       const newDom = cardMap[draftDomainId];
       if (newDom && newDom.color !== 'Multicolor') {
@@ -424,6 +527,20 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
         });
       }
       renderUI();
+      if (newDom) {
+        const res = await Swal.fire({
+          title: `เลือก Domain: ${newDom.name}`,
+          text: 'ต้องการให้ระบบลองจัดเด็ค 40 ใบอัตโนมัติให้เข้ากับตัวละครนี้เลยไหม?',
+          icon: 'question',
+          showCancelButton: true,
+          confirmButtonText: 'จัดเด็คอัตโนมัติเลย!',
+          cancelButtonText: 'จัดเองทีหลัง',
+          confirmButtonColor: '#f59e0b'
+        });
+        if (res.isConfirmed) {
+          runSmartAutoBuild(newDom, true);
+        }
+      }
     };
 
     document.getElementById('db-domain-select').onchange = (e) => switchDomain(e.target.value);
@@ -452,6 +569,22 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
         renderUI();
       };
     });
+
+    document.getElementById('btn-smart-autobuild').onclick = async () => {
+      if (!selDomain) return;
+      if (totalCards > 0) {
+        const c = await Swal.fire({
+          title: 'จัดเด็คอัตโนมัติใหม่ทั้งชุด?',
+          text: `ระบบจะจัดเรียง 40 ใบใหม่ให้เข้ากับ ${selDomain.name} (แทนที่รายการชั่วคราวปัจจุบัน จนกว่าคุณจะกดบันทึก)`,
+          icon: 'question',
+          showCancelButton: true,
+          confirmButtonText: 'จัดให้เลย!',
+          confirmButtonColor: '#f59e0b'
+        });
+        if (!c.isConfirmed) return;
+      }
+      runSmartAutoBuild(selDomain, true);
+    };
 
     document.getElementById('btn-clear-deck').onclick = () => {
       draftCounts = {};

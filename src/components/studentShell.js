@@ -245,6 +245,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
   const switchStuTab = (tabName) => {
     activeStudentTab = tabName;
     document.body.classList.toggle('tcg-immersive-mode', tabName === 'tcg');
+    if (tabName !== 'tcg') document.body.classList.remove('tcg-in-battle');
     setAmbientWorldMode(tabName === 'tcg' ? 'mathworld' : 'real');
     document.querySelectorAll('[data-stutab]').forEach((b) => b.classList.toggle('active', b.dataset.stutab === tabName));
     window.scrollTo({ top: 0, behavior: 'smooth' });

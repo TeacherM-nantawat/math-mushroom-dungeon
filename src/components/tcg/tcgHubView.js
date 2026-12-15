@@ -698,6 +698,9 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
 
     const switchSub = (t) => {
       activeTcgSubTab = t;
+      if (t !== 'dungeon' && t !== 'pvp') {
+        document.body.classList.remove('tcg-in-battle');
+      }
       if (t === 'hub') renderLobbyHub();
       else if (t === 'tcg_hall') renderTcgHall();
       else if (t === 'class') renderSubModeShell('คลาสตัวละคร Math World', 'hub', (el) => renderMathWorldClassPane(el, { bundle, onReload }));

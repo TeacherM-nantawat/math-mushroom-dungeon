@@ -122,6 +122,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
   const curStamina = Number(tcgProfile.game_stamina ?? 20);
 
   const renderTowerList = async () => {
+    document.body.classList.remove('tcg-in-battle');
     const hasDeck = activeDeck && activeDeck.is_valid;
     const activeRunData = await getActivePveRun().catch((err) => {
       console.warn('โหลดรอบดันเจี้ยนค้างไม่สำเร็จ:', err.message);
@@ -255,6 +256,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
   };
 
   const launchPveBattle = async (runId, dungeon, resumedState = null) => {
+    document.body.classList.add('tcg-in-battle');
     const shuffle = (arr) => {
       const a = [...arr];
       for (let i = a.length - 1; i > 0; i--) {
@@ -541,6 +543,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
     const endGame = async (won, reason) => {
       if (G.ended) return;
       G.ended = true;
+      document.body.classList.remove('tcg-in-battle');
       if (G.anim.reactionResolve) G.anim.reactionResolve('pass');
       document.getElementById('global-loader').style.display = 'flex';
       try {
