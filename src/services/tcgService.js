@@ -178,24 +178,35 @@ export async function getActivePveRun() {
   return data;
 }
 
-export async function recordPveActionStep(runId, step = {}) {
+let pveStepQueue = Promise.resolve();
+
+export function recordPveActionStep(runId, step = {}) {
+  pveStepQueue = pveStepQueue.then(async () => {
+    try {
+      await supabase.rpc('rpc_tcg_pve_record_step', {
+        p_run_id: String(runId),
+        p_floor: Number(step.floor) || 1,
+        p_action_type: String(step.action || 'step'),
+        p_turn_num: Number(step.turn) || 1,
+        p_card_code: step.card_code || null,
+        p_client_mana_cost: Number(step.mana_cost) || 0,
+        p_dmg_dealt: Number(step.dmg) || 0,
+        p_player_hp: Number(step.player_hp) || 0,
+        p_boss_hp: Number(step.boss_hp) || 0,
+        p_player_marks: Number(step.player_marks) || 0,
+        p_mana_left: Number(step.mana) || 0
+      });
+    } catch (e) {
+      console.warn('[PvE Ledger Record]:', e.message);
+    }
+  });
+  return pveStepQueue;
+}
+
+export async function flushPveActionSteps() {
   try {
-    await supabase.rpc('rpc_tcg_pve_record_step', {
-      p_run_id: String(runId),
-      p_floor: Number(step.floor) || 1,
-      p_action_type: String(step.action || 'step'),
-      p_turn_num: Number(step.turn) || 1,
-      p_card_code: step.card_code || null,
-      p_client_mana_cost: Number(step.mana_cost) || 0,
-      p_dmg_dealt: Number(step.dmg) || 0,
-      p_player_hp: Number(step.player_hp) || 0,
-      p_boss_hp: Number(step.boss_hp) || 0,
-      p_player_marks: Number(step.player_marks) || 0,
-      p_mana_left: Number(step.mana) || 0
-    });
-  } catch (e) {
-    console.warn('[PvE Ledger Record]:', e.message);
-  }
+    await pveStepQueue;
+  } catch (e) {}
 }
 
 export async function verifyPveVictoryOnServer(runId, { floor, turn, playerHp, bossHp, playerMarks }) {
@@ -212,8 +223,13 @@ export async function verifyPveVictoryOnServer(runId, { floor, turn, playerHp, b
   return data;
 }
 
-export async function finishDungeonRun(runId, won) {
-  const { data, error } = await supabase.rpc('rpc_tcg_finish_dungeon', { p_run_id: runId, p_won: won });
+export async function finishDungeonRun(runId, won, { victoryType = null, logs = null } = {}) {
+  const { data, error } = await supabase.rpc('rpc_tcg_finish_dungeon', {
+    p_run_id: runId,
+    p_won: won,
+    p_victory_type: victoryType,
+    p_logs: Array.isArray(logs) ? logs.slice(0, 30) : null
+  });
   if (error) throw new Error(error.message);
   if (data.status !== 'success') throw new Error(data.message);
   return data;
@@ -257,27 +273,6 @@ export async function adminGrantTcgReward({ userIds, cardId, qty, exp }) {
 }
 
 // --- ประวัติการแข่งขัน & รางวัลเลเวล TCG ---
-export async function recordTcgMatch({ userId, mode, opponentName, stageLabel, result, victoryType, turns, myHpLeft, oppHpLeft, myMarks, rewardCash = 0, rewardExp = 0, logs = [] }) {
-  try {
-    await supabase.from('tcg_match_history').insert({
-      user_id: userId,
-      mode,
-      opponent_name: opponentName || '-',
-      stage_label: stageLabel || '',
-      result,
-      victory_type: victoryType || '',
-      turns: Number(turns) || 1,
-      my_hp_left: Number(myHpLeft) || 0,
-      opp_hp_left: Number(oppHpLeft) || 0,
-      my_marks: Number(myMarks) || 0,
-      reward_cash: Number(rewardCash) || 0,
-      reward_exp: Number(rewardExp) || 0,
-      logs_json: (logs || []).slice(0, 30)
-    });
-  } catch (e) {
-    console.warn('Match history save skipped:', e.message);
-  }
-}
 
 export async function getTcgMatchHistory(userId) {
   const { data, error } = await supabase

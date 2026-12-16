@@ -7,6 +7,8 @@ import {
 } from '../../lib/driveUtils.js';
 import { getInvestBundle, doTradeStock, doTradeBusiness } from '../../services/financeService.js';
 import { onSessionReset } from '../../services/authService.js';
+import { escapeHtml } from '../../lib/sanitize.js';
+import { runActionWithFeedback } from '../../lib/uiHelpers.js';
 
 // หากครูวาดภาพแผนที่เมืองเอง สามารถนำลิงก์มาใส่ตรงนี้ได้ (รองรับ Google Drive; ถ้าปล่อยว่างจะแสดงแผนที่เมือง 4 โซนอัตโนมัติ)
 export const TOWN_MAP_IMAGE_URL = '';
@@ -321,16 +323,31 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
           </div>
         </div>
 
-        <!-- ส่วนที่ 2: ธุรกิจส่วนตัว (โหมดแผนที่เมือง <-> โหมดรายการ) -->
+        <!-- ส่วนที่ 2: ธุรกิจส่วนตัว (การ์ดเกาะลอยฟ้า + โหมดแผนที่เมือง <-> โหมดรายการ) -->
         <div id="invest-biz-pane" style="display:${activeInvestSubTab === 'biz' ? 'block' : 'none'};">
-          <div class="dungeon-panel dungeon-panel-gold" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <div>
-              <div style="font-size:0.75rem; color:var(--text-secondary);">รายได้ Passive ทุกวันศุกร์ 17:00 น.</div>
-              <div class="font-num" style="font-size:1.35rem; font-weight:700; color:#10b981;">+${fmt(totalPassive)} MTB / สัปดาห์</div>
+          <div class="tavern-town-hero-card tavern-ornate">
+            <div class="tavern-town-hero-media">
+              <img src="/ui/town-island.jpg" alt="Floating Mushroom Business Town"
+                   onerror="this.style.display='none';" />
+              <div class="tavern-town-hero-scrim">
+                <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:10px;">
+                  <div>
+                    <span class="badge-arcane badge-gold" style="margin-bottom:4px;">${iconHtml('map-pin', 12)} 4 โซนเมืองธุรกิจ</span>
+                    <div style="font-size:0.78rem; color:#d6c3a5;">รายได้ธุรกิจของคุณ (รับทุกศุกร์ 17:00 น.)</div>
+                    <div class="tavern-networth-amount font-num" style="font-size:1.6rem;">+${fmt(totalPassive)} MTB / สัปดาห์</div>
+                  </div>
+                  <div class="font-num" style="text-align:right; background:rgba(7,10,16,0.75); padding:6px 12px; border-radius:12px; border:1px solid rgba(45,212,191,0.4);">
+                    <div style="font-size:0.7rem; color:#cbd5e1;">พร้อมลงทุน &bull; พลังงาน ${rpg.energy}</div>
+                    <b style="color:#5eead4; font-size:1rem;">${fmt(rpg.cash)} MTB</b>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="font-num" style="text-align:right;">
-              <div style="font-size:0.75rem; color:var(--text-secondary);">เงินสดพร้อมลงทุน &bull; พลังงาน ${rpg.energy}</div>
-              <b style="color:var(--spore-cyan); font-size:1.1rem;">${fmt(rpg.cash)} MTB</b>
+            <div style="padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:rgba(11,17,29,0.95);">
+              <span style="font-size:0.78rem; color:#cbd5e1;">ถือครองแล้ว <b class="font-num" style="color:#fcd34d;">${Object.values(d.myBusinesses).reduce((a, x) => a + Number(x || 0), 0)}</b> สาขา</span>
+              <button type="button" class="btn-tavern-sapphire" id="btn-jump-town-map" style="padding:8px 18px; font-size:0.84rem; flex:1; min-width:190px; max-width:300px;">
+                ${iconHtml('compass', 16)} เข้าสู่เมืองธุรกิจ &raquo;
+              </button>
             </div>
           </div>
 
@@ -453,6 +470,11 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
     };
     btnMapMode.onclick = () => { bizViewMode = 'map'; syncBizViewButtons(); };
     btnListMode.onclick = () => { bizViewMode = 'list'; syncBizViewButtons(); };
+    document.getElementById('btn-jump-town-map')?.addEventListener('click', () => {
+      bizViewMode = 'map';
+      syncBizViewButtons();
+      document.getElementById('town-map-viewport')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
 
     // ปุ่ม Zoom แผนที่เมือง
     const applyZoom = () => {
@@ -1385,15 +1407,6 @@ async function openStockTradeModal(stk, hold, cash, onReload, defaultAction = 'b
   }
 }
 
-async function runBizCall(fn, onReload) {
-  document.getElementById('global-loader').style.display = 'flex';
-  try {
-    const out = await fn();
-    document.getElementById('global-loader').style.display = 'none';
-    await Swal.fire('สำเร็จ', out.message, 'success');
-    onReload();
-  } catch (err) {
-    document.getElementById('global-loader').style.display = 'none';
-    Swal.fire('ไม่สำเร็จ', err.message, 'error');
-  }
+function runBizCall(fn, onReload) {
+  return runActionWithFeedback(fn, onReload, { errTitle: 'ไม่สำเร็จ' });
 }

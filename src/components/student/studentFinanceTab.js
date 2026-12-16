@@ -1,6 +1,7 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
+import { runActionWithFeedback } from '../../lib/uiHelpers.js';
 import { getBankBundle, doBankTx, doTransferMoney, doRequestLoan, doGuarantorAction, doPayDebt } from '../../services/financeService.js';
 
 function bindCommaNumberInput(el) {
@@ -24,9 +25,9 @@ function bindCommaNumberInput(el) {
 
 const parseCommaNum = (val) => Number(String(val || '').replace(/,/g, '').trim()) || 0;
 
-export async function renderStudentFinanceTab(containerEl, { profile, rpg, onReload }) {
+export async function renderStudentFinanceTab(containerEl, { profile, rpg, onReload, onSwitchTab = null }) {
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
-  containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังเชื่อมต่อธนาคารกลางดันเจี้ยน...</p></div>`;
+  containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังเชื่อมต่อ Royal Math Bank...</p></div>`;
 
   try {
     const b = await getBankBundle(profile.id);
@@ -37,10 +38,67 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
 
     containerEl.innerHTML = `
       <div class="fade-in">
+        <!-- บัตร Royal Math Bank สีดำ-ทอง + ปุ่มอัญมณี 4 สี -->
+        <div class="tavern-bank-card tavern-ornate" style="margin-bottom:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:10px;">
+            <div>
+              <div class="font-display" style="font-size:0.95rem; font-weight:800; color:#fef08a; letter-spacing:1.4px;">
+                ROYAL MATH BANK
+              </div>
+              <div style="font-size:0.72rem; color:#d6c3a5;">คลังสมบัติกลาง &bull; สัปดาห์ที่ ${b.week} &bull; เงินสด ${fmt(rpg.cash)} MTB</div>
+            </div>
+            <div style="width:54px; height:54px; border-radius:50%; border:2px solid #fcd34d; background:rgba(15,23,42,0.85); overflow:hidden; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+              <img src="/ui/mascot-mushroom.png" alt="Royal Mascot" style="width:100%; height:100%; object-fit:contain;"
+                   onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+              <span style="display:none; color:#fcd34d;">${iconHtml('landmark', 24)}</span>
+            </div>
+          </div>
+
+          <div style="text-align:center; padding:8px 0 12px; border-top:1px solid rgba(252,211,77,0.22); border-bottom:1px solid rgba(252,211,77,0.22); margin-bottom:12px;">
+            <div style="font-size:0.74rem; color:#d6c3a5;">ยอดเงินฝากในบัญชีธนาคารรวม</div>
+            <div class="tavern-networth-amount font-num">${fmt(totalBank)} MTB</div>
+            <div style="display:flex; justify-content:center; flex-wrap:wrap; gap:14px; font-size:0.8rem; margin-top:6px;" class="font-num">
+              <span>ออมทรัพย์ (1.5%/wk): <b style="color:#5eead4;">${fmt(saving)} MTB</b></span>
+              <span>ฝากประจำ (4%/wk): <b style="color:#fcd34d;">${fmt(fixed)} MTB</b></span>
+            </div>
+          </div>
+
+          <!-- 4 ปุ่มอัญมณี 3D (ฝาก / ถอน / โอน / กู้ยืม) -->
+          <div class="tavern-bank-grid-2x2">
+            <button type="button" class="btn-tavern-emerald tavern-bank-gem-btn" id="btn-bank-deposit">
+              <span class="bank-btn-label">${iconHtml('arrow-down-left', 16)} ฝากเงิน</span>
+              <span class="bank-btn-cost font-num">(1${iconHtml('zap', 12)})</span>
+            </button>
+            <button type="button" class="btn-tavern-sapphire tavern-bank-gem-btn" id="btn-bank-withdraw">
+              <span class="bank-btn-label">${iconHtml('arrow-up-right', 16)} ถอนเงิน</span>
+              <span class="bank-btn-cost font-num">(1${iconHtml('zap', 12)})</span>
+            </button>
+            <button type="button" class="btn-tavern-amethyst tavern-bank-gem-btn" id="btn-bank-transfer">
+              <span class="bank-btn-label">${iconHtml('send', 16)} โอนเงิน</span>
+              <span class="bank-btn-cost font-num">(2${iconHtml('zap', 12)})</span>
+            </button>
+            <button type="button" class="btn-tavern-gold tavern-bank-gem-btn" id="btn-req-loan">
+              <span class="bank-btn-label">${iconHtml('landmark', 16)} กู้ยืมเงิน</span>
+              <span class="bank-btn-cost font-num">(3${iconHtml('zap', 12)})</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- การ์ดวงล้ออาชีพ (Career Roulette Shortcut) -->
+        <div class="tavern-roulette-teaser">
+          <div class="tavern-roulette-arc">
+            <div class="tavern-roulette-hub">${iconHtml('crown', 24)}</div>
+          </div>
+          <div style="margin-top:16px; font-size:0.76rem; color:#fcd34d;">อาชีพปัจจุบัน: <b>${escapeHtml(rpg.career_name || 'นักเดินทางฝึกหัด')}</b> (${fmt(rpg.salary || 0)} MTB/wk)</div>
+          <button type="button" class="btn-tavern-gold" id="btn-fin-go-career" style="margin-top:10px; padding:9px 22px; font-size:0.86rem;">
+            ${iconHtml('rotate-cw', 16)} เลือกอาชีพ / หมุนวงล้อเลื่อนขั้น (Career Roulette)
+          </button>
+        </div>
+
         <!-- กองทุนสวัสดิการห้องเรียน -->
-        <div class="dungeon-panel" style="margin-bottom:16px; border-color:rgba(56,189,248,0.35);">
+        <div class="dungeon-panel" style="margin-bottom:16px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <span style="font-size:0.9rem; font-weight:600; color:#38bdf8; display:flex; align-items:center; gap:6px;">
+            <span style="font-size:0.88rem; font-weight:600; color:#38bdf8; display:flex; align-items:center; gap:6px;">
               ${iconHtml('heart-handshake', 17)} กองทุนสวัสดิการห้องเรียน (มาจากภาษี & ค่าธรรมเนียม)
             </span>
             <b class="font-num" style="color:${Number(wPct) >= 100 ? '#10b981' : '#38bdf8'};">${wPct}%</b>
@@ -54,60 +112,17 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
           </div>
         </div>
 
-        <!-- บัตรกระเป๋าเงินธนาคาร -->
-        <div class="dungeon-panel dungeon-panel-gold" style="margin-bottom:16px; background:linear-gradient(135deg, rgba(30,58,138,0.45), rgba(15,22,35,0.95));">
-          <div style="font-size:0.75rem; color:var(--text-secondary); letter-spacing:1.2px; text-transform:uppercase; display:flex; align-items:center; gap:6px;">
-            ${iconHtml('landmark', 15)} ยอดเงินฝากธนาคารรวม (สัปดาห์ที่ ${b.week})
-          </div>
-          <div class="font-num" style="font-size:2rem; font-weight:700; color:#fff; margin:6px 0;">${fmt(totalBank)} MTB</div>
-
-          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:0.85rem; border-top:1px solid rgba(255,255,255,0.15); padding-top:10px; margin-bottom:14px;" class="font-num">
-            <span>ออมทรัพย์ (1.5%/wk): <b style="color:var(--spore-cyan);">${fmt(saving)} MTB</b></span>
-            <span>ฝากประจำรูปแบบเดียว (4%/wk): <b style="color:var(--arcane-gold-light);">${fmt(fixed)} MTB</b></span>
-          </div>
-
-          <div class="bank-action-grid">
-            <button class="btn-arcane bank-action-btn" id="btn-bank-deposit">
-              <span class="bank-btn-label">${iconHtml('arrow-down-left', 15)} ฝาก</span>
-              <span class="bank-btn-cost font-num">(1${iconHtml('zap', 12)})</span>
-            </button>
-            <button class="btn-gold bank-action-btn" id="btn-bank-withdraw">
-              <span class="bank-btn-label">${iconHtml('arrow-up-right', 15)} ถอน</span>
-              <span class="bank-btn-cost font-num">(1${iconHtml('zap', 12)})</span>
-            </button>
-            <button class="btn-violet bank-action-btn" id="btn-bank-transfer">
-              <span class="bank-btn-label">${iconHtml('send', 15)} โอน</span>
-              <span class="bank-btn-cost font-num">(2${iconHtml('zap', 12)})</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- กฎธนาคาร -->
-        <div class="dungeon-panel" style="margin-bottom:16px;">
-          <h4 style="font-size:0.95rem; color:var(--spore-cyan); margin-bottom:8px; display:flex; align-items:center; gap:6px;">
-            ${iconHtml('scroll-text', 16)} กติกาธนาคารกลาง (ฉบับปรับปรุง v1.0.0)
-          </h4>
-          <ul style="padding-left:20px; font-size:0.82rem; color:var(--text-secondary); line-height:1.7;">
-            <li><b>บัญชีออมทรัพย์:</b> ฝาก-ถอนได้ตลอดเวลา รับดอกเบี้ย 1.5% ทุกสัปดาห์</li>
-            <li><b>บัญชีฝากประจำ (รูปแบบเดียว):</b> รับดอกเบี้ยสูง 4% ทุกสัปดาห์ และตั้งหักฝากอัตโนมัติทุกวันศุกร์ 17:00 น. (ปลดล็อกถอนได้ตั้งแต่สัปดาห์ที่ 12 เป็นต้นไป)</li>
-            <li><b>โอนเงิน:</b> ค่าธรรมเนียม 2% เข้ากองทุนห้องเรียน | <b>กู้เงิน:</b> ดอกเบี้ย 7%/สัปดาห์ ต้องมีเพื่อนค้ำประกัน</li>
-          </ul>
-        </div>
-
         <!-- สินเชื่อ & ค้ำประกัน -->
-        <div class="dungeon-panel">
+        <div class="dungeon-panel" style="margin-bottom:16px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-            <h4 style="font-size:0.95rem; color:#fff; display:flex; align-items:center; gap:6px;">
-              ${iconHtml('hand-coins', 17)} สินเชื่อและการค้ำประกัน
+            <h4 style="font-size:0.95rem; color:#fcd34d; display:flex; align-items:center; gap:6px;">
+              ${iconHtml('hand-coins', 17)} สินเชื่อ, หนี้สิน &amp; การค้ำประกัน
             </h4>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="btn-danger-outline" id="btn-pay-debt">
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <span class="font-num" style="font-size:0.8rem; color:#fca5a5;">หนี้ค้าง: <b>${fmt(rpg.debt)} MTB</b></span>
+              <button class="btn-tavern-crimson" id="btn-pay-debt" style="padding:7px 14px; font-size:0.8rem;">
                 <span class="bank-btn-label">${iconHtml('check-square', 14)} ปิดหนี้</span>
                 <span class="bank-btn-cost font-num">(1${iconHtml('zap', 12)})</span>
-              </button>
-              <button class="btn-arcane" id="btn-req-loan" style="padding:8px 14px; font-size:0.8rem;">
-                <span class="bank-btn-label">${iconHtml('file-plus', 14)} ขอกู้เงิน</span>
-                <span class="bank-btn-cost font-num">(3${iconHtml('zap', 12)})</span>
               </button>
             </div>
           </div>
@@ -147,6 +162,11 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
     `;
 
     refreshIcons();
+
+    document.getElementById('btn-fin-go-career')?.addEventListener('click', () => {
+      if (typeof onSwitchTab === 'function') onSwitchTab('career');
+      else document.querySelector('[data-stutab="career"]')?.click();
+    });
 
     // ปุ่มฝากเงิน
     document.getElementById('btn-bank-deposit').onclick = async () => {
@@ -390,15 +410,6 @@ export async function renderStudentFinanceTab(containerEl, { profile, rpg, onRel
   }
 }
 
-async function runBankCall(fn, onReload) {
-  document.getElementById('global-loader').style.display = 'flex';
-  try {
-    const res = await fn();
-    document.getElementById('global-loader').style.display = 'none';
-    await Swal.fire('สำเร็จ', res.message, 'success');
-    onReload();
-  } catch (err) {
-    document.getElementById('global-loader').style.display = 'none';
-    Swal.fire('ทำรายการไม่สำเร็จ', err.message, 'error');
-  }
+function runBankCall(fn, onReload) {
+  return runActionWithFeedback(fn, onReload, { errTitle: 'ทำรายการไม่สำเร็จ' });
 }

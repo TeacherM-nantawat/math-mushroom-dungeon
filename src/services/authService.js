@@ -44,15 +44,6 @@ export async function getCurrentProfile(userId) {
   return data;
 }
 
-export async function updateOwnNickname(nickname) {
-  const { data, error } = await supabase.rpc('rpc_update_own_nickname', {
-    p_nickname: nickname
-  });
-  if (error) throw new Error(error.message);
-  if (data.status !== 'success') throw new Error(data.message);
-  return data;
-}
-
 export async function updateOwnIdentity({ nickname, englishName }) {
   const { data, error } = await supabase.rpc('rpc_update_own_identity', {
     p_nickname: nickname,
@@ -106,18 +97,6 @@ export async function adminResolvePasswordReset(requestId, status = 'resolved') 
   const { data, error } = await supabase.rpc('rpc_admin_resolve_password_reset', {
     p_request_id: requestId,
     p_status: status
-  });
-  if (error) throw new Error(error.message);
-  if (data.status !== 'success') throw new Error(data.message);
-  return data;
-}
-
-export async function updateOwnProfile({ fullName, className, room, studentSid }) {
-  const { data, error } = await supabase.rpc('rpc_update_own_profile', {
-    p_full_name: fullName,
-    p_class_name: className,
-    p_room: room,
-    p_student_sid: studentSid
   });
   if (error) throw new Error(error.message);
   if (data.status !== 'success') throw new Error(data.message);

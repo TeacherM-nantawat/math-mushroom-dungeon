@@ -1,0 +1,60 @@
+/* ============================================================================
+   1. DESIGN TOKENS (สี ฟอนต์ ความโค้งมน และแสงเงาหลักของทั้งระบบ)
+   ============================================================================ */
+:root {
+  /* Obsidian Mushroom Dungeon Palette */
+  --bg-abyss: #070a10;
+  --bg-cavern: #0f1623;
+  --bg-surface: rgba(18, 26, 41, 0.85);
+  --bg-surface-solid: #141d2e;
+  --bg-elevated: rgba(27, 38, 59, 0.92);
+
+  --spore-cyan: #2dd4bf;
+  --spore-emerald: #10b981;
+  --arcane-gold: #f59e0b;
+  --arcane-gold-light: #fcd34d;
+  --mushroom-violet: #8b5cf6;
+  --mushroom-magenta: #ec4899;
+  --crimson-danger: #ef4444;
+  --azure-info: #38bdf8;
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --border-arcane: rgba(45, 212, 191, 0.22);
+  --border-gold: rgba(245, 158, 11, 0.35);
+  --border-subtle: rgba(148, 163, 184, 0.14);
+
+  --glow-cyan: 0 0 24px rgba(45, 212, 191, 0.25);
+  --glow-violet: 0 0 28px rgba(139, 92, 246, 0.28);
+  --glow-gold: 0 0 22px rgba(245, 158, 11, 0.28);
+
+  --radius-sm: 12px;
+  --radius-md: 20px;
+  --radius-lg: 28px;
+  --radius-pill: 999px;
+
+  --font-th: 'Prompt', sans-serif;
+  --font-num: 'Poppins', sans-serif;
+  --font-display: 'Cinzel', serif;
+
+  /* Arcane Tavern & Parchment Palette */
+  --tavern-bg-deep: #090d16;
+  --tavern-bg-mid: #121b2d;
+  --tavern-oak-top: #2b1d12;
+  --tavern-oak-bot: #160e08;
+  --tavern-slate-top: rgba(24, 34, 54, 0.96);
+  --tavern-slate-bot: rgba(11, 17, 29, 0.98);
+
+  --tavern-gold-bright: #fef08a;
+  --tavern-gold-mid: #f59e0b;
+  --tavern-gold-dark: #b45309;
+  --tavern-bronze: #78350f;
+  --tavern-border-gold: rgba(245, 158, 11, 0.48);
+
+  --tavern-parchment-1: #f7ead1;
+  --tavern-parchment-2: #e8d2a6;
+  --tavern-ink: #2c190b;
+  --tavern-ink-muted: #6b4423;
+}

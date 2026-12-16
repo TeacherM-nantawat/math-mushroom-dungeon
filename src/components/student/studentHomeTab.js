@@ -1,6 +1,8 @@
+import Chart from 'chart.js/auto';
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { ACTIVE_ACHIEVEMENTS_LIST, DEFERRED_ACHIEVEMENTS_REPORT } from '../../services/titlesConfig.js';
+import { openCheckinModal, openShopModal, openSpecialWorkModal, openDungeonManualModal } from './studentQuickModals.js';
 import { uploadStudentProfilePic, upgradeStats, syncAndEquipTitle, getMyAcademicArchives } from '../../services/rpgService.js';
 import { updateOwnIdentity, changeOwnPin, changeOwnPassword } from '../../services/authService.js';
 import { normalizeDriveImageUrl } from '../../lib/driveUtils.js';
@@ -9,78 +11,218 @@ import { buildPinBoxesHtml, bindPinBoxEvents, readPinBoxesValue } from '../../li
 import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 
 let newsTimer = null;
+let homeRadarInst = null;
 
-export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEvents = [], stocks = [], onReload }) {
+function computeAdventurerRank(rpg, scores) {
+  const nw = Number(rpg?.net_worth || 0);
+  const wRank = Number(rpg?.weekly_rank || 0);
+  const g = String(scores?.grade || '').trim();
+  if ((wRank > 0 && wRank <= 3) || nw >= 500000) return { letter: 'S+', color: '#fef08a' };
+  if ((wRank > 0 && wRank <= 10) || nw >= 200000 || g === '4') return { letter: 'S', color: '#fcd34d' };
+  if (nw >= 80000 || g === '3.5' || g === '3') return { letter: 'A', color: '#38bdf8' };
+  if (nw >= 25000 || g === '2.5' || g === '2') return { letter: 'B', color: '#34d399' };
+  return { letter: 'C', color: '#cbd5e1' };
+}
+
+export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEvents = [], stocks = [], checkin = {}, scores = {}, onReload, onSwitchTab = null }) {
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
   const avatarSrc = normalizeDriveImageUrl(profile.profile_pic_url, 600, true) || 'https://placehold.co/150x150/141d2e/2dd4bf?text=MUSH';
   const availPts = Number(rpg.available_points || 0);
+  const bankSum = Number(rpg.bank_saving || 0) + Number(rpg.bank_fixed || 0);
+  const advRank = computeAdventurerRank(rpg, scores);
+  const showAcad = profile.use_academic !== false;
+
+  const statItems = [
+    { label: 'พลังงาน', short: 'ENG', val: Number(rpg.energy || 0), icon: 'zap', color: '#f59e0b', bar: 'linear-gradient(90deg, #f59e0b, #fde047)' },
+    { label: 'ความรู้', short: 'KNW', val: Number(rpg.knowledge || 0), icon: 'brain', color: '#38bdf8', bar: 'linear-gradient(90deg, #0284c7, #38bdf8)' },
+    { label: 'ความสุข', short: 'HAP', val: Number(rpg.happiness || 0), icon: 'smile', color: '#10b981', bar: 'linear-gradient(90deg, #059669, #34d399)' },
+    { label: 'เครดิต', short: 'CRD', val: Number(rpg.credit || 0), icon: 'briefcase', color: '#a78bfa', bar: 'linear-gradient(90deg, #7c3aed, #c4b5fd)' },
+    { label: 'โชค', short: 'LCK', val: Number(rpg.luck || 0), icon: 'clover', color: '#2dd4bf', bar: 'linear-gradient(90deg, #0d9488, #5eead4)' }
+  ];
+  const radarCap = Math.max(50, ...statItems.map((s) => Math.max(0, s.val)));
 
   containerEl.innerHTML = `
     <div class="fade-in">
-      <!-- การ์ดโปรไฟล์ & สเตตัส 5 ค่า -->
-      <div class="dungeon-panel" style="text-align:center; margin-bottom:18px; position:relative; overflow:hidden;">
-        <div style="position:absolute; top:0; left:0; right:0; height:84px; background:linear-gradient(135deg, rgba(45,212,191,0.16), rgba(139,92,246,0.18)); border-bottom:1px solid var(--border-arcane);"></div>
+      <!-- Guild Card: โปรไฟล์ + Rank + NET WORTH + กราฟใยแมงมุม 5 ด้าน -->
+      <div class="dungeon-panel tavern-panel-gold tavern-ornate" style="margin-bottom:16px; position:relative; overflow:hidden;">
+        <div class="tavern-profile-header-row">
+          <div class="tavern-profile-avatar-box">
+            <img id="stu-profile-img" src="${avatarSrc}" alt="Avatar" referrerpolicy="no-referrer"
+                 onerror="this.onerror=null; this.src='https://placehold.co/150x150/141d2e/2dd4bf?text=MUSH';"
+                 style="width:100%; height:100%; border-radius:50%; object-fit:cover; border:3px solid #fcd34d; box-shadow:0 0 18px rgba(245,158,11,0.45); cursor:zoom-in;" />
+            <button id="btn-change-avatar" title="เปลี่ยนรูปโปรไฟล์"
+                    style="position:absolute; bottom:-2px; right:-2px; width:30px; height:30px; border-radius:50%; border:2px solid #140d08; background:linear-gradient(135deg,#fde047,#f59e0b); color:#291002; cursor:pointer; display:flex; align-items:center; justify-content:center;">
+              ${iconHtml('camera', 14)}
+            </button>
+            <input type="file" id="input-avatar-file" accept="image/*" style="display:none;" />
+          </div>
 
-        <div style="position:relative; z-index:2; width:104px; height:104px; margin:10px auto 12px;">
-          <img id="stu-profile-img" src="${avatarSrc}" alt="Avatar" referrerpolicy="no-referrer"
-               onerror="this.onerror=null; this.src='https://placehold.co/150x150/141d2e/2dd4bf?text=MUSH';"
-               style="width:100%; height:100%; border-radius:50%; object-fit:cover; border:3px solid var(--spore-cyan); box-shadow:var(--glow-cyan); cursor:zoom-in;" />
-          <button id="btn-change-avatar" title="เปลี่ยนรูปโปรไฟล์"
-                  style="position:absolute; bottom:0; right:0; width:34px; height:34px; border-radius:50%; border:2px solid #0f1623; background:var(--arcane-gold); color:#1f1100; cursor:pointer; display:flex; align-items:center; justify-content:center;">
-            ${iconHtml('camera', 16)}
+          <div class="tavern-profile-name-box">
+            <h3 style="font-size:1.15rem; color:#fef9c3; margin-bottom:2px; line-height:1.3;">
+              ${escapeHtml(profile.full_name)}
+              ${profile.nickname ? `<span style="color:#5eead4; font-weight:500;">(${escapeHtml(profile.nickname)})</span>` : ''}
+            </h3>
+            ${profile.english_name ? `<div class="font-num" style="font-size:0.8rem; color:#fcd34d;">${escapeHtml(profile.english_name)}</div>` : ''}
+          </div>
+
+          <div class="tavern-profile-badges-box">
+            <button id="btn-open-titles" class="badge-arcane badge-gold" style="cursor:pointer; padding:5px 10px;">
+              ${iconHtml('medal', 13)} <span id="home-title-text">${escapeHtml(rpg.equipped_title || 'ยังไม่มีฉายา')}</span>
+            </button>
+            <span class="badge-arcane badge-cyan">${iconHtml('briefcase', 13)} ${escapeHtml(rpg.career_name || 'นักเดินทางฝึกหัด')}</span>
+            <button id="btn-edit-own-profile" class="badge-arcane badge-violet" style="cursor:pointer; padding:5px 10px;">
+              ${iconHtml('user-cog', 13)} ตั้งค่า / PIN
+            </button>
+            <button id="btn-view-my-archives" class="badge-arcane badge-cyan" style="cursor:pointer; padding:5px 10px;">
+              ${iconHtml('award', 13)} ประวัติเทอมก่อน
+            </button>
+          </div>
+
+          <button type="button" id="btn-rank-crest-info" class="tavern-rank-crest" style="background:transparent; border:none; cursor:pointer; padding:0;" title="คลิกเพื่อดูเกณฑ์การคำนวณ Rank">
+            <img src="/ui/rank-crest.png" alt="Rank Crest" class="tavern-rank-crest-img"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+            <div class="tavern-rank-crest-fallback" style="display:none; position:absolute; inset:6px;"></div>
+            <div class="tavern-rank-overlay">
+              <span class="tavern-rank-letter" style="color:${advRank.color};">${advRank.letter}</span>
+              <span class="font-num" style="font-size:0.64rem; color:#fef08a; font-weight:700; letter-spacing:1px; margin-top:2px;">RANK</span>
+            </div>
           </button>
-          <input type="file" id="input-avatar-file" accept="image/*" style="display:none;" />
         </div>
 
-        <h3 style="font-size:1.15rem; color:#fff; margin-bottom:4px;">
-          ${escapeHtml(profile.full_name)}
-          ${profile.nickname ? `<span style="color:var(--spore-cyan); font-weight:500;">(${escapeHtml(profile.nickname)})</span>` : ''}
-        </h3>
-        ${profile.english_name ? `<div class="font-num" style="font-size:0.84rem; color:var(--arcane-gold-light); margin-bottom:6px;">${escapeHtml(profile.english_name)}</div>` : ''}
-
-        <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-          <button id="btn-open-titles" class="badge-arcane badge-gold" style="cursor:pointer; padding:6px 12px;">
-            ${iconHtml('medal', 14)} <span id="home-title-text">${escapeHtml(rpg.equipped_title || 'ยังไม่มีฉายา')}</span>
-          </button>
-          <span class="badge-arcane badge-cyan">${iconHtml('briefcase', 13)} ${escapeHtml(rpg.career_name || 'นักเดินทางฝึกหัด')}</span>
-          <button id="btn-edit-own-profile" class="badge-arcane badge-violet" style="cursor:pointer; padding:6px 12px;">
-            ${iconHtml('user-cog', 14)} ชื่อเล่น / ชื่ออังกฤษ / รหัส / PIN
-          </button>
-          <button id="btn-view-my-archives" class="badge-arcane badge-cyan" style="cursor:pointer; padding:6px 12px;">
-            ${iconHtml('award', 14)} เกียรติประวัติเทอมก่อน
-          </button>
+        <!-- NET WORTH (เต็มแถบ) -->
+        <div class="tavern-networth-plaque" style="margin-top:14px; text-align:left;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+            <span style="font-size:0.75rem; color:#fcd34d; font-weight:700; display:inline-flex; align-items:center; gap:5px; letter-spacing:0.8px;">
+              ${iconHtml('crown', 14)} NET WORTH (ความมั่งคั่งสุทธิ)
+            </span>
+            <span class="badge-arcane badge-cyan font-num" style="font-size:0.68rem;">อันดับห้อง #${rpg.weekly_rank || '-'}</span>
+          </div>
+          <div class="tavern-networth-amount font-num">${fmt(rpg.net_worth)} MTB</div>
+          <div class="font-num" style="font-size:0.76rem; color:#cbd5e1; margin-top:5px;">
+            เงินสด <b style="color:#5eead4;">${fmt(rpg.cash)}</b> &bull; ธนาคาร <b style="color:#fcd34d;">${fmt(bankSum)}</b> MTB
+          </div>
         </div>
 
-        <!-- กริด 5 สเตตัส -->
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap:10px; margin-top:16px;">
-          <div class="stat-tile"><span style="color:#f59e0b;">${iconHtml('zap', 20)}</span><span class="stat-name">พลังงาน</span><strong class="font-num">${fmt(rpg.energy)}</strong></div>
-          <div class="stat-tile"><span style="color:#38bdf8;">${iconHtml('brain', 20)}</span><span class="stat-name">ความรู้</span><strong class="font-num">${fmt(rpg.knowledge)}</strong></div>
-          <div class="stat-tile"><span style="color:#10b981;">${iconHtml('smile', 20)}</span><span class="stat-name">ความสุข</span><strong class="font-num">${fmt(rpg.happiness)}</strong></div>
-          <div class="stat-tile"><span style="color:#a78bfa;">${iconHtml('briefcase', 20)}</span><span class="stat-name">ความน่าเชื่อถือ</span><strong class="font-num">${fmt(rpg.credit)}</strong></div>
-          <div class="stat-tile"><span style="color:#2dd4bf;">${iconHtml('clover', 20)}</span><span class="stat-name">โชค</span><strong class="font-num">${fmt(rpg.luck)}</strong></div>
+        <!-- กราฟใยแมงมุม 5 แฉก + หลอดค่าพลัง 5 ด้าน -->
+        <div class="tavern-stats-radar-grid">
+          <div class="tavern-radar-box">
+            <canvas id="homeStatsRadarChart"></canvas>
+          </div>
+          <div class="tavern-stat-bars-col">
+            ${statItems.map((st) => {
+              const pct = Math.max(4, Math.min(100, Math.round((Math.max(0, st.val) / radarCap) * 100)));
+              return `
+                <div class="tavern-stat-bar-row">
+                  <div class="tavern-stat-bar-head">
+                    <span style="display:inline-flex; align-items:center; gap:5px; color:#e2e8f0; font-weight:600;">
+                      <span style="color:${st.color};">${iconHtml(st.icon, 14)}</span> ${st.label}
+                    </span>
+                    <b class="font-num" style="color:${st.val < 0 ? '#ef4444' : '#fff'};">${fmt(st.val)}</b>
+                  </div>
+                  <div class="tavern-stat-bar-track">
+                    <div class="tavern-stat-bar-fill" style="width:${pct}%; background:${st.bar};"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
         </div>
 
-        <button id="btn-upgrade-stats" class="${availPts > 0 ? 'btn-gold' : 'btn-ghost'}" style="width:100%; margin-top:16px;" ${availPts <= 0 ? 'disabled' : ''}>
+        <button id="btn-upgrade-stats" class="${availPts > 0 ? 'btn-gold' : 'btn-ghost'}" style="width:100%; margin-top:14px;" ${availPts <= 0 ? 'disabled' : ''}>
           ${iconHtml('arrow-up-right', 16)} อัปเกรดสถานะ / แลกเงิน (พอยต์คงเหลือ: ${availPts})
         </button>
       </div>
 
-      <!-- แถบข่าวสาร (News Ticker: ประกาศครู + เหตุการณ์โลก + ความเคลื่อนไหวตลาดหุ้น) -->
-      <div id="home-news-banner" class="dungeon-panel" title="คลิกเพื่อดูข่าวสาร เหตุการณ์โลก และราคาหุ้นทั้งหมด"
-           style="padding:14px 18px; margin-bottom:18px; border-color:var(--border-gold); background:linear-gradient(135deg, rgba(245,158,11,0.12), rgba(18,26,41,0.9)); display:flex; align-items:center; gap:12px; cursor:pointer;">
-        <span style="color:var(--arcane-gold-light); flex-shrink:0;">${iconHtml('megaphone', 20)}</span>
-        <div id="home-news-slot" style="flex:1; min-width:0; font-size:0.88rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+      <!-- แถบข่าวสาร (BREAKING NEWS: ประกาศครู + เหตุการณ์โลก + ตลาดหุ้น) -->
+      <div id="home-news-banner" class="dungeon-panel tavern-breaking-bar" title="คลิกเพื่อดูข่าวสาร เหตุการณ์โลก และราคาหุ้นทั้งหมด">
+        <span class="tavern-breaking-pill">${iconHtml('megaphone', 12)} BREAKING NEWS</span>
+        <div id="home-news-slot" style="flex:1; min-width:0; font-size:0.86rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
           ไม่มีประกาศสถานการณ์ปัจจุบัน
         </div>
-        <span style="color:var(--text-secondary); flex-shrink:0; display:inline-flex; align-items:center; gap:3px; font-size:0.74rem;">
+        <span style="color:#fcd34d; flex-shrink:0; display:inline-flex; align-items:center; gap:2px; font-size:0.74rem;">
           ดูทั้งหมด ${iconHtml('chevron-right', 15)}
         </span>
       </div>
 
+      <!-- เมนูลัด 6 ช่อง (Bento Shortcut Grid - RPG Carved Wood & Gold) -->
+      <div class="tavern-bento-grid" style="margin-bottom:16px;">
+        <button type="button" class="tavern-bento-tile is-crimson" id="btn-bento-quests">
+          <div class="tavern-bento-art-stage">
+            <img src="/ui/bento-quests.png" alt="ภารกิจ" class="tavern-bento-art-img"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+            <div class="tavern-bento-icon" style="display:none; color:#fecaca;">${iconHtml(showAcad ? 'scroll-text' : 'star', 24)}</div>
+          </div>
+          <div class="tavern-bento-plaque">
+            <b>${showAcad ? 'ภารกิจ / ส่งงาน' : 'ส่งงานพิเศษ'}</b>
+            <span>${showAcad ? 'เช็กงานค้าง & เกรด' : 'สะสมพอยต์อัปเกรด'}</span>
+          </div>
+        </button>
+
+        <button type="button" class="tavern-bento-tile is-amethyst" id="btn-bento-tcg">
+          <div class="tavern-bento-art-stage">
+            <img src="/ui/bento-tcg.png" alt="Math TCG" class="tavern-bento-art-img"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+            <div class="tavern-bento-icon" style="display:none; color:#e9d5ff;">${iconHtml('swords', 24)}</div>
+          </div>
+          <div class="tavern-bento-plaque">
+            <b>Math TCG</b>
+            <span>ดันเจี้ยน &amp; PvP</span>
+          </div>
+        </button>
+
+        <button type="button" class="tavern-bento-tile is-gold" id="btn-bento-shop">
+          <div class="tavern-bento-art-stage">
+            <img src="/ui/bento-shop.png" alt="ร้านค้าสหกรณ์" class="tavern-bento-art-img"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+            <div class="tavern-bento-icon" style="display:none; color:#fef08a;">${iconHtml('store', 24)}</div>
+          </div>
+          <div class="tavern-bento-plaque">
+            <b>ร้านค้าสหกรณ์</b>
+            <span>ซื้อไอเทมเสริมพลัง</span>
+          </div>
+        </button>
+
+        <button type="button" class="tavern-bento-tile is-emerald" id="btn-bento-checkin">
+          <div class="tavern-bento-art-stage">
+            <img src="/ui/bento-checkin.png" alt="เช็คอิน 30 วัน" class="tavern-bento-art-img"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+            <div class="tavern-bento-icon" style="display:none; color:#a7f3d0;">${iconHtml('calendar-check', 24)}</div>
+          </div>
+          <div class="tavern-bento-plaque">
+            <b>เช็คอิน 30 วัน</b>
+            <span class="font-num">สะสม ${checkin?.current_day || 0}/30 วัน</span>
+          </div>
+        </button>
+
+        <button type="button" class="tavern-bento-tile is-sapphire" id="btn-bento-town">
+          <div class="tavern-bento-art-stage">
+            <img src="/ui/bento-town.png" alt="หุ้น & เมืองธุรกิจ" class="tavern-bento-art-img"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+            <div class="tavern-bento-icon" style="display:none; color:#bae6fd;">${iconHtml('building-2', 24)}</div>
+          </div>
+          <div class="tavern-bento-plaque">
+            <b>หุ้น &amp; เมืองธุรกิจ</b>
+            <span>ลงทุนสร้างรายได้</span>
+          </div>
+        </button>
+
+        <button type="button" class="tavern-bento-tile is-oak" id="btn-bento-manual">
+          <div class="tavern-bento-art-stage">
+            <img src="/ui/bento-manual.png" alt="คัมภีร์คู่มือ" class="tavern-bento-art-img"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+            <div class="tavern-bento-icon" style="display:none; color:#fde68a;">${iconHtml('book-open', 24)}</div>
+          </div>
+          <div class="tavern-bento-plaque">
+            <b>คัมภีร์คู่มือ</b>
+            <span>กติกา &amp; วิธีเล่น</span>
+          </div>
+        </button>
+      </div>
+
       <!-- ภาพรวมความมั่งคั่ง -->
       <div class="dungeon-panel">
-        <h3 style="font-size:1rem; color:var(--spore-cyan); margin-bottom:14px; display:flex; align-items:center; gap:8px;">
-          ${iconHtml('wallet', 18)} ภาพรวมความมั่งคั่ง & รายการหักรายสัปดาห์
+        <h3 style="font-size:1rem; color:#fcd34d; margin-bottom:14px; display:flex; align-items:center; gap:8px;">
+          ${iconHtml('wallet', 18)} รายละเอียดทรัพย์สิน & รายการหักรายสัปดาห์
         </h3>
 
         <div class="wealth-grid" style="margin-bottom:12px;">
@@ -140,6 +282,61 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
   `;
 
   refreshIcons();
+
+  const radarCanvas = document.getElementById('homeStatsRadarChart');
+  if (radarCanvas) {
+    if (homeRadarInst) homeRadarInst.destroy();
+    homeRadarInst = new Chart(radarCanvas, {
+      type: 'radar',
+      data: {
+        labels: statItems.map((s) => `${s.label} (${s.val})`),
+        datasets: [{
+          label: 'ค่าสถานะ',
+          data: statItems.map((s) => Math.max(0, s.val)),
+          backgroundColor: 'rgba(45, 212, 191, 0.24)',
+          borderColor: '#2dd4bf',
+          borderWidth: 2,
+          pointBackgroundColor: '#fcd34d',
+          pointBorderColor: '#fff',
+          pointRadius: 3.5
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        layout: { padding: 4 },
+        plugins: { legend: { display: false } },
+        scales: {
+          r: {
+            beginAtZero: true,
+            suggestedMax: radarCap,
+            grid: { color: 'rgba(252, 211, 77, 0.18)' },
+            angleLines: { color: 'rgba(252, 211, 77, 0.22)' },
+            pointLabels: {
+              color: '#fef9c3',
+              padding: 6,
+              font: { family: 'Prompt, sans-serif', size: window.innerWidth < 480 ? 10 : 11 }
+            },
+            ticks: { display: false }
+          }
+        }
+      }
+    });
+  }
+
+  const goTab = (t) => {
+    if (typeof onSwitchTab === 'function') onSwitchTab(t);
+    else document.querySelector(`[data-stutab="${t}"]`)?.click();
+  };
+  document.getElementById('btn-bento-quests').onclick = () => {
+    if (showAcad) goTab('academic');
+    else openSpecialWorkModal(profile, onReload);
+  };
+  document.getElementById('btn-bento-tcg').onclick = () => goTab('tcg');
+  document.getElementById('btn-bento-shop').onclick = () => openShopModal(profile, rpg, onReload);
+  document.getElementById('btn-bento-checkin').onclick = () => openCheckinModal(checkin, onReload);
+  document.getElementById('btn-bento-town').onclick = () => goTab('invest');
+  document.getElementById('btn-bento-manual').onclick = () => openDungeonManualModal(rpg, onReload);
 
   // News Ticker Rotation (รวมประกาศครู + เหตุการณ์โลกล่าสุด + ความเคลื่อนไหวหุ้น 8 ตัว)
   if (newsTimer) clearInterval(newsTimer);
@@ -297,9 +494,33 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
     }
   };
 
-  // เปิดหน้าแก้ไขชื่อเล่น / รหัสผ่าน / PIN และดูประวัติสิ้นเทอม
+  // เปิดหน้าแก้ไขชื่อเล่น / รหัสผ่าน / PIN, ดูประวัติสิ้นเทอม และเกณฑ์ Rank
   document.getElementById('btn-edit-own-profile').onclick = () => openEditProfileModal(profile, onReload);
   document.getElementById('btn-view-my-archives').onclick = () => openMyArchivesModal(profile);
+  document.getElementById('btn-rank-crest-info').onclick = () => {
+    Swal.fire({
+      title: `แรงก์นักผจญภัยปัจจุบัน: ${advRank.letter}`,
+      html: `
+        <div style="text-align:left; font-size:0.82rem; display:grid; gap:8px;">
+          <div style="background:rgba(7,10,16,0.75); border:1px solid var(--border-arcane); border-radius:10px; padding:10px;" class="font-num">
+            <div>Net Worth: <b style="color:#fcd34d;">${fmt(rpg.net_worth)} MTB</b></div>
+            <div>อันดับห้องประจำสัปดาห์: <b style="color:#2dd4bf;">#${rpg.weekly_rank || '-'}</b></div>
+            <div>เกรดคณิตศาสตร์: <b style="color:#38bdf8;">${escapeHtml(scores?.grade || '-')}</b></div>
+          </div>
+          <div style="color:var(--text-secondary); font-size:0.76rem;">ระบบจะเลือกแรงก์ระดับสูงสุดที่ทำถึงเงื่อนไขอย่างใดอย่างหนึ่ง:</div>
+          <div style="display:grid; gap:6px; font-size:0.78rem;">
+            <div style="padding:7px 10px; border-radius:8px; background:rgba(254,240,138,0.12); border:1px solid rgba(254,240,138,0.4);"><b style="color:#fef08a;">RANK S+:</b> อันดับห้อง Top 3 หรือ Net Worth ≥ 500,000 MTB</div>
+            <div style="padding:7px 10px; border-radius:8px; background:rgba(252,211,77,0.1); border:1px solid rgba(252,211,77,0.35);"><b style="color:#fcd34d;">RANK S:</b> อันดับห้อง Top 10 หรือ Net Worth ≥ 200,000 MTB หรือ เกรด 4</div>
+            <div style="padding:7px 10px; border-radius:8px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.35);"><b style="color:#38bdf8;">RANK A:</b> Net Worth ≥ 80,000 MTB หรือ เกรด 3 – 3.5</div>
+            <div style="padding:7px 10px; border-radius:8px; background:rgba(52,211,153,0.1); border:1px solid rgba(52,211,153,0.35);"><b style="color:#34d399;">RANK B:</b> Net Worth ≥ 25,000 MTB หรือ เกรด 2 – 2.5</div>
+            <div style="padding:7px 10px; border-radius:8px; background:rgba(148,163,184,0.1); border:1px solid rgba(148,163,184,0.3);"><b style="color:#cbd5e1;">RANK C:</b> แรงก์เริ่มต้นของนักผจญภัยทุกคน</div>
+          </div>
+        </div>
+      `,
+      confirmButtonText: 'เข้าใจแล้ว',
+      confirmButtonColor: '#2dd4bf'
+    });
+  };
 
   // เปิดคลังฉายา (ซิงก์และคัดกรองฉายา v1.0.0)
   document.getElementById('btn-open-titles').onclick = () => openTitlesModal(onReload);

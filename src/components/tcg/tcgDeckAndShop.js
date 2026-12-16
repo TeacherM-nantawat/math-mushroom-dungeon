@@ -3,6 +3,7 @@ import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { openCardPacks, saveTcgDeck, setActiveDeck } from '../../services/tcgService.js';
 import { openInteractivePackModal, normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
 import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
+import { withLoader } from '../../lib/uiHelpers.js';
 
 export function renderCardMiniHtml(card, extraFooter = '') {
   const isDomain = card.card_type === 'Domain Character';
@@ -10,34 +11,34 @@ export function renderCardMiniHtml(card, extraFooter = '') {
   const artUrl = normalizeCardArtUrl(card.art_url);
   const artFb = getCardArtFallbackUrl(card.art_url);
   return `
-    <div class="tcg-card-frame tcg-color-${card.color} rarity-glow-${card.rarity}">
+    <div class="tcg-card-frame tcg-color-${escapeAttr(card.color)} rarity-glow-${escapeAttr(card.rarity)}">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-        <span class="tcg-rarity-badge tcg-rarity-${card.rarity}">${card.rarity}</span>
-        ${!isDomain ? `<span class="tcg-mana-orb">${card.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
+        <span class="tcg-rarity-badge tcg-rarity-${escapeAttr(card.rarity)}">${escapeHtml(card.rarity)}</span>
+        ${!isDomain ? `<span class="tcg-mana-orb">${Number(card.mana_cost || 0)}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
       </div>
       <div class="tcg-art-box is-full-contain">
         ${artUrl
-          ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${card.name}" loading="lazy"
+          ? `<img src="${escapeAttr(artUrl)}" data-fb="${escapeAttr(artFb)}" referrerpolicy="no-referrer" alt="${escapeAttr(card.name)}" loading="lazy"
                   onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
-             <div class="tcg-art-empty" style="display:none;">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 24)}<span>${card.card_code}</span></div>`
-          : `<div class="tcg-art-empty">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 24)}<span>${card.card_code}</span></div>`}
+             <div class="tcg-art-empty" style="display:none;">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 24)}<span>${escapeHtml(card.card_code)}</span></div>`
+          : `<div class="tcg-art-empty">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 24)}<span>${escapeHtml(card.card_code)}</span></div>`}
       </div>
       <div>
-        <div style="font-weight:700; color:#fff; font-size:0.86rem; line-height:1.25;">${card.name}</div>
-        <div style="font-size:0.68rem; color:var(--text-secondary); margin-top:2px;">${card.card_type} &bull; ${card.color}</div>
+        <div style="font-weight:700; color:#fff; font-size:0.86rem; line-height:1.25;">${escapeHtml(card.name)}</div>
+        <div style="font-size:0.68rem; color:var(--text-secondary); margin-top:2px;">${escapeHtml(card.card_type)} &bull; ${escapeHtml(card.color)}</div>
       </div>
       ${(isDomain || isUnit) ? `
         <div class="font-num" style="display:flex; justify-content:space-between; background:rgba(7,10,16,0.75); padding:5px 8px; border-radius:8px; font-size:0.78rem;">
-          <span style="color:#f59e0b;">ATK <b>${card.atk}</b></span>
-          <span style="color:#10b981;">HP <b>${card.hp}</b></span>
+          <span style="color:#f59e0b;">ATK <b>${Number(card.atk || 0)}</b></span>
+          <span style="color:#10b981;">HP <b>${Number(card.hp || 0)}</b></span>
         </div>
       ` : `
         <div style="font-size:0.72rem; color:#38bdf8; background:rgba(56,189,248,0.1); padding:4px 8px; border-radius:8px;">
-          ${card.spell_timing || card.card_type}
+          ${escapeHtml(card.spell_timing || card.card_type)}
         </div>
       `}
       <div style="font-size:0.72rem; color:var(--text-secondary); line-height:1.35;">
-        ${card.domain_victory_text ? `<b style="color:#fcd34d;">เงื่อนไขชนะ:</b> ${card.domain_victory_text}` : card.description}
+        ${card.domain_victory_text ? `<b style="color:#fcd34d;">เงื่อนไขชนะ:</b> ${escapeHtml(card.domain_victory_text)}` : escapeHtml(card.description)}
       </div>
       ${extraFooter}
     </div>
@@ -60,7 +61,7 @@ export function renderTcgGachaPane(containerEl, { rpg, tcgProfile = {}, classInf
       <h3 style="color:#fff; font-size:1.25rem; margin-bottom:4px;">สุ่มซองการ์ด Core Set 1.0</h3>
       <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:14px;">
         1 ซอง บรรจุการ์ด 5 ใบ (ใบที่ 5 การันตีระดับ R ขึ้นไปเสมอ!) &bull; แมตคอยของคุณ: <b class="font-num" style="color:var(--spore-cyan);">${fmt(coins)} MTC</b>
-        ${discPct > 0 ? `<br><span class="badge-arcane badge-gold" style="margin-top:4px;">ส่วนลดคลาส ${classInfo.name}: ลด ${discPct}%</span>` : ''}
+        ${discPct > 0 ? `<br><span class="badge-arcane badge-gold" style="margin-top:4px;">ส่วนลดคลาส ${escapeHtml(classInfo.name)}: ลด ${discPct}%</span>` : ''}
       </p>
 
       <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap; max-width:480px; margin:0 auto 18px;">
@@ -82,13 +83,10 @@ export function renderTcgGachaPane(containerEl, { rpg, tcgProfile = {}, classInf
   refreshIcons();
 
   const doOpen = async (packs) => {
-    document.getElementById('global-loader').style.display = 'flex';
     try {
-      const res = await openCardPacks(packs);
-      document.getElementById('global-loader').style.display = 'none';
+      const res = await withLoader(() => openCardPacks(packs));
       openInteractivePackModal(res.cards, packs, onReload);
     } catch (err) {
-      document.getElementById('global-loader').style.display = 'none';
       Swal.fire('เปิดซองไม่สำเร็จ', err.message, 'error');
     }
   };
@@ -149,7 +147,7 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
     });
     const maxCurve = Math.max(1, ...curve);
 
-    const filteredPool = allCards.filter((c) => {
+    const getFilteredPool = () => allCards.filter((c) => {
       const qtyOwned = ownedMap[c.id] || 0;
       if (qtyOwned <= 0) return false;
       if (onlyMatchDomain && selDomain && selDomain.color !== 'Multicolor' && c.card_type !== 'Domain Character' && c.color !== selDomain.color) {
@@ -159,10 +157,60 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
       if (filterType !== 'all' && c.card_type !== filterType) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
-        if (!c.name.toLowerCase().includes(q) && !(c.description || '').toLowerCase().includes(q)) return false;
+        if (!String(c.name || '').toLowerCase().includes(q) && !String(c.description || '').toLowerCase().includes(q)) return false;
       }
       return true;
     });
+
+    const filteredPool = getFilteredPool();
+
+    const buildVaultGridHtml = (pool) => pool.map((c) => {
+      const owned = ownedMap[c.id] || 0;
+      const inDeck = draftCounts[c.id] || 0;
+      const isDom = c.card_type === 'Domain Character';
+      const isCurDom = selDomain?.id === c.id;
+      const colorMatch = !selDomain || selDomain.color === 'Multicolor' || c.color === selDomain.color;
+      const canAdd = !isDom && colorMatch && countSameNameInDeck(c) < 3 && inDeck < owned && totalCards < 40;
+      const artUrl = normalizeCardArtUrl(c.art_url);
+      const artFb = getCardArtFallbackUrl(c.art_url);
+
+      return `
+        <div class="vault-card-tile tcg-color-${escapeAttr(c.color)} ${inDeck > 0 || isCurDom ? 'in-deck' : ''}">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="tcg-rarity-badge tcg-rarity-${escapeAttr(c.rarity)}" style="font-size:0.62rem;">${escapeHtml(c.rarity)}</span>
+            ${!isDom ? `<span class="tcg-mana-orb" style="width:22px;height:22px;font-size:0.74rem;">${Number(c.mana_cost || 0)}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.6rem;">DOMAIN</span>`}
+          </div>
+          <div class="vault-tile-art is-full-contain" data-inspect-vault="${escapeAttr(c.id)}" style="cursor:pointer;" title="แตะเพื่อดูเต็มใบ">
+            ${artUrl
+              ? `<img src="${escapeAttr(artUrl)}" data-fb="${escapeAttr(artFb)}" referrerpolicy="no-referrer" alt="${escapeAttr(c.name)}" loading="lazy"
+                      onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                 <div class="battle-art-fallback" style="display:none;">${iconHtml(isDom ? 'crown' : 'shield', 22)}</div>`
+              : `<div class="battle-art-fallback">${iconHtml(isDom ? 'crown' : 'shield', 22)}</div>`}
+          </div>
+          <div style="font-weight:700; color:#fff; font-size:0.78rem; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
+          <div class="font-num" style="font-size:0.68rem; color:var(--text-secondary);">
+            ${c.card_type === 'Unit' || isDom ? `ATK ${Number(c.atk || 0)} · HP ${Number(c.hp || 0)}` : escapeHtml(c.spell_timing || c.card_type)}
+          </div>
+          <div style="font-size:0.65rem; color:#cbd5e1; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:2.5em;">
+            ${escapeHtml(c.domain_victory_text || c.description || '-')}
+          </div>
+          <div class="vault-tile-actions">
+            <span class="font-num" style="font-size:0.68rem; color:var(--spore-cyan);">มี ${owned}</span>
+            <div style="display:flex; align-items:center; gap:4px;">
+              ${isDom ? `
+                <button type="button" class="${isCurDom ? 'btn-gold' : 'btn-arcane'}" style="padding:3px 8px; font-size:0.68rem;" ${isCurDom ? 'disabled' : ''} data-pick-dom="${escapeAttr(c.id)}">
+                  ${isCurDom ? 'ใช้อยู่' : 'เลือกเป็นหลัก'}
+                </button>
+              ` : `
+                <button type="button" class="deck-mini-btn" ${inDeck <= 0 ? 'disabled' : ''} data-dec-deck="${escapeAttr(c.id)}">-</button>
+                <b class="font-num" style="font-size:0.78rem; min-width:14px; text-align:center;">${inDeck}</b>
+                <button type="button" class="deck-mini-btn is-plus" ${!canAdd ? 'disabled' : ''} data-add-card="${escapeAttr(c.id)}">+</button>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('') || '<p style="color:var(--text-muted); grid-column:1/-1; text-align:center; padding:24px;">ไม่พบการ์ดตามเงื่อนไขที่กรอง</p>';
 
     const deckListHtml = deckCardIds.map((cid) => {
       const c = cardMap[cid];
@@ -171,19 +219,19 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
       const artFb = getCardArtFallbackUrl(c.art_url);
       const canPlus = countSameNameInDeck(c) < 3 && q < (ownedMap[cid] || 0) && totalCards < 40;
       return `
-        <div class="deck-side-row tcg-color-${c.color}">
+        <div class="deck-side-row tcg-color-${escapeAttr(c.color)}">
           <div class="deck-row-thumb">
-            ${artUrl ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />` : ''}
+            ${artUrl ? `<img src="${escapeAttr(artUrl)}" data-fb="${escapeAttr(artFb)}" referrerpolicy="no-referrer" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />` : ''}
           </div>
-          <span class="tcg-mana-orb" style="width:22px;height:22px;font-size:0.72rem;">${c.mana_cost}</span>
+          <span class="tcg-mana-orb" style="width:22px;height:22px;font-size:0.72rem;">${Number(c.mana_cost || 0)}</span>
           <div style="flex:1; min-width:0;">
-            <div style="font-size:0.76rem; font-weight:600; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.name}</div>
-            <div style="font-size:0.64rem; color:var(--text-secondary);">${c.card_type}</div>
+            <div style="font-size:0.76rem; font-weight:600; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
+            <div style="font-size:0.64rem; color:var(--text-secondary);">${escapeHtml(c.card_type)}</div>
           </div>
           <div style="display:flex; align-items:center; gap:4px;">
-            <button type="button" class="deck-mini-btn" data-dec-deck="${cid}">-</button>
+            <button type="button" class="deck-mini-btn" data-dec-deck="${escapeAttr(cid)}">-</button>
             <b class="font-num" style="min-width:18px; text-align:center; font-size:0.8rem; color:#fcd34d;">${q}</b>
-            <button type="button" class="deck-mini-btn" ${!canPlus ? 'disabled' : ''} data-inc-deck="${cid}">+</button>
+            <button type="button" class="deck-mini-btn" ${!canPlus ? 'disabled' : ''} data-inc-deck="${escapeAttr(cid)}">+</button>
           </div>
         </div>
       `;
@@ -197,7 +245,7 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
         <!-- แถบสลับหน้าจอบนมือถือ (PC จะซ่อนอัตโนมัติ) -->
         <div class="deck-mobile-tabs">
           <button type="button" class="deck-mobile-tab-btn ${mobileDeckPane === 'vault' ? 'active' : ''}" data-mob-decktab="vault">
-            ${iconHtml('layers', 15)} <span>คลังการ์ด (${filteredPool.length})</span>
+            ${iconHtml('layers', 15)} <span>คลังการ์ด (<span id="mob-vault-count">${filteredPool.length}</span>)</span>
           </button>
           <button type="button" class="deck-mobile-tab-btn ${mobileDeckPane === 'deck' ? 'active' : ''}" data-mob-decktab="deck">
             ${iconHtml('sparkles', 15)} <span>เด็คของฉัน <b class="font-num" style="color:${totalCards === 40 ? '#10b981' : '#fcd34d'};">(${totalCards}/40)</b></span>
@@ -209,7 +257,7 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
           <div class="deck-vault-toolbar">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
               <h3 style="color:var(--spore-cyan); font-size:0.98rem; display:flex; align-items:center; gap:6px;">
-                ${iconHtml('layers', 17)} คลังการ์ดของคุณ (${filteredPool.length} แบบ)
+                ${iconHtml('layers', 17)} คลังการ์ดของคุณ (<span id="vault-pool-count">${filteredPool.length}</span> แบบ)
               </h3>
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <label style="display:inline-flex; align-items:center; gap:5px; font-size:0.74rem; color:#cbd5e1; cursor:pointer; background:rgba(7,10,16,0.65); padding:4px 10px; border-radius:999px; border:1px solid var(--border-subtle);">
@@ -242,55 +290,7 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
             </div>
           </div>
 
-          <div class="deck-vault-grid">
-            ${filteredPool.map((c) => {
-              const owned = ownedMap[c.id] || 0;
-              const inDeck = draftCounts[c.id] || 0;
-              const isDom = c.card_type === 'Domain Character';
-              const isCurDom = selDomain?.id === c.id;
-              const colorMatch = !selDomain || selDomain.color === 'Multicolor' || c.color === selDomain.color;
-              const canAdd = !isDom && colorMatch && countSameNameInDeck(c) < 3 && inDeck < owned && totalCards < 40;
-              const artUrl = normalizeCardArtUrl(c.art_url);
-              const artFb = getCardArtFallbackUrl(c.art_url);
-
-              return `
-                <div class="vault-card-tile tcg-color-${c.color} ${inDeck > 0 || isCurDom ? 'in-deck' : ''}">
-                  <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span class="tcg-rarity-badge tcg-rarity-${c.rarity}" style="font-size:0.62rem;">${c.rarity}</span>
-                    ${!isDom ? `<span class="tcg-mana-orb" style="width:22px;height:22px;font-size:0.74rem;">${c.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.6rem;">DOMAIN</span>`}
-                  </div>
-                  <div class="vault-tile-art is-full-contain" data-inspect-vault="${c.id}" style="cursor:pointer;" title="แตะเพื่อดูเต็มใบ">
-                    ${artUrl
-                      ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${c.name}" loading="lazy"
-                              onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
-                         <div class="battle-art-fallback" style="display:none;">${iconHtml(isDom ? 'crown' : 'shield', 22)}</div>`
-                      : `<div class="battle-art-fallback">${iconHtml(isDom ? 'crown' : 'shield', 22)}</div>`}
-                  </div>
-                  <div style="font-weight:700; color:#fff; font-size:0.78rem; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.name}</div>
-                  <div class="font-num" style="font-size:0.68rem; color:var(--text-secondary);">
-                    ${c.card_type === 'Unit' || isDom ? `ATK ${c.atk} · HP ${c.hp}` : (c.spell_timing || c.card_type)}
-                  </div>
-                  <div style="font-size:0.65rem; color:#cbd5e1; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:2.5em;">
-                    ${c.domain_victory_text || c.description || '-'}
-                  </div>
-                  <div class="vault-tile-actions">
-                    <span class="font-num" style="font-size:0.68rem; color:var(--spore-cyan);">มี ${owned}</span>
-                    <div style="display:flex; align-items:center; gap:4px;">
-                      ${isDom ? `
-                        <button type="button" class="${isCurDom ? 'btn-gold' : 'btn-arcane'}" style="padding:3px 8px; font-size:0.68rem;" ${isCurDom ? 'disabled' : ''} data-pick-dom="${c.id}">
-                          ${isCurDom ? 'ใช้อยู่' : 'เลือกเป็นหลัก'}
-                        </button>
-                      ` : `
-                        <button type="button" class="deck-mini-btn" ${inDeck <= 0 ? 'disabled' : ''} data-dec-deck="${c.id}">-</button>
-                        <b class="font-num" style="font-size:0.78rem; min-width:14px; text-align:center;">${inDeck}</b>
-                        <button type="button" class="deck-mini-btn is-plus" ${!canAdd ? 'disabled' : ''} data-add-card="${c.id}">+</button>
-                      `}
-                      </div>
-                  </div>
-                </div>
-              `;
-            }).join('') || '<p style="color:var(--text-muted); grid-column:1/-1; text-align:center; padding:24px;">ไม่พบการ์ดตามเงื่อนไขที่กรอง</p>'}
-          </div>
+          <div class="deck-vault-grid" id="deck-vault-grid">${buildVaultGridHtml(filteredPool)}</div>
         </div>
 
         <!-- ฝั่งขวา: เด็ค 40 ใบที่กำลังจัด -->
@@ -374,13 +374,62 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
     containerEl.querySelectorAll('[data-mob-decktab]').forEach((b) => {
       b.onclick = () => { mobileDeckPane = b.dataset.mobDecktab; renderUI(); };
     });
+    const bindVaultButtons = (scope = containerEl) => {
+      scope.querySelectorAll('[data-inspect-vault]').forEach((el) => {
+        el.onclick = () => {
+          const c = cardMap[el.dataset.inspectVault];
+          if (!c) return;
+          Swal.fire({
+            html: `<div style="max-width:270px; margin:0 auto;">${renderCardMiniHtml(c)}</div>`,
+            confirmButtonText: 'ปิด',
+            confirmButtonColor: '#2dd4bf',
+            didOpen: () => refreshIcons()
+          });
+        };
+      });
+      scope.querySelectorAll('[data-pick-dom]').forEach((b) => {
+        b.onclick = () => switchDomain(b.dataset.pickDom);
+      });
+      scope.querySelectorAll('[data-add-card], [data-inc-deck]').forEach((b) => {
+        b.onclick = () => {
+          const cid = b.dataset.addCard || b.dataset.incDeck;
+          const c = cardMap[cid];
+          if (!c) return;
+          const curTot = Object.values(draftCounts).reduce((a, x) => a + x, 0);
+          if (countSameNameInDeck(c) < 3 && (draftCounts[cid] || 0) < (ownedMap[cid] || 0) && curTot < 40) {
+            draftCounts[cid] = (draftCounts[cid] || 0) + 1;
+            renderUI();
+          }
+        };
+      });
+      scope.querySelectorAll('[data-dec-deck]').forEach((b) => {
+        b.onclick = () => {
+          const cid = b.dataset.decDeck;
+          if ((draftCounts[cid] || 0) > 1) draftCounts[cid]--;
+          else delete draftCounts[cid];
+          renderUI();
+        };
+      });
+    };
+
+    const renderVaultGridOnly = () => {
+      const nextPool = getFilteredPool();
+      const gridEl = document.getElementById('deck-vault-grid');
+      const cntEl = document.getElementById('vault-pool-count');
+      const mobCntEl = document.getElementById('mob-vault-count');
+      if (cntEl) cntEl.textContent = String(nextPool.length);
+      if (mobCntEl) mobCntEl.textContent = String(nextPool.length);
+      if (gridEl) {
+        gridEl.innerHTML = buildVaultGridHtml(nextPool);
+        refreshIcons();
+        bindVaultButtons(gridEl);
+      }
+    };
+
     const searchEl = document.getElementById('vault-search-inp');
     searchEl.oninput = (e) => {
       searchQuery = e.target.value;
-      const pos = e.target.selectionStart;
-      renderUI();
-      const ref = document.getElementById('vault-search-inp');
-      if (ref) { ref.focus(); try { ref.setSelectionRange(pos, pos); } catch (err) {} }
+      renderVaultGridOnly();
     };
 
     containerEl.querySelectorAll('[data-f-color]').forEach((b) => {
@@ -388,19 +437,6 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
     });
     containerEl.querySelectorAll('[data-f-type]').forEach((b) => {
       b.onclick = () => { filterType = b.dataset.fType; renderUI(); };
-    });
-
-    containerEl.querySelectorAll('[data-inspect-vault]').forEach((el) => {
-      el.onclick = () => {
-        const c = cardMap[el.dataset.inspectVault];
-        if (!c) return;
-        Swal.fire({
-          html: `<div style="max-width:270px; margin:0 auto;">${renderCardMiniHtml(c)}</div>`,
-          confirmButtonText: 'ปิด',
-          confirmButtonColor: '#2dd4bf',
-          didOpen: () => refreshIcons()
-        });
-      };
     });
 
     document.getElementById('db-deck-name').oninput = (e) => { draftName = e.target.value; };
@@ -544,31 +580,7 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
     };
 
     document.getElementById('db-domain-select').onchange = (e) => switchDomain(e.target.value);
-    containerEl.querySelectorAll('[data-pick-dom]').forEach((b) => {
-      b.onclick = () => switchDomain(b.dataset.pickDom);
-    });
-
-    containerEl.querySelectorAll('[data-add-card], [data-inc-deck]').forEach((b) => {
-      b.onclick = () => {
-        const cid = b.dataset.addCard || b.dataset.incDeck;
-        const c = cardMap[cid];
-        if (!c) return;
-        const curTot = Object.values(draftCounts).reduce((a, x) => a + x, 0);
-        if (countSameNameInDeck(c) < 3 && (draftCounts[cid] || 0) < (ownedMap[cid] || 0) && curTot < 40) {
-          draftCounts[cid] = (draftCounts[cid] || 0) + 1;
-          renderUI();
-        }
-      };
-    });
-
-    containerEl.querySelectorAll('[data-dec-deck]').forEach((b) => {
-      b.onclick = () => {
-        const cid = b.dataset.decDeck;
-        if ((draftCounts[cid] || 0) > 1) draftCounts[cid]--;
-        else delete draftCounts[cid];
-        renderUI();
-      };
-    });
+    bindVaultButtons(containerEl);
 
     document.getElementById('btn-smart-autobuild').onclick = async () => {
       if (!selDomain) return;
@@ -610,14 +622,11 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
 
     document.getElementById('btn-save-deck').onclick = async () => {
       const cardsJson = Object.keys(draftCounts).filter((cid) => draftCounts[cid] > 0).map((cid) => ({ card_id: cid, qty: draftCounts[cid] }));
-      document.getElementById('global-loader').style.display = 'flex';
       try {
-        const res = await saveTcgDeck({ deckId: activeDeck?.id || null, deckName: draftName, domainCardId: draftDomainId, cardsJson });
-        document.getElementById('global-loader').style.display = 'none';
+        const res = await withLoader(() => saveTcgDeck({ deckId: activeDeck?.id || null, deckName: draftName, domainCardId: draftDomainId, cardsJson }));
         await Swal.fire('สำเร็จ', res.message, 'success');
         onReload();
       } catch (err) {
-        document.getElementById('global-loader').style.display = 'none';
         Swal.fire('บันทึกไม่สำเร็จ', err.message, 'error');
       }
     };

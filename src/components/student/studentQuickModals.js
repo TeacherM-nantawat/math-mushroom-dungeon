@@ -26,12 +26,8 @@ export function mountQuickActionFab({ profile, rpg, checkin, onReload }) {
   wrap.className = 'quick-fab-root';
   wrap.innerHTML = `
     <div id="quick-fab-drawer" class="quick-fab-drawer">
-      <button class="quick-fab-item fab-color-checkin" data-qact="checkin" data-label="เช็คอินรายวัน" aria-label="เช็คอินรายวัน">${iconHtml('calendar-check', 20)}</button>
-      <button class="quick-fab-item fab-color-shop" data-qact="shop" data-label="ร้านค้าสหกรณ์" aria-label="ร้านค้าสหกรณ์">${iconHtml('store', 20)}</button>
-      <button class="quick-fab-item fab-color-special" data-qact="special" data-label="ส่งงานพิเศษ" aria-label="ส่งงานพิเศษ">${iconHtml('star', 20)}</button>
       <button class="quick-fab-item fab-color-history" data-qact="history" data-label="ประวัติกิจกรรม" aria-label="ประวัติกิจกรรม">${iconHtml('history', 20)}</button>
-      <button class="quick-fab-item fab-color-history" data-qact="tour" data-label="สอนใช้งานทีละขั้น" aria-label="สอนใช้งานทีละขั้น">${iconHtml('compass', 20)}</button>
-      <button class="quick-fab-item fab-color-guide" data-qact="guide" data-label="คู่มือนักเรียน" aria-label="คู่มือนักเรียน">${iconHtml('book-open', 20)}</button>
+      <button class="quick-fab-item fab-color-checkin" data-qact="tour" data-label="สอนใช้งานทีละขั้น" aria-label="สอนใช้งานทีละขั้น">${iconHtml('compass', 20)}</button>
       ${!isAppInstalled() ? `<button class="quick-fab-item fab-color-install" data-qact="install" data-label="เพิ่มลงหน้าจอหลัก" aria-label="เพิ่มลงหน้าจอหลัก">${iconHtml('smartphone', 20)}</button>` : ''}
     </div>
     <button id="quick-fab-toggle" class="quick-fab-main" title="เมนูด่วน">
@@ -53,12 +49,8 @@ export function mountQuickActionFab({ profile, rpg, checkin, onReload }) {
       drawer.classList.remove('open');
       toggleBtn.classList.remove('is-open');
       const act = btn.dataset.qact;
-      if (act === 'checkin') openCheckinModal(checkin, onReload);
-      if (act === 'shop') openShopModal(profile, rpg, onReload);
-      if (act === 'special') openSpecialWorkModal(profile, onReload);
       if (act === 'history') openHistoryModal(profile);
       if (act === 'tour') openRealWorldTourModal(profile, profile?.use_academic !== false);
-      if (act === 'guide') openDungeonManualModal(rpg, onReload);
       if (act === 'install') promptAddToHomeScreen();
     };
   });

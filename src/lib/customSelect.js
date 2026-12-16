@@ -1,4 +1,6 @@
-import { iconHtml, refreshIcons } from './icons.js';
+const SVG_CHEVRON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="m6 9 6 6 6-6"/></svg>';
+const SVG_MINUS = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M5 12h14"/></svg>';
+const SVG_PLUS = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;"><path d="M5 12h14"/><path d="M12 5v14"/></svg>';
 
 let globalListenersBound = false;
 let selectObserver = null;
@@ -57,7 +59,7 @@ export function upgradeSelectElement(selectEl) {
 
   const arrowSpan = document.createElement('span');
   arrowSpan.className = 'custom-select-arrow';
-  arrowSpan.innerHTML = iconHtml('chevron-down', 16);
+  arrowSpan.innerHTML = SVG_CHEVRON;
 
   trigger.appendChild(labelSpan);
   trigger.appendChild(arrowSpan);
@@ -98,7 +100,6 @@ export function upgradeSelectElement(selectEl) {
   };
 
   syncFromSelect();
-  refreshIcons();
 
   trigger.onclick = (e) => {
     e.stopPropagation();
@@ -171,19 +172,18 @@ export function upgradeNumberElement(inputEl) {
   minusBtn.className = 'dungeon-num-btn dungeon-num-btn-minus';
   minusBtn.tabIndex = -1;
   minusBtn.setAttribute('aria-label', 'ลดจำนวน');
-  minusBtn.innerHTML = iconHtml('minus', 15);
+  minusBtn.innerHTML = SVG_MINUS;
 
   const plusBtn = document.createElement('button');
   plusBtn.type = 'button';
   plusBtn.className = 'dungeon-num-btn dungeon-num-btn-plus';
   plusBtn.tabIndex = -1;
   plusBtn.setAttribute('aria-label', 'เพิ่มจำนวน');
-  plusBtn.innerHTML = iconHtml('plus', 15);
+  plusBtn.innerHTML = SVG_PLUS;
 
   wrap.appendChild(minusBtn);
   wrap.appendChild(inputEl);
   wrap.appendChild(plusBtn);
-  refreshIcons();
 
   const getStep = () => {
     const raw = inputEl.getAttribute('step');

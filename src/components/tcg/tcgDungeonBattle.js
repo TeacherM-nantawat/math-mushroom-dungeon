@@ -1,6 +1,6 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
-import { startDungeonRun, sendPveCheckpoint, savePveBattleState, getActivePveRun, finishDungeonRun, claimBossDungeonDrops, recordTcgMatch, recordPveActionStep, verifyPveVictoryOnServer } from '../../services/tcgService.js';
+import { sendPveCheckpoint, savePveBattleState, finishDungeonRun, claimBossDungeonDrops, recordPveActionStep, flushPveActionSteps, verifyPveVictoryOnServer } from '../../services/tcgService.js';
 import {
   normalizeCardArtUrl, getCardArtFallbackUrl, openInteractivePackModal,
   renderTcgCardBackHtml as renderCardBackHtml,
@@ -15,7 +15,9 @@ import {
   bindHandScrollControls,
   preloadTcgDeckImages
 } from './tcgBoardUtils.js';
-import { escapeHtml } from '../../lib/sanitize.js';
+import { applyPlayerDomainEvent } from './tcgCardEffects.js';
+import { renderBossPortraitHtml, openBossInspectModal, renderDungeonTowerScreen } from './tcgDungeonSelect.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 import { playSfx } from '../../lib/soundFx.js';
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -23,94 +25,6 @@ const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 // ใส่ลิงก์รูปเหรียญเองได้เลย (รองรับ Google Drive หรือวางไฟล์ใน public เช่น /coin-heads.png) ถ้าปล่อยว่างจะใช้เหรียญไอคอนเริ่มต้น
 export const COIN_HEADS_IMAGE_URL = '/coin-heads.png';
 export const COIN_TAILS_IMAGE_URL = '/coin-tails.png';
-
-const BOSS_DROP_META_BY_FLOOR = {
-  1: { domainCode: 'DM-BS01', domainRarity: 'R', ratePct: '3.0%' },
-  2: { domainCode: 'DM-BS02', domainRarity: 'R', ratePct: '3.0%' },
-  3: { domainCode: 'DM-BS03', domainRarity: 'R', ratePct: '3.0%' },
-  4: { domainCode: 'DM-BS04', domainRarity: 'SR', ratePct: '1.5%' },
-  5: { domainCode: 'DM-BS05', domainRarity: 'SR', ratePct: '1.5%' },
-  6: { domainCode: 'DM-BS06', domainRarity: 'SR', ratePct: '1.5%' },
-  7: { domainCode: 'DM-BS07', domainRarity: 'SR', ratePct: '1.5%' },
-  8: { domainCode: 'DM-BS08', domainRarity: 'UR', ratePct: '0.8%' },
-  9: { domainCode: 'DM-BS09', domainRarity: 'UR', ratePct: '0.8%' },
-  10: { domainCode: 'DM-BS10', domainRarity: 'UR', ratePct: '0.6%' }
-};
-
-function renderBossPortraitHtml(dungeon) {
-  const rawBossArt = dungeon?.boss_art_url || dungeon?.pic_url || dungeon?.art_url || '';
-  const artUrl = normalizeCardArtUrl(rawBossArt);
-  const artFb = getCardArtFallbackUrl(rawBossArt);
-  const bossIcon = Number(dungeon?.floor) >= 8 ? 'crown' : (Number(dungeon?.floor) >= 4 ? 'flame' : 'skull');
-  return `
-    <div class="arena-avatar-ring tcg-color-${dungeon?.boss_color || 'Red'}">
-      ${artUrl
-        ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${String(dungeon?.boss_name || 'Boss').replace(/"/g, '&quot;')}"
-                onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
-           <div class="battle-art-fallback boss-emblem-fallback" style="display:none;">${iconHtml(bossIcon, 24)}</div>`
-        : `<div class="battle-art-fallback boss-emblem-fallback">${iconHtml(bossIcon, 24)}</div>`}
-      <span class="arena-lv-badge is-boss font-num">F.${dungeon?.floor || 1}</span>
-    </div>
-  `;
-}
-
-function openBossInspectModal(dungeon, G, allCards = []) {
-  const rawBossArt = dungeon?.boss_art_url || dungeon?.pic_url || dungeon?.art_url || '';
-  const artUrl = normalizeCardArtUrl(rawBossArt);
-  const artFb = getCardArtFallbackUrl(rawBossArt);
-  const bossIcon = Number(dungeon?.floor) >= 8 ? 'crown' : (Number(dungeon?.floor) >= 4 ? 'flame' : 'skull');
-  const dropMeta = BOSS_DROP_META_BY_FLOOR[Number(dungeon?.floor)] || { domainCode: dungeon?.boss_domain_card_code || '', domainRarity: 'R', ratePct: '1.5%' };
-  const domCard = allCards.find((c) => c.card_code === (dungeon?.boss_domain_card_code || dropMeta.domainCode));
-  const deckList = Array.isArray(dungeon?.boss_deck_config) ? dungeon.boss_deck_config : [];
-  const deckBadges = deckList.map((it) => {
-    const cc = allCards.find((c) => c.card_code === it.card_code);
-    return cc ? `<span class="badge-arcane badge-cyan" style="font-size:0.65rem;">${cc.name} (${cc.rarity})</span>` : '';
-  }).filter(Boolean).join(' ');
-
-  Swal.fire({
-    html: `
-      <div class="tcg-card-frame tcg-color-${dungeon?.boss_color || 'Red'}" style="max-width:340px; margin:0 auto; text-align:left;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span class="badge-arcane badge-danger font-num">BOSS FLOOR ${dungeon.floor}</span>
-          <span class="badge-arcane badge-violet">${dungeon.difficulty}</span>
-        </div>
-        <div class="inspect-art-box is-square-full">
-          ${artUrl
-            ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${dungeon.boss_name}"
-                    onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
-               <div class="battle-art-fallback boss-emblem-fallback" style="display:none;">${iconHtml(bossIcon, 46)}</div>`
-            : `<div class="battle-art-fallback boss-emblem-fallback">${iconHtml(bossIcon, 46)}</div>`}
-        </div>
-        <div>
-          <b style="color:#fff; font-size:1.05rem;">${G.b.name}</b>
-          <div style="font-size:0.74rem; color:var(--text-secondary);">${dungeon.name} &bull; ธาตุ ${dungeon.boss_color}</div>
-        </div>
-        <div class="font-num" style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:rgba(7,10,16,0.85); padding:8px 10px; border-radius:10px; font-size:0.82rem;">
-          <div>ATK: <b style="color:#f59e0b;">${G.b.atk}</b></div>
-          <div>HP: <b style="color:#ef4444;">${G.b.hp}/${G.b.maxHp}</b></div>
-          <div>Mana: <b style="color:#38bdf8;">${G.b.mana}/15</b></div>
-          <div>การ์ดบนมือ: <b style="color:#c4b5fd;">${G.b.hand.length}</b></div>
-          <div>เด็คคงเหลือ: <b style="color:#2dd4bf;">${G.b.deck.length}</b></div>
-          <div>Field: <b style="color:#fcd34d;">${G.b.fieldCard ? G.b.fieldCard.name : 'ไม่มี'}</b></div>
-        </div>
-        <div style="background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); border-radius:10px; padding:8px 10px; font-size:0.74rem; line-height:1.45;">
-          <b style="color:#fcd34d;">สกิลบอส: ${G.b.skillName || 'พลังบอสประจำชั้น'}</b>
-          <div style="color:#e2e8f0; margin-top:2px;">${G.b.skillDesc || `อัญเชิญการ์ดสายสี ${dungeon.boss_color} ลงสนาม`}</div>
-        </div>
-        <div style="font-size:0.72rem; color:var(--text-secondary); line-height:1.45;">
-          <div style="margin-bottom:4px;"><b>การ์ดในเด็คบอส (มีโอกาสดรอป):</b></div>
-          <div style="display:flex; gap:4px; flex-wrap:wrap; margin-bottom:6px;">${deckBadges || `สายสี ${dungeon.boss_color}`}</div>
-          <div style="color:#fde047;">
-            <b>แรร์ดรอป Domain:</b> ${domCard ? `${domCard.name} (${domCard.rarity} | ATK ${domCard.atk}/HP ${domCard.hp})` : dropMeta.domainCode} (โอกาส ${dropMeta.ratePct})
-          </div>
-        </div>
-      </div>
-    `,
-    confirmButtonText: 'ปิด',
-    confirmButtonColor: '#2dd4bf',
-    didOpen: () => refreshIcons()
-  });
-}
 
 const openGraveyardViewerModal = (myGrave = [], oppGrave = [], oppName = 'คู่ต่อสู้', initialTab = 'my') =>
   openSharedGraveyardModal(myGrave, oppGrave, oppName, initialTab, 'สุสานการ์ด (Graveyard)');
@@ -121,139 +35,11 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
   const playerDisplayName = tcgProfile.character_name || profile?.english_name || profile?.full_name || 'ผู้เล่น';
   const curStamina = Number(tcgProfile.game_stamina ?? 20);
 
-  const renderTowerList = async () => {
-    document.body.classList.remove('tcg-in-battle');
-    const hasDeck = activeDeck && activeDeck.is_valid;
-    const activeRunData = await getActivePveRun().catch((err) => {
-      console.warn('โหลดรอบดันเจี้ยนค้างไม่สำเร็จ:', err.message);
-      return null;
-    });
-    const savedRun = activeRunData?.run || null;
-    const savedDun = activeRunData?.dungeon || null;
-
-    containerEl.innerHTML = `
-      <div class="fade-in">
-        <div class="dungeon-panel" style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:14px 18px;">
-          <div>
-            <h3 style="color:var(--arcane-gold-light); font-size:1rem; display:flex; align-items:center; gap:8px;">
-              ${iconHtml('castle', 18)} ดันเจี้ยนคณิตศาสตร์ (Dungeon PvE)
-            </h3>
-            <p style="font-size:0.78rem; color:var(--text-secondary);">
-              ปลดล็อกถึง: <b style="color:var(--spore-cyan);">ชั้นที่ ${tcgProfile.dungeon_floor}/10</b> &bull; ใช้ <b>4 Stamina</b> (+1 พลังงานโลกจริงหากมี) &bull; ชนะบอสฟื้น <b>+1 ความสุข</b> (2 ครั้ง/วัน)
-            </p>
-          </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;" class="font-num">
-            <span class="badge-arcane badge-gold">Stamina: ${curStamina}/20</span>
-            <span class="badge-arcane badge-cyan">คลาส: ${tcgProfile.class_selected && playerClass ? playerClass.name : 'ยังไม่เลือก'}</span>
-          </div>
-        </div>
-
-        ${savedRun && savedDun ? `
-          <div class="dungeon-panel dungeon-panel-gold pve-resume-banner" style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <div>
-              <b style="color:var(--arcane-gold-light); display:flex; align-items:center; gap:6px;">
-                ${iconHtml('rotate-ccw', 16)} พบการต่อสู้ดันเจี้ยนค้างอยู่! (ชั้นที่ ${savedDun.floor}: ${savedDun.boss_name})
-              </b>
-              <div class="font-num" style="font-size:0.76rem; color:#cbd5e1; margin-top:2px;">
-                รอบที่ ${savedRun.game_state?.turn || 1} &bull; HP เรา ${savedRun.game_state?.p?.hp ?? '-'} / บอส ${savedRun.game_state?.b?.hp ?? '-'} &bull; Mark ${savedRun.game_state?.p?.marks ?? 0}/6
-              </div>
-            </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="button" class="btn-gold" id="btn-pve-resume-run" style="padding:7px 14px; font-size:0.8rem;">
-                ${iconHtml('play', 14)} เล่นต่อจากเดิม
-              </button>
-              <button type="button" class="btn-danger-outline" id="btn-pve-abandon-run" style="padding:7px 12px; font-size:0.78rem;">
-                ยอมแพ้รอบนี้
-              </button>
-            </div>
-          </div>
-        ` : ''}
-
-        ${!hasDeck ? `
-          <div class="dungeon-panel" style="border-color:rgba(239,68,68,0.45); color:#fca5a5; text-align:center; margin-bottom:14px;">
-            กรุณารับ Starter Deck ฟรี หรือจัดเด็ค 40 ใบให้เรียบร้อยก่อนเข้าสู่ดันเจี้ยนครับ
-          </div>
-        ` : ''}
-
-        <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap:10px;">
-          ${dungeons.map((d) => {
-            const unlocked = d.floor <= tcgProfile.dungeon_floor;
-            const canFight = unlocked && hasDeck && curStamina >= 4;
-            return `
-              <div class="dungeon-panel tcg-color-${d.boss_color}" style="padding:14px; opacity:${unlocked ? 1 : 0.5};">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                  <span class="badge-arcane badge-gold font-num">FLOOR ${d.floor}</span>
-                  <span class="badge-arcane badge-violet">${d.difficulty}</span>
-                </div>
-                <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
-                  ${renderBossPortraitHtml(d)}
-                  <div style="min-width:0; flex:1;">
-                    <h4 style="color:#fff; font-size:0.9rem; line-height:1.2;">${d.name}</h4>
-                    <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;">บอส: <b style="color:#fca5a5;">${d.boss_name}</b></div>
-                    <div class="font-num" style="font-size:0.72rem; margin-top:2px;">
-                      <span style="color:#f59e0b;">ATK ${d.boss_atk}</span> &bull; <span style="color:#10b981;">HP ${d.boss_hp}</span>
-                    </div>
-                  </div>
-                </div>
-                ${d.boss_skill_name ? `
-                  <div style="background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.28); border-radius:8px; padding:5px 8px; margin-bottom:6px; font-size:0.7rem; line-height:1.35;">
-                    <b style="color:#fcd34d;">สกิล: ${d.boss_skill_name}</b>
-                    <div style="color:#cbd5e1;">${d.boss_skill_desc || ''}</div>
-                  </div>
-                ` : ''}
-                <div class="font-num" style="font-size:0.72rem; color:#10b981; margin-bottom:4px;">
-                  รางวัล: +${Number(d.reward_cash).toLocaleString()} MTC | +${d.reward_exp} EXP | +${d.reward_packs * 2} การ์ด
-                </div>
-                <div class="font-num" style="font-size:0.68rem; color:#fde047; margin-bottom:8px;">
-                  ดรอปเด็คบอส (การันตี 1) + ลุ้น Domain (${(BOSS_DROP_META_BY_FLOOR[d.floor]?.domainRarity || 'R')} ${(BOSS_DROP_META_BY_FLOOR[d.floor]?.ratePct || '1.5%')})
-                </div>
-                <button class="${canFight ? 'btn-arcane' : 'btn-ghost'}" style="width:100%; padding:7px; font-size:0.78rem;" ${!canFight ? 'disabled' : ''} data-fight-floor="${d.floor}">
-                  ${unlocked ? (hasDeck ? (curStamina >= 4 ? `ท้าทายบอส (4 Stamina)` : 'Stamina ไม่พอ') : 'ต้องจัดเด็ค 40 ใบ') : 'ยังไม่ปลดล็อก'}
-                </button>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </div>
-    `;
-    refreshIcons();
-
-    document.getElementById('btn-pve-resume-run')?.addEventListener('click', () => {
-      if (savedRun && savedDun) launchPveBattle(savedRun.id, savedDun, savedRun.game_state);
-    });
-
-    document.getElementById('btn-pve-abandon-run')?.addEventListener('click', async () => {
-      const c = await Swal.fire({ icon: 'warning', title: 'ยอมแพ้รอบที่ค้างอยู่นี้?', showCancelButton: true });
-      if (!c.isConfirmed || !savedRun) return;
-      document.getElementById('global-loader').style.display = 'flex';
-      try {
-        await finishDungeonRun(savedRun.id, false).catch(async () => {
-          const { supabase } = await import('../../lib/supabaseClient.js');
-          await supabase.rpc('rpc_tcg_pve_abandon_run', { p_run_id: savedRun.id });
-        });
-        document.getElementById('global-loader').style.display = 'none';
-        renderTowerList();
-      } catch (err) {
-        document.getElementById('global-loader').style.display = 'none';
-        Swal.fire('ผิดพลาด', err.message, 'error');
-      }
-    });
-
-    containerEl.querySelectorAll('[data-fight-floor]').forEach((btn) => {
-      btn.onclick = async () => {
-        const floor = Number(btn.dataset.fightFloor);
-        document.getElementById('global-loader').style.display = 'flex';
-        try {
-          const res = await startDungeonRun(floor);
-          document.getElementById('global-loader').style.display = 'none';
-          launchPveBattle(res.run_id, res.dungeon, null);
-        } catch (err) {
-          document.getElementById('global-loader').style.display = 'none';
-          Swal.fire('เข้าดันเจี้ยนไม่ได้', err.message, 'error');
-        }
-      };
-    });
-  };
+  const renderTowerList = () => renderDungeonTowerScreen(containerEl, {
+    bundle,
+    activeDeck,
+    onStartBattle: launchPveBattle
+  });
 
   const launchPveBattle = async (runId, dungeon, resumedState = null) => {
     document.body.classList.add('tcg-in-battle');
@@ -383,6 +169,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         }
       );
     };
+
+    const isBattleAborted = () => G.ended || !document.body.contains(containerEl);
 
     const addLog = (msg) => {
       G.logs.unshift(`[T${G.turn}] ${msg}`);
@@ -541,19 +329,41 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
     }
 
     const endGame = async (won, reason) => {
-      if (G.ended) return;
+      if (isBattleAborted()) {
+        G.ended = true;
+        return;
+      }
       G.ended = true;
       document.body.classList.remove('tcg-in-battle');
       if (G.anim.reactionResolve) G.anim.reactionResolve('pass');
       document.getElementById('global-loader').style.display = 'flex';
       try {
-        if (won) {
-          await sendPveCheckpoint(runId, {
+        await flushPveActionSteps();
+        await savePveBattleState(
+          runId,
+          {
+            turn: G.turn,
+            firstPlayer: G.firstPlayer,
+            activeSide: G.activeSide,
+            phase: G.phase,
+            logs: (G.logs || []).slice(0, 30),
+            p: G.p,
+            b: G.b
+          },
+          {
             turn: G.turn,
             playerHp: G.p.hp,
             bossHp: G.b.hp,
             playerMarks: G.p.marks
-          });
+          }
+        );
+        await sendPveCheckpoint(runId, {
+          turn: G.turn,
+          playerHp: G.p.hp,
+          bossHp: G.b.hp,
+          playerMarks: G.p.marks
+        });
+        if (won) {
           await verifyPveVictoryOnServer(runId, {
             floor: dungeon.floor,
             turn: G.turn,
@@ -562,7 +372,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             playerMarks: G.p.marks
           });
         }
-        const fin = await finishDungeonRun(runId, won);
+        const victoryType = won
+          ? (String(reason).includes('Domain') ? 'Domain Victory' : 'Combat Victory')
+          : (String(reason).includes('ยอมแพ้') ? 'ยอมแพ้' : 'พ่ายแพ้');
+        const fin = await finishDungeonRun(runId, won, { victoryType, logs: G.logs });
         let bossDropRes = null;
         if (won) {
           try {
@@ -571,24 +384,6 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             console.warn('Boss drop roll skipped:', dropErr.message);
           }
         }
-        const victoryType = won
-          ? (String(reason).includes('Domain') ? 'Domain Victory' : 'Combat Victory')
-          : (String(reason).includes('ยอมแพ้') ? 'ยอมแพ้' : 'พ่ายแพ้');
-        await recordTcgMatch({
-          userId: profile.id,
-          mode: 'PVE',
-          opponentName: G.b.name,
-          stageLabel: `ชั้นที่ ${dungeon.floor}: ${dungeon.name}`,
-          result: won ? 'win' : 'loss',
-          victoryType,
-          turns: G.turn,
-          myHpLeft: Math.max(0, G.p.hp),
-          oppHpLeft: Math.max(0, G.b.hp),
-          myMarks: G.p.marks,
-          rewardCash: won ? (fin.reward_cash || 0) : 0,
-          rewardExp: won ? (fin.reward_exp || 0) : 0,
-          logs: G.logs
-        });
         document.getElementById('global-loader').style.display = 'none';
 
         const resolveCardObj = (rc) => {
@@ -661,99 +456,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       }
     };
 
-    const triggerPlayerDomainEvent = (evType, ctx = {}) => {
-      const domEff = G.p.domain?.effect_type || '';
-      if (!G.p.markCounts) G.p.markCounts = {};
-      if (typeof G.p.turnMarks !== 'number') G.p.turnMarks = 0;
-
-      const addMarkCapped = (key, n, maxPerKey, maxTotalTurn, msg) => {
-        if (n <= 0 || G.p.marks >= 6) return;
-        const usedKey = G.p.markCounts[key] || 0;
-        if (usedKey >= maxPerKey) return;
-        const remainTurn = maxTotalTurn - G.p.turnMarks;
-        if (remainTurn <= 0) return;
-        const actual = Math.min(n, remainTurn, 6 - G.p.marks);
-        if (actual <= 0) return;
-
-        G.p.markCounts[key] = usedKey + 1;
-        G.p.turnMarks += actual;
-        G.p.marks = Math.min(6, G.p.marks + actual);
-        addLog(`${G.p.domain.name}: ${msg} (+${actual} Domain Mark)`);
-      };
-
-      if (evType === 'extra_draw') {
-        if (domEff === 'domain_mark_spell') addMarkCapped('extra_draw', 1, 1, 2, 'จั่วการ์ดเพิ่มเติม');
-        else if (domEff === 'domain_mark_boss_05' || domEff === 'domain_mark_boss_10') addMarkCapped('extra_draw', 1, 1, 3, 'จั่วการ์ดเพิ่มเติม');
-      } else if (evType === 'summon_unit') {
-        if (domEff === 'domain_mark_boss_01' && Number(ctx.cost) <= 2) {
-          addMarkCapped('summon_low', 1, 1, 2, `อัญเชิญ Unit ค่าร่าย ${ctx.cost}`);
-        }
-      } else if (evType === 'play_field') {
-        if (domEff === 'domain_mark_boss_06' && ctx.isNewFieldName !== false) {
-          addMarkCapped('play_field', 2, 1, 3, 'เปิดใช้งาน Field ใหม่');
-        }
-      } else if (evType === 'cast_spell') {
-        if (domEff === 'domain_mark_spell') {
-          addMarkCapped('cast_spell', 1, 1, 2, 'ร่ายเวท Spell');
-        } else if (domEff === 'domain_mark_boss_06' && ctx.isDamage) {
-          addMarkCapped('cast_spell', 1, 1, 3, 'ร่ายเวทโจมตี');
-        } else if (domEff === 'domain_mark_boss_09') {
-          if (ctx.isInstant && (G.p.markCounts.cast_instant || 0) < 1) {
-            addMarkCapped('cast_instant', 2, 1, 3, ctx.isReaction ? 'ร่าย Instant สวนกลับ' : 'ร่ายเวท Instant');
-          } else {
-            addMarkCapped('cast_spell', 1, 2, 3, 'ร่ายเวท Spell');
-          }
-        } else if (domEff === 'domain_mark_boss_10') {
-          addMarkCapped('cast_spell', 1, 1, 3, 'ร่ายเวท Spell');
-        }
-      } else if (evType === 'hp_support') {
-        if (domEff === 'domain_mark_survive') addMarkCapped('hp_support', 1, 1, 2, 'เสริม/ฟื้นฟูพลังชีวิต');
-        else if (domEff === 'domain_mark_boss_04' || domEff === 'domain_mark_boss_10') addMarkCapped('hp_support', 1, 1, 3, 'เสริม/ฟื้นฟูพลังชีวิต');
-      } else if (evType === 'attack_made') {
-        if ((domEff === 'domain_mark_damage' || domEff === 'domain_mark_atk') && Number(ctx.dmg) >= 4) {
-          addMarkCapped('dmg_hit', 1, 1, 2, `โจมตีแรง ${ctx.dmg} หน่วย`);
-        } else if (domEff === 'domain_mark_boss_02' && Number(ctx.dmg) >= 5) {
-          addMarkCapped('dmg_hit', 1, 1, 2, `โจมตีแรง ${ctx.dmg} หน่วย`);
-        } else if (domEff === 'domain_mark_boss_07') {
-          if (Number(ctx.dmg) >= 5) addMarkCapped('dmg_hit', 1, 1, 3, `โจมตีแรง ${ctx.dmg} หน่วย`);
-          if (G.p.attacksThisTurn === 2) addMarkCapped('multi_atk_2', 1, 1, 3, 'โจมตีต่อเนื่องครบ 2 ครั้ง');
-          if (G.p.attacksThisTurn === 3) addMarkCapped('multi_atk_3', 1, 1, 3, 'โจมตีต่อเนื่องครบ 3 ครั้ง');
-        } else if (domEff === 'domain_mark_boss_10' && Number(ctx.dmg) >= 5) {
-          addMarkCapped('dmg_hit', 1, 1, 3, `โจมตีแรง ${ctx.dmg} หน่วย`);
-        }
-      } else if (evType === 'kill_enemy_unit') {
-        if (['domain_mark_damage', 'domain_mark_atk', 'domain_mark_boss_01'].includes(domEff)) {
-          addMarkCapped('kill_unit', 1, 1, 2, 'ทำลาย Unit ศัตรู');
-        }
-      } else if (evType === 'unit_survive') {
-        if (domEff === 'domain_mark_survive' || domEff === 'domain_mark_boss_03') {
-          addMarkCapped('unit_survive', 1, 1, 2, 'Unit รอดชีวิตจากการต่อสู้');
-        } else if (domEff === 'domain_mark_boss_08') {
-          addMarkCapped('unit_survive', 1, 2, 3, 'Unit รอดชีวิตจากการต่อสู้');
-        } else if (domEff === 'domain_mark_boss_10') {
-          addMarkCapped('unit_survive', 1, 1, 3, 'Unit รอดชีวิตจากการต่อสู้');
-        }
-      } else if (evType === 'leave_main') {
-        if (domEff === 'domain_mark_boss_02' && G.p.mana === 0) {
-          G.p.zeroManaMarkDone = true;
-          addMarkCapped('zero_mana', 1, 1, 2, 'ใช้ Mana เหลือ 0 พอดี');
-        }
-      } else if (evType === 'end_turn') {
-        if (domEff === 'domain_mark_boss_03' && G.p.field.length >= 3) {
-          addMarkCapped('end_turn', 1, 1, 2, 'มี Unit บนสนามครบ 3+ ตัว');
-        }
-        if (domEff === 'domain_mark_boss_04' && G.p.field.length >= 1 && G.p.field.length === G.b.field.length) {
-          addMarkCapped('end_turn', 2, 1, 3, 'จำนวน Unit สมมาตรเท่าศัตรู');
-        }
-        if (domEff === 'domain_mark_boss_08' && G.p.hp >= 22 && !G.p.lostUnitThisTurn) {
-          const pts = G.p.field.length >= 2 ? 2 : 1;
-          addMarkCapped('end_turn', pts, 1, 3, G.p.field.length >= 2 ? 'ป้อมปราการ 4 มิติแข็งแกร่ง (HP≥22 & Unit≥2)' : 'ป้องกันป้อมปราการไร้ความสูญเสีย');
-        }
-        if (domEff === 'domain_mark_boss_10' && new Set(G.p.field.map((u) => u.color)).size >= 2) {
-          addMarkCapped('end_turn', 1, 1, 3, 'มี Unit บนสนามตั้งแต่ 2 สีขึ้นไป');
-        }
-      }
-    };
+    const triggerPlayerDomainEvent = (evType, ctx = {}) => applyPlayerDomainEvent(G, evType, ctx, addLog);
 
     const drawCard = (side, count = 1, isExtra = false, grantMark = true) => {
       const target = side === 'player' ? G.p : G.b;
@@ -779,7 +482,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       G.anim.isDrawingFly = true;
       renderBoard();
       await sleep(430);
-      if (G.ended) return;
+      if (isBattleAborted()) return;
       G.anim.isDrawingFly = false;
       drawCard('player', 1, false);
       G.phase = 'Main';
@@ -818,7 +521,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       }, 85);
       await sleep(1050);
       clearInterval(rollTimer);
-      if (G.ended) return;
+      if (isBattleAborted()) return;
 
       const dice = Math.floor(Math.random() * 6) + 1;
       let tone = 'draw';
@@ -857,7 +560,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       renderBoard();
       await sleep(1400);
       G.anim.diceOverlay = null;
-      if (G.ended) return;
+      if (isBattleAborted()) return;
 
       if (G.p.marks >= 6) {
         return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
@@ -997,7 +700,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
     // ฝั่งบอสเล่นทีละขั้นตอน + สกิลบอส + Field/Spell/Unit + เปิดช่วงร่าย Instant สวนกลับ
     const runBossTurn = async () => {
-      if (G.ended) return;
+      if (isBattleAborted()) return;
       G.activeSide = 'boss';
       G.phase = 'BossTurn';
       G.pendingSpell = null;
@@ -1040,7 +743,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         }, 85);
         await sleep(1050);
         clearInterval(rollTimer);
-        if (G.ended) return;
+        if (isBattleAborted()) return;
 
         let tone = 'draw';
         let resultSub = '';
@@ -1114,7 +817,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         G.anim.bannerText = `${G.b.name} กำลังจั่วการ์ด...`;
         renderBoard();
         await sleep(850);
-        if (G.ended) return;
+        if (isBattleAborted()) return;
         drawCard('boss', 1, false);
         addLog(`${G.b.name} จั่วการ์ด 1 ใบ`);
       }
@@ -1137,6 +840,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         addLog(`${G.b.name} เปิดใช้งาน Field: ${fCard.name}`);
         renderBoard();
         await sleep(950);
+        if (isBattleAborted()) return;
       }
 
       // ขั้นที่ 2B: บอสร่าย Spell ที่เข้าเงื่อนไข (สูงสุด 2 ใบต่อเทิร์น)
@@ -1160,7 +864,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
         if (ef === 'damage_enemy_unit' || ef === 'damage_all_enemy_units' || ef === 'direct_damage_enemy') {
           await maybeRunInstantReaction(`${G.b.name} กำลังจะร่ายเวท [${sp.name}]!`);
-          if (G.ended) return;
+          if (isBattleAborted()) return;
         }
 
         if (ef === 'gain_mana') G.b.mana = Math.min(15, G.b.mana + (ed.mana || 3));
@@ -1184,6 +888,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         addLog(`${G.b.name} ร่ายเวท: ${sp.name}`);
         renderBoard();
         await sleep(1050);
+        if (isBattleAborted()) return;
         if (G.p.hp <= 0) return await endGame(false, `${G.b.name} โค่นคุณด้วยเวท ${sp.name}`);
       }
 
@@ -1225,6 +930,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         addLog(`${G.b.name} อัญเชิญ ${u.name} (${unitObj.curAtk}/${unitObj.curHp})`);
         renderBoard();
         await sleep(1150);
+        if (isBattleAborted()) return;
         G.anim.bossSummonedIdx = -1;
         if (G.p.hp <= 0) return await endGame(false, `${G.b.name} โค่นคุณด้วยพลังของ ${u.name}`);
       }
@@ -1244,10 +950,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           G.anim.bannerText = `${u.name} กำลังเล็งเป้าหมายโจมตี...`;
           renderBoard();
           await sleep(850);
-          if (G.ended) return;
+          if (isBattleAborted()) return;
 
           await maybeRunInstantReaction(`${u.name} (${u.curAtk} ATK) กำลังจะโจมตี!`);
-          if (G.ended) return;
+          if (isBattleAborted()) return;
           if (u.curHp <= 0) {
             addLog(`${u.name} ถูกทำลายด้วยเวท Instant ก่อนโจมตี!`);
             G.anim.attackerKey = '';
@@ -1267,7 +973,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             if (pu.curHp > 0) triggerPlayerDomainEvent('unit_survive');
             renderBoard();
             await sleep(1200);
-            if (G.p.marks >= 6 && !G.ended) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
+            if (isBattleAborted()) return;
+            if (G.p.marks >= 6) return await endGame(true, 'Domain Victory! สะสมครบ 6 Domain Marks!');
           } else {
             const dealt = applyPlayerDamage(u.curAtk);
             G.anim.hitFlashKey = 'p_dom';
@@ -1277,6 +984,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             addLog(dealt > 0 ? `${u.name} โจมตีคุณ -${dealt} HP!` : `${u.name} โจมตีแต่ถูกโล่เวทป้องกันไว้!`);
             renderBoard();
             await sleep(1200);
+            if (isBattleAborted()) return;
           }
 
           G.anim.attackerKey = '';
@@ -1294,15 +1002,15 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
         G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
 
-        if (G.ended) return;
+        if (isBattleAborted()) return;
         G.anim.attackerKey = 'boss_dom';
         G.anim.bannerText = `${G.b.name} เตรียมโจมตีตรง!`;
         renderBoard();
         await sleep(850);
-        if (G.ended) return;
+        if (isBattleAborted()) return;
 
         await maybeRunInstantReaction(`${G.b.name} กำลังจะโจมตีตรง (-${G.b.atk} HP)!`);
-        if (G.ended) return;
+        if (isBattleAborted()) return;
 
         const dealtBoss = applyPlayerDamage(G.b.atk);
         G.anim.hitFlashKey = 'p_dom';
@@ -1324,7 +1032,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       renderBoard();
       await sleep(700);
       G.anim.bannerText = '';
-      if (G.ended) return;
+      if (isBattleAborted()) return;
       if (G.p.hp <= 0) return await endGame(false, `${G.b.name} ลด HP ของคุณเหลือ 0`);
       if (G.firstPlayer === 'player') G.turn += 1;
       startPlayerTurn();
@@ -1737,10 +1445,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
               <button type="button" class="card-inspect-btn" data-inspect-boss-u="${i}" title="ดูการ์ด">${iconHtml('eye', 11)}</button>
               ${isAtkTarget ? `<span class="unit-action-badge is-target">${iconHtml('crosshair', 11)} เป้าหมาย</span>` : ''}
               ${isSpellTarget ? `<span class="unit-action-badge is-spell">${iconHtml('wand-sparkles', 11)} เลือกเป้า</span>` : ''}
-              <span class="arena-card-cost font-num">${u.mana_cost}</span>
+              <span class="arena-card-cost font-num">${Number(u.mana_cost || 0)}</span>
               <div class="arena-unit-art">${renderCardArtHtml(u, 20)}</div>
-              <div class="arena-unit-name">${u.name}</div>
-              ${descSnippet ? `<div class="arena-unit-desc">${descSnippet}</div><span class="unit-skill-pip" title="${descSnippet.replace(/"/g, '&quot;')}">${iconHtml('sparkles', 9)}</span>` : ''}
+              <div class="arena-unit-name">${escapeHtml(u.name)}</div>
+              ${descSnippet ? `<div class="arena-unit-desc">${escapeHtml(descSnippet)}</div><span class="unit-skill-pip" title="${escapeAttr(descSnippet)}">${iconHtml('sparkles', 9)}</span>` : ''}
               <div class="arena-unit-stats font-num">
                 <span class="st-atk">${iconHtml('swords', 10)}${u.curAtk}</span>
                 <span class="st-hp">${iconHtml('heart', 10)}${u.curHp}</span>
@@ -1759,10 +1467,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             ${ready && !G.selectedAttacker ? `<span class="unit-action-badge is-sword">${iconHtml('swords', 11)} โจมตี</span>` : ''}
             ${isSpellAlly ? `<span class="unit-action-badge is-spell">${iconHtml('sparkles', 11)} เลือกเป้า</span>` : ''}
             ${hasDmg ? `<span class="dmg-pop-float font-num">${G.anim.dmgText}</span>` : ''}
-            <span class="arena-card-cost font-num">${u.mana_cost}</span>
+            <span class="arena-card-cost font-num">${Number(u.mana_cost || 0)}</span>
             <div class="arena-unit-art">${renderCardArtHtml(u, 20)}</div>
-            <div class="arena-unit-name">${u.name}</div>
-            ${descSnippet ? `<div class="arena-unit-desc">${descSnippet}</div><span class="unit-skill-pip" title="${descSnippet.replace(/"/g, '&quot;')}">${iconHtml('sparkles', 9)}</span>` : ''}
+            <div class="arena-unit-name">${escapeHtml(u.name)}</div>
+            ${descSnippet ? `<div class="arena-unit-desc">${escapeHtml(descSnippet)}</div><span class="unit-skill-pip" title="${escapeAttr(descSnippet)}">${iconHtml('sparkles', 9)}</span>` : ''}
             <div class="arena-unit-stats font-num">
               <span class="st-atk">${iconHtml('swords', 10)}${u.curAtk}</span>
               <span class="st-hp">${iconHtml('heart', 10)}${u.curHp}</span>
@@ -1776,7 +1484,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       const hasPlayerDomDmg = G.anim.dmgKey === 'p_dom';
 
       containerEl.innerHTML = `
-        <div class="arena-landscape-board fade-in">
+        <div class="arena-landscape-board tavern-arena-tabletop fade-in">
           <!-- แถบประวัติฝั่งซ้าย -->
           <aside class="arena-left-log-drawer ${G.isLogOpen ? 'open' : ''}" id="pve-left-log-drawer">
             <div class="left-log-head">
@@ -1871,6 +1579,11 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             <div class="arena-side-left">
               <div class="arena-phase-banner ${G.selectedAttacker || G.pendingSpell ? 'is-targeting' : ''} ${G.phase === 'Draw' ? 'is-draw-alert' : ''}">
                 <div class="phase-title">${iconHtml(G.phase === 'Battle' ? 'swords' : (G.phase === 'Draw' ? 'layers' : 'wand-sparkles'), 14)} ${phaseTitle}</div>
+                <div class="tavern-phase-pills">
+                  <span class="tavern-phase-pill ${G.phase === 'Draw' || G.phase === 'Dice' ? 'is-now' : ''}">Draw</span>
+                  <span class="tavern-phase-pill ${G.phase === 'Main' ? 'is-now' : ''}">Main</span>
+                  <span class="tavern-phase-pill ${G.phase === 'Battle' ? 'is-now' : ''}">Battle</span>
+                </div>
                 <div class="phase-sub">${phaseSub}</div>
               </div>
 
@@ -1937,8 +1650,9 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
                 </button>
               ` : ''}
               ${(G.phase === 'Main' || G.phase === 'Battle') && !G.pendingSpell ? `
-                <button type="button" class="btn-gold arena-theme-btn" id="btn-end-turn">
-                  ${iconHtml('skip-forward', 15)} <span>จบเทิร์น</span>
+                <button type="button" class="tavern-endturn-orb" id="btn-end-turn" title="จบเทิร์น">
+                  ${iconHtml('skip-forward', 16)}
+                  <span>END<br>TURN</span>
                 </button>
               ` : ''}
             </div>
@@ -1988,13 +1702,13 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
                          data-play-hand="${idx}">
                       <button type="button" class="card-inspect-btn" data-inspect-hand="${idx}" title="ดูรายละเอียดเต็ม">${iconHtml('eye', 11)}</button>
                       <div class="hand-fan-head">
-                        <span class="tcg-mana-orb">${c.mana_cost}</span>
-                        <span class="hand-fan-title">${c.name}</span>
+                        <span class="tcg-mana-orb">${Number(c.mana_cost || 0)}</span>
+                        <span class="hand-fan-title">${escapeHtml(c.name)}</span>
                       </div>
                       <div class="hand-fan-art">${renderCardArtHtml(c, 22)}</div>
-                      <div class="hand-fan-desc">${cardDesc}</div>
+                      <div class="hand-fan-desc">${escapeHtml(cardDesc)}</div>
                       <div class="font-num hand-fan-sub">
-                        ${c.card_type === 'Unit' ? `<span style="color:#fcd34d;">ATK ${c.atk}</span> · <span style="color:#6ee7b7;">HP ${c.hp}</span>` : `<span>${c.spell_timing || c.card_type}</span>`}
+                        ${c.card_type === 'Unit' ? `<span style="color:#fcd34d;">ATK ${Number(c.atk || 0)}</span> · <span style="color:#6ee7b7;">HP ${Number(c.hp || 0)}</span>` : `<span>${escapeHtml(c.spell_timing || c.card_type)}</span>`}
                       </div>
                     </div>
                   `;

@@ -5,6 +5,7 @@ import { adminSaveTcgCard, adminSaveTcgDungeon, adminSaveMathWorldClass, adminGr
 import { adminListActivePvpRooms, adminForceClosePvpRoom, adminDeleteTcgCard, adminDeleteTcgDungeon } from '../../services/adminService.js';
 import { renderCardMiniHtml } from '../tcg/tcgDeckAndShop.js';
 import { normalizeCardArtUrl, getCardArtFallbackUrl } from '../tcg/tcgPackOpener.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 
 export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
   containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังโหลดข้อมูลระบบ Math TCG...</p></div>`;
@@ -58,13 +59,13 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
               activePvpRooms.map((rm) => `
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(7,10,16,0.7); border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px;">
                   <div>
-                    <b class="font-num" style="color:var(--arcane-gold-light);">${rm.room_code}</b>
-                    <span class="badge-arcane ${rm.status === 'playing' ? 'badge-danger' : 'badge-cyan'}" style="margin-left:6px;">${rm.status}</span>
+                    <b class="font-num" style="color:var(--arcane-gold-light);">${escapeHtml(rm.room_code)}</b>
+                    <span class="badge-arcane ${rm.status === 'playing' ? 'badge-danger' : 'badge-cyan'}" style="margin-left:6px;">${escapeHtml(rm.status)}</span>
                     <div style="font-size:0.78rem; color:#cbd5e1; margin-top:2px;">
-                      ${rm.host_name} ${rm.guest_id ? `VS ${rm.guest_name} (รอบ ${rm.turn} · ${rm.phase})` : '(กำลังรอคู่ต่อสู้)'}
+                      ${escapeHtml(rm.host_name)} ${rm.guest_id ? `VS ${escapeHtml(rm.guest_name)} (รอบ ${Number(rm.turn)} · ${escapeHtml(rm.phase)})` : '(กำลังรอคู่ต่อสู้)'}
                     </div>
                   </div>
-                  <button type="button" class="btn-danger-outline" data-force-close-pvp="${rm.id}" data-code="${rm.room_code}">
+                  <button type="button" class="btn-danger-outline" data-force-close-pvp="${escapeAttr(rm.id)}" data-code="${escapeAttr(rm.room_code)}">
                     ${iconHtml('x-circle', 14)} บังคับปิดห้อง & คืนเงิน
                   </button>
                 </div>
@@ -83,7 +84,7 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
                   const st = stuMap[tp.user_id];
                   return `
                     <tr>
-                      <td><b>${st.full_name}</b> <span class="font-num" style="font-size:0.74rem; color:var(--text-secondary);">(${st.class_name})</span></td>
+                      <td><b>${escapeHtml(st.full_name)}</b> <span class="font-num" style="font-size:0.74rem; color:var(--text-secondary);">(${escapeHtml(st.class_name)})</span></td>
                       <td class="font-num"><span class="badge-arcane badge-gold">LV.${tp.tcg_level}</span></td>
                       <td class="font-num">${tp.tcg_exp}</td>
                       <td class="font-num"><b style="color:#10b981;">${tp.wins}</b> / <b style="color:#ef4444;">${tp.losses}</b></td>

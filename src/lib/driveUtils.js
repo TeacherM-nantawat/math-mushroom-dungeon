@@ -11,6 +11,9 @@ export function normalizeDriveImageUrl(url, size = 600, preferThumbnail = false)
   const clean = String(url).trim().replace(/^["']|["']$/g, '');
   if (clean.startsWith('/assets/') || clean.startsWith('/')) return clean;
   if (clean.startsWith('assets/')) return `/${clean}`;
+  if (clean.includes('lh3.googleusercontent.com/d/') || clean.includes('drive.google.com/thumbnail')) {
+    return clean;
+  }
   const driveId = getDriveFileId(clean);
   if (!driveId) return clean;
   if (
@@ -27,6 +30,11 @@ export function normalizeDriveImageUrl(url, size = 600, preferThumbnail = false)
 }
 
 export function getDriveFallbackUrl(url, size = 600) {
-  const driveId = getDriveFileId(url);
-  return driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w${size}` : '';
+  const clean = String(url || '').trim();
+  const driveId = getDriveFileId(clean);
+  if (!driveId) return '';
+  if (clean.includes('lh3.googleusercontent.com')) {
+    return `https://drive.google.com/thumbnail?id=${driveId}&sz=w${size}`;
+  }
+  return `https://lh3.googleusercontent.com/d/${driveId}=w${size}`;
 }

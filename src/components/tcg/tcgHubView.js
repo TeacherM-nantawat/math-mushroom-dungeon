@@ -488,66 +488,89 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
             </div>
           ` : ''}
 
-          <div class="tcg-lobby-main-grid">
-            <div class="tcg-lobby-hero-col">
-              <div class="tcg-hero-showcase ${activeDomain ? `tcg-color-${activeDomain.color}` : ''}">
+          <div class="tavern-mw-hub-grid">
+            <!-- ฝั่งซ้าย: ตราประทับสถานะ 4 ด้าน + ปุ่มคลาส/ประวัติ -->
+            <div class="tcg-lobby-menu-col" style="gap:10px;">
+              <div class="tcg-lobby-logo-head" style="justify-content:flex-start;">
+                <span class="font-display tcg-logo-word" style="font-size:clamp(1.3rem, 2.5vw, 2rem);">MATH WORLD</span>
+                <span class="badge-arcane badge-gold font-num" style="font-size:0.66rem;">ARCANE REALM</span>
+              </div>
+
+              <div class="tavern-mw-crest-list">
+                <button type="button" class="tavern-mw-crest-item" data-tcgtab="class">
+                  <div class="tavern-mw-crest-diamond" style="color:#fcd34d;">${iconHtml('shield', 18)}</div>
+                  <div style="flex:1; min-width:0;">
+                    <div style="font-size:0.7rem; color:#fcd34d; font-weight:700;">คลาสตัวละคร (แตะเพื่อเปลี่ยน/อัปขั้น)</div>
+                    <b style="font-size:0.88rem; color:#fff;">${tcgProfile.class_selected && playerClass ? `${playerClass.name} (Lv.${tcgProfile.tcg_level})` : 'ยังไม่ได้เลือกคลาส (ฟรี!)'}</b>
+                  </div>
+                  <span style="color:#fcd34d;">${iconHtml('chevron-right', 16)}</span>
+                </button>
+
+                <button type="button" class="tavern-mw-crest-item" data-tcgtab="deck">
+                  <div class="tavern-mw-crest-diamond" style="color:#38bdf8; border-color:#38bdf8;">${iconHtml('layers', 18)}</div>
+                  <div style="flex:1; min-width:0;">
+                    <div style="font-size:0.7rem; color:#7dd3fc; font-weight:700;">เด็คที่ใช้งานอยู่ (40 ใบ + Domain)</div>
+                    <b style="font-size:0.86rem; color:#fff;">${activeDeck ? escapeHtml(activeDeck.deck_name) : 'ยังไม่มีเด็ค (กดจัดเด็ค)'}</b>
+                  </div>
+                  <span style="color:#7dd3fc;">${iconHtml('chevron-right', 16)}</span>
+                </button>
+
+                <button type="button" class="tavern-mw-crest-item" data-tcgtab="dungeon">
+                  <div class="tavern-mw-crest-diamond" style="color:#fca5a5; border-color:#f87171;">${iconHtml('castle', 18)}</div>
+                  <div style="flex:1; min-width:0;">
+                    <div style="font-size:0.7rem; color:#fca5a5; font-weight:700;">ความคืบหน้าดันเจี้ยน PvE</div>
+                    <b class="font-num" style="font-size:0.86rem; color:#fff;">ปลดล็อกถึงชั้นที่ ${tcgProfile.dungeon_floor} / 10</b>
+                  </div>
+                  <span style="color:#fca5a5;">${iconHtml('chevron-right', 16)}</span>
+                </button>
+
+                <button type="button" class="tavern-mw-crest-item" id="btn-tcg-wl-card">
+                  <div class="tavern-mw-crest-diamond" style="color:#34d399; border-color:#34d399;">${iconHtml('trophy', 18)}</div>
+                  <div style="flex:1; min-width:0;">
+                    <div style="font-size:0.7rem; color:#6ee7b7; font-weight:700;">สถิติการต่อสู้ (แตะดูประวัติ)</div>
+                    <b class="font-num" style="font-size:0.86rem;"><span style="color:#34d399;">ชนะ ${tcgProfile.wins}</span> &bull; <span style="color:#f87171;">แพ้ ${tcgProfile.losses}</span></b>
+                  </div>
+                  <span style="color:#6ee7b7;">${iconHtml('chevron-right', 16)}</span>
+                </button>
+              </div>
+
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn-arcane" id="btn-tcg-open-tour" style="flex:1; padding:7px 12px; font-size:0.78rem;">
+                  ${iconHtml('compass', 15)} สอนเล่นทีละขั้น
+                </button>
+                <button type="button" class="btn-ghost" id="btn-tcg-open-guide" style="flex:1; padding:7px 12px; font-size:0.78rem;">
+                  ${iconHtml('book-open', 15)} คู่มือกติกา
+                </button>
+              </div>
+            </div>
+
+            <!-- ฝั่งขวา: ฮีโร่กรอบทอง + 3 โหมดการเล่นเด่นด้านล่าง -->
+            <div class="tcg-lobby-hero-col" style="gap:10px;">
+              <div class="tcg-hero-showcase ${activeDomain ? `tcg-color-${activeDomain.color}` : ''}" style="max-width:clamp(220px, 26vw, 390px); height:clamp(165px, 37vh, 330px);">
                 ${domArtUrl
                   ? `<img src="${domArtUrl}" data-fb="${domArtFb}" referrerpolicy="no-referrer" alt="${activeDomain?.name || 'Domain'}" class="tcg-hero-art-img"
                           onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />`
                   : `<div class="tcg-hero-placeholder">${iconHtml('crown', 56)}<span>${tcgProfile.class_selected && playerClass ? playerClass.name : 'Math World Hero'}</span></div>`}
                 <div class="tcg-hero-title-tag">
-                  <span class="badge-arcane badge-violet">${tcgProfile.class_selected && playerClass ? `${playerClass.name} (Tier ${playerClass.tier})` : tcgProfile.title_tcg}</span>
+                  <span class="badge-arcane badge-gold" style="background:rgba(20,13,8,0.88);">${tcgProfile.class_selected && playerClass ? `${playerClass.name} (Tier ${playerClass.tier})` : tcgProfile.title_tcg}</span>
                 </div>
               </div>
 
-              <div class="tcg-lobby-info-box">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                  <b style="color:#fde047; font-size:0.8rem;">สถานะตัวละคร Math World</b>
-                  <span class="font-num" style="font-size:0.72rem; color:#2dd4bf;">เด็ค: ${activeDeck ? escapeHtml(activeDeck.deck_name) : 'ยังไม่พร้อม'}</span>
-                </div>
-                <div class="font-num tcg-info-stats-row">
-                  <div>
-                    <div>คลาส: <b style="color:#fff;">${tcgProfile.class_selected && playerClass ? playerClass.name : 'ยังไม่เลือก'}</b></div>
-                    <div style="font-size:0.72rem; color:#94a3b8;">${playerClass ? `${playerClass.pve_summary}` : ''}</div>
-                  </div>
-                  <button type="button" class="tcg-info-wl-badge" id="btn-tcg-wl-card" style="cursor:pointer;">
-                    <span>ชนะ/แพ้</span>
-                    <b><span style="color:#10b981;">${tcgProfile.wins}</span> / <span style="color:#ef4444;">${tcgProfile.losses}</span></b>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div class="tcg-lobby-menu-col">
-              <div class="tcg-lobby-logo-head">
-                <span class="font-display tcg-logo-word">MATH WORLD</span>
-                <span class="badge-arcane badge-gold font-num" style="font-size:0.68rem;">GAME REALM</span>
-              </div>
-
-              <div class="mw-two-main-cards">
-                <button type="button" class="tcg-menu-card card-gold mw-big-card" data-tcgtab="class">
-                  <div class="tcg-menu-icon">${iconHtml('shield', 30)}</div>
-                  <div class="tcg-menu-text">
-                    <b>1. คลาสตัวละคร (Class & Status)</b>
-                    <span>เลือกสายอาชีพในเกม ดูสกิลและอัปขั้น Tier 2 (ปัจจุบัน: ${tcgProfile.class_selected && playerClass ? playerClass.name : 'ยังไม่เลือก'})</span>
-                  </div>
+              <div class="tavern-mw-modes-3">
+                <button type="button" class="tavern-mw-mode-btn is-story" data-tcgtab="dungeon">
+                  <span style="color:#bae6fd;">${iconHtml('castle', 22)}</span>
+                  <b>Story</b>
+                  <span>ดันเจี้ยน PvE</span>
                 </button>
-
-                <button type="button" class="tcg-menu-card card-violet mw-big-card" data-tcgtab="tcg_hall">
-                  <div class="tcg-menu-icon">${iconHtml('swords', 30)}</div>
-                  <div class="tcg-menu-text">
-                    <b>2. Math TCG (เกมหลัก)</b>
-                    <span>เข้าโถงเกมการ์ดคณิตศาสตร์: ตะลุยดันเจี้ยน PvE, ดวล PvP, จัดเด็ค 40 ใบ, สุ่มซอง และตลาดการ์ด</span>
-                  </div>
+                <button type="button" class="tavern-mw-mode-btn is-arena" data-tcgtab="pvp">
+                  <span style="color:#fecaca;">${iconHtml('swords', 22)}</span>
+                  <b>Arena</b>
+                  <span>ประลอง PvP 1v1</span>
                 </button>
-              </div>
-
-              <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
-                <button type="button" class="btn-arcane" id="btn-tcg-open-tour" style="padding:8px 16px; font-size:0.8rem;">
-                  ${iconHtml('compass', 15)} สอนวิธีเล่นทีละขั้น (Tour)
-                </button>
-                <button type="button" class="btn-ghost" id="btn-tcg-open-guide" style="padding:8px 16px; font-size:0.8rem;">
-                  ${iconHtml('book-open', 15)} คู่มือและกติกา Math World
+                <button type="button" class="tavern-mw-mode-btn is-hall" data-tcgtab="tcg_hall">
+                  <span style="color:#fef08a;">${iconHtml('package-open', 22)}</span>
+                  <b>Hall</b>
+                  <span>จัดเด็ค · ซอง · ตลาด</span>
                 </button>
               </div>
             </div>

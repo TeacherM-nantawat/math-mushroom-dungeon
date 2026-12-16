@@ -25,8 +25,10 @@ import {
   getCardArtFallbackUrl
 } from './tcgPackOpener.js';
 import { COIN_HEADS_IMAGE_URL, COIN_TAILS_IMAGE_URL } from './tcgDungeonBattle.js';
-import { recordTcgMatch, claimPvpMatchReward } from '../../services/tcgService.js';
+import { claimPvpMatchReward } from '../../services/tcgService.js';
 import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
+import { copyTextSafe } from '../../lib/clipboardUtils.js';
+import { withLoader } from '../../lib/uiHelpers.js';
 import { playSfx } from '../../lib/soundFx.js';
 
 let activeRoomUnsub = null;
@@ -34,6 +36,7 @@ let activeLobbyUnsub = null;
 let activeFxUnsub = null;
 let activeRoomPoller = null;
 let activeTurnTimerInterval = null;
+let activeSessionTimerCleanup = null;
 const savedPvpMatchIds = new Set();
 
 const openPvpCardInspect = (card) => openTcgCardInspectModal(card, '265px');
@@ -47,6 +50,7 @@ function cleanupSubscriptions() {
   if (activeFxUnsub) { activeFxUnsub(); activeFxUnsub = null; }
   if (activeRoomPoller) { clearInterval(activeRoomPoller); activeRoomPoller = null; }
   if (activeTurnTimerInterval) { clearInterval(activeTurnTimerInterval); activeTurnTimerInterval = null; }
+  if (activeSessionTimerCleanup) { activeSessionTimerCleanup(); activeSessionTimerCleanup = null; }
 }
 
 onSessionReset(() => {
@@ -179,15 +183,14 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       currentMode = 'joining';
       ++sessionNonce;
       cleanupSubscriptions();
-      document.getElementById('global-loader').style.display = 'flex';
       try {
-        const res = await createPvpRoom();
-        const room = await fetchRoomById(res.room_id);
-        document.getElementById('global-loader').style.display = 'none';
+        const room = await withLoader(async () => {
+          const res = await createPvpRoom();
+          return await fetchRoomById(res.room_id);
+        });
         if (room) enterRoomSession(room);
         else await renderLobby();
       } catch (err) {
-        document.getElementById('global-loader').style.display = 'none';
         await Swal.fire('สร้างห้องไม่สำเร็จ', err.message, 'error');
         renderLobby();
       }
@@ -207,15 +210,14 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       currentMode = 'joining';
       ++sessionNonce;
       cleanupSubscriptions();
-      document.getElementById('global-loader').style.display = 'flex';
       try {
-        const res = await joinPvpRoom(code);
-        const room = await fetchRoomById(res.room_id);
-        document.getElementById('global-loader').style.display = 'none';
+        const room = await withLoader(async () => {
+          const res = await joinPvpRoom(code);
+          return await fetchRoomById(res.room_id);
+        });
         if (room) enterRoomSession(room);
         else await renderLobby();
       } catch (err) {
-        document.getElementById('global-loader').style.display = 'none';
         await Swal.fire('เข้าห้องไม่สำเร็จ', err.message, 'error');
         renderLobby();
       }
@@ -232,8 +234,9 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
   // ==========================================================================
   function enterRoomSession(initialRoom) {
     currentMode = 'room';
-    ++sessionNonce;
+    const myRoomNonce = ++sessionNonce;
     cleanupSubscriptions();
+    const isSessionStale = () => myRoomNonce !== sessionNonce || currentMode !== 'room' || !document.body.contains(containerEl);
     let currentRoom = initialRoom;
     let selectedAttacker = null; // { type: 'domain'|'unit', idx }
     let pendingSpell = null; // { handIdx, card, targetSide: 'ally'|'enemy', isUnitSummon?: boolean, sacrificeIdx?: number }
@@ -271,6 +274,11 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
     let coinWaitTimer = null;
     let oppDiceRollTimer = null;
     let fxChannel = null;
+    activeSessionTimerCleanup = () => {
+      if (coinFlipTimer) { clearInterval(coinFlipTimer); coinFlipTimer = null; }
+      if (coinWaitTimer) { clearTimeout(coinWaitTimer); coinWaitTimer = null; }
+      if (oppDiceRollTimer) { clearInterval(oppDiceRollTimer); oppDiceRollTimer = null; }
+    };
 
     const pipLayouts = {
       1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
@@ -308,12 +316,12 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
 
       setTimeout(() => {
         if (coinFlipTimer) { clearInterval(coinFlipTimer); coinFlipTimer = null; }
-        if (!document.body.contains(containerEl) || currentMode !== 'room') return;
+        if (isSessionStale()) return;
         coinState.status = 'landed';
         renderRoomState(currentRoom);
 
         setTimeout(() => {
-          if (!document.body.contains(containerEl) || currentMode !== 'room') return;
+          if (isSessionStale()) return;
           sessionStorage.setItem(coinStorageKey, '1');
           coinState.status = 'done';
           renderRoomState(currentRoom);
@@ -370,7 +378,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
         setTimeout(async () => {
           pvpDiceOverlay = null;
           isRollingPvpDice = false;
-          if (!document.body.contains(containerEl) || currentMode !== 'room') return;
+          if (isSessionStale()) return;
           if (pendingFinishedRoom) {
             const finRoom = pendingFinishedRoom;
             pendingFinishedRoom = null;
@@ -385,7 +393,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
     });
 
     const renderRoomState = async (room) => {
-      if (!document.body.contains(containerEl)) {
+      if (isSessionStale()) {
         cleanupSubscriptions();
         return;
       }
@@ -409,9 +417,13 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
         `;
         refreshIcons();
 
-        document.getElementById('btn-copy-room-code').onclick = () => {
-          navigator.clipboard.writeText(room.room_code);
-          Swal.fire({ icon: 'success', title: 'คัดลอกรหัสห้องแล้ว', text: room.room_code, timer: 1200, showConfirmButton: false });
+        document.getElementById('btn-copy-room-code').onclick = async () => {
+          try {
+            await copyTextSafe(room.room_code);
+            Swal.fire({ icon: 'success', title: 'คัดลอกรหัสห้องแล้ว', text: room.room_code, timer: 1200, showConfirmButton: false });
+          } catch (err) {
+            Swal.fire('คัดลอกไม่สำเร็จ', err.message, 'warning');
+          }
         };
         document.getElementById('btn-cancel-pvp-room').onclick = async () => {
           const res = await cancelPvpRoom(room.id);
@@ -440,26 +452,6 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
             const pvpRes = await claimPvpMatchReward(room.id);
             relaxBonus = Number(pvpRes?.relax_bonus || 0);
           } catch (e) {}
-          const stFin = room.game_state;
-          const mRole = room.host_id === profile.id ? 'host' : 'guest';
-          const oRole = mRole === 'host' ? 'guest' : 'host';
-          const mData = stFin.players[mRole] || {};
-          const oData = stFin.players[oRole] || {};
-          await recordTcgMatch({
-            userId: profile.id,
-            mode: 'PVP',
-            opponentName: oData.name || 'ผู้เล่นอื่น',
-            stageLabel: `ห้อง ${room.room_code}`,
-            result: iWon ? 'win' : 'loss',
-            victoryType: (Number(mData.marks) >= 6 || Number(oData.marks) >= 6) ? 'Domain Victory' : 'Combat / Surrender',
-            turns: stFin.turn || 1,
-            myHpLeft: Math.max(0, Number(mData.hp || 0)),
-            oppHpLeft: Math.max(0, Number(oData.hp || 0)),
-            myMarks: Number(mData.marks || 0),
-            rewardCash: iWon ? 2500 : 500,
-            rewardExp: iWon ? 100 : 30,
-            logs: stFin.logs || []
-          });
         }
         const relaxTxt = relaxBonus > 0 ? `<div style="margin-top:6px; color:#5eead4;">พักผ่อนคลายเครียด: <b>+${relaxBonus} ความสุขในโลกจริง!</b></div>` : '';
         await Swal.fire({
@@ -726,10 +718,10 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
               <button type="button" class="card-inspect-btn" data-pvp-inspect-opp-u="${i}" title="ดูการ์ด">${iconHtml('eye', 11)}</button>
               ${isTarget ? `<span class="unit-action-badge is-target">${iconHtml('crosshair', 11)} เป้าหมาย</span>` : ''}
               ${isSpellTarget ? `<span class="unit-action-badge is-spell">${iconHtml('wand-sparkles', 11)} เลือกเป้า</span>` : ''}
-              <span class="arena-card-cost font-num">${u.mana_cost}</span>
+              <span class="arena-card-cost font-num">${Number(u.mana_cost || 0)}</span>
               <div class="arena-unit-art">${renderPvpArtHtml(u, 20)}</div>
-              <div class="arena-unit-name">${u.name}</div>
-              ${descSnippet ? `<div class="arena-unit-desc">${descSnippet}</div><span class="unit-skill-pip" title="${descSnippet.replace(/"/g, '&quot;')}">${iconHtml('sparkles', 9)}</span>` : ''}
+              <div class="arena-unit-name">${escapeHtml(u.name)}</div>
+              ${descSnippet ? `<div class="arena-unit-desc">${escapeHtml(descSnippet)}</div><span class="unit-skill-pip" title="${escapeAttr(descSnippet)}">${iconHtml('sparkles', 9)}</span>` : ''}
               <div class="arena-unit-stats font-num">
                 <span class="st-atk">${iconHtml('swords', 10)}${u.curAtk}</span>
                 <span class="st-hp">${iconHtml('heart', 10)}${u.curHp}</span>
@@ -760,7 +752,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       const diceOverlayHtml = renderSharedDiceOverlayHtml(pvpDiceOverlay, 'pvp-dice-cube');
 
       containerEl.innerHTML = `
-        <div class="arena-landscape-board fade-in">
+        <div class="arena-landscape-board tavern-arena-tabletop fade-in">
           ${diceOverlayHtml}
           <!-- แถบประวัติและผลของการเล่นฝั่งซ้าย -->
           <aside class="arena-left-log-drawer ${isLogOpen ? 'open' : ''}" id="pvp-left-log-drawer">
@@ -829,7 +821,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           ` : (pendingSpell ? `
             <div class="spell-target-banner">
               ${iconHtml('wand-sparkles', 16)}
-              <span>กำลังใช้ <b>${pendingSpell.card.name}</b> — คลิกเลือก Unit เป้าหมายที่มีกรอบสีม่วงบนกระดาน!</span>
+              <span>กำลังใช้ <b>${escapeHtml(pendingSpell.card.name)}</b> — คลิกเลือก Unit เป้าหมายที่มีกรอบสีม่วงบนกระดาน!</span>
               <button type="button" class="btn-ghost" style="padding:3px 10px; font-size:0.74rem;" id="btn-pvp-cancel-spell">ยกเลิก</button>
             </div>
           ` : (isMyReaction ? `
@@ -848,6 +840,11 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
             <div class="arena-side-left">
               <div class="arena-phase-banner ${isMyTurn ? (selectedAttacker || pendingSpell ? 'is-targeting' : (st.phase === 'Draw' ? 'is-draw-alert' : '')) : 'is-waiting'}">
                 <div class="phase-title">${iconHtml(isMyTurn ? (st.phase === 'Draw' ? 'layers' : (st.phase === 'Battle' ? 'swords' : 'wand-sparkles')) : 'clock', 14)} ${phaseTitle}</div>
+                <div class="tavern-phase-pills">
+                  <span class="tavern-phase-pill ${isMyTurn && (st.phase === 'Draw' || st.phase === 'Dice') ? 'is-now' : ''}">Draw</span>
+                  <span class="tavern-phase-pill ${isMyTurn && st.phase === 'Main' ? 'is-now' : ''}">Main</span>
+                  <span class="tavern-phase-pill ${isMyTurn && st.phase === 'Battle' ? 'is-now' : ''}">Battle</span>
+                </div>
                 <div class="phase-sub">${phaseSub}</div>
               </div>
               <div class="arena-piles-col font-num">
@@ -911,8 +908,9 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                 </button>
               ` : ''}
               ${isMyTurn && !hasPendingReaction && (st.phase === 'Main' || st.phase === 'Battle') && !pendingSpell ? `
-                <button type="button" class="btn-gold arena-theme-btn" id="pvp-end-turn">
-                  ${iconHtml('skip-forward', 15)} <span>จบเทิร์น</span>
+                <button type="button" class="tavern-endturn-orb" id="pvp-end-turn" title="จบเทิร์น">
+                  ${iconHtml('skip-forward', 16)}
+                  <span>END<br>TURN</span>
                 </button>
               ` : ''}
               ${(!isMyTurn || (hasPendingReaction && !isMyReaction)) ? `
@@ -965,13 +963,13 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                          data-pvp-play="${idx}">
                       <button type="button" class="card-inspect-btn" data-pvp-inspect-hand="${idx}" title="ดูรายละเอียดเต็ม">${iconHtml('eye', 11)}</button>
                       <div class="hand-fan-head">
-                        <span class="tcg-mana-orb">${c.mana_cost}</span>
-                        <span class="hand-fan-title">${c.name}</span>
+                        <span class="tcg-mana-orb">${Number(c.mana_cost || 0)}</span>
+                        <span class="hand-fan-title">${escapeHtml(c.name)}</span>
                       </div>
                       <div class="hand-fan-art">${renderPvpArtHtml(c, 22)}</div>
-                      <div class="hand-fan-desc">${cardDesc}</div>
+                      <div class="hand-fan-desc">${escapeHtml(cardDesc)}</div>
                       <div class="font-num hand-fan-sub">
-                        ${c.card_type === 'Unit' ? `<span style="color:#fcd34d;">ATK ${c.atk}</span> · <span style="color:#6ee7b7;">HP ${c.hp}</span>` : `<span>${c.spell_timing || c.card_type}</span>`}
+                        ${c.card_type === 'Unit' ? `<span style="color:#fcd34d;">ATK ${Number(c.atk || 0)}</span> · <span style="color:#6ee7b7;">HP ${Number(c.hp || 0)}</span>` : `<span>${escapeHtml(c.spell_timing || c.card_type)}</span>`}
                       </div>
                     </div>
                   `;

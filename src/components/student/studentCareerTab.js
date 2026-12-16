@@ -62,7 +62,7 @@ export async function renderStudentCareerTab(containerEl, { rpg, onReload }) {
       const jobImg = normalizeCareerPicUrl(job.pic_url);
 
       return `
-        <div class="dungeon-panel" style="margin-bottom:14px; padding:16px;">
+        <div class="dungeon-panel tavern-ornate" style="margin-bottom:14px; padding:16px;">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
             <div style="display:flex; align-items:center; gap:12px;">
               <div class="career-thumb-box">
@@ -116,7 +116,7 @@ export async function renderStudentCareerTab(containerEl, { rpg, onReload }) {
         ${hasJob ? (() => {
           const curJobImg = normalizeCareerPicUrl(careers.find((c) => c.code === curCode)?.pic_url);
           return `
-            <div class="dungeon-panel dungeon-panel-gold" style="text-align:center; margin-bottom:18px;">
+            <div class="dungeon-panel tavern-panel-gold tavern-ornate" style="text-align:center; margin-bottom:18px;">
               ${curJobImg ? `
                 <div style="width:94px; height:94px; margin:0 auto 10px; border-radius:18px; overflow:hidden; border:2px solid var(--arcane-gold); box-shadow:var(--glow-gold); background:#0f1623;">
                   <img src="${curJobImg}" alt="${rpg.career_name}" referrerpolicy="no-referrer" style="width:100%; height:100%; object-fit:cover; display:block;"

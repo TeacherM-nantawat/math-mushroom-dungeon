@@ -1,9 +1,54 @@
-self.addEventListener('install', () => {
+const STATIC_CACHE = 'wcmath-static-v1';
+const PRECACHE_URLS = [
+  '/logo.png',
+  '/card-back.png',
+  '/pack-cover.png',
+  '/mushroom-gate.jpg',
+  '/coin-heads.png',
+  '/coin-tails.png'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE_URLS).catch(() => {}))
+  );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== STATIC_CACHE).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  const isStaticAsset =
+    url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/ui/') ||
+    /\.(png|jpg|jpeg|webp|svg|woff2)$/i.test(url.pathname);
+
+  if (!isStaticAsset) return;
+
+  event.respondWith(
+    caches.match(req).then((cached) => {
+      if (cached) return cached;
+      return fetch(req).then((res) => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(STATIC_CACHE).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      });
+    })
+  );
 });
 
 self.addEventListener('push', (event) => {

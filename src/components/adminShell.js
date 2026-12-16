@@ -15,6 +15,7 @@ import {
 } from './admin/adminClassroomTabs.js';
 import { renderAdminTcgTab } from './admin/adminTcgTab.js';
 import { escapeHtml, escapeAttr } from '../lib/sanitize.js';
+import { withLoader } from '../lib/uiHelpers.js';
 
 let activeAdminTab = 'dashboard';
 onSessionReset(() => { activeAdminTab = 'dashboard'; });
@@ -98,7 +99,7 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
     <div class="app-container admin-app-container" id="admin-app-root">
       <div id="admin-drawer-backdrop" class="admin-drawer-backdrop"></div>
 
-      <header class="dungeon-panel dungeon-panel-gold top-bar">
+      <header class="dungeon-panel dungeon-panel-gold tavern-topbar top-bar">
         <div style="display:flex; align-items:center; gap:12px;">
           <div style="width:46px; height:46px; border-radius:14px; background:linear-gradient(135deg, rgba(245,158,11,0.25), rgba(139,92,246,0.25)); border:1px solid var(--border-gold); display:flex; align-items:center; justify-content:center; color:var(--arcane-gold-light); flex-shrink:0;">
             ${iconHtml('crown', 24)}
@@ -134,7 +135,7 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
 
       <div class="admin-layout-grid">
         <!-- แถบเมนูด้านข้าง (PC = เต็มกรอบซ้ายมือ / มือถือ = เลื่อนเปิดจากด้านข้าง) -->
-        <aside id="admin-sidebar" class="dungeon-panel admin-sidebar">
+        <aside id="admin-sidebar" class="dungeon-panel tavern-admin-sidebar admin-sidebar">
           <div class="admin-sidebar-inner">
             <div class="admin-sidebar-head">
               <span style="font-weight:700; color:var(--arcane-gold-light); display:flex; align-items:center; gap:6px; font-size:0.9rem;">
@@ -323,7 +324,7 @@ async function renderRegistrationsTab(containerEl) {
           title: `ตั้งรหัสผ่านใหม่: ${fullName || memberId}`,
           html: `
             <div style="text-align:left; font-size:0.82rem; display:grid; gap:8px;">
-              <div>อีเมลปลายทาง: <b class="font-num" style="color:#2dd4bf;">${email || '-'}</b></div>
+              <div>อีเมลปลายทาง: <b class="font-num" style="color:#2dd4bf;">${escapeHtml(email || '-')}</b></div>
               <div><label>กำหนดรหัสผ่านใหม่ (อย่างน้อย 6 ตัว):</label><input type="text" id="arp-newpass" class="dungeon-input font-num" value="${defaultPass}" /></div>
               <label style="display:flex; align-items:center; gap:7px; cursor:pointer;">
                 <input type="checkbox" id="arp-send-mail" ${email ? 'checked' : ''} />
@@ -341,24 +342,21 @@ async function renderRegistrationsTab(containerEl) {
           }
         });
         if (!r.isConfirmed) return;
-        document.getElementById('global-loader').style.display = 'flex';
         try {
-          const res = await adminResetStudentPassword({
+          const res = await withLoader(() => adminResetStudentPassword({
             targetUserId,
             newPassword: r.value.p,
             requestId,
             email: r.value.sendMail ? email : '',
             memberId
-          });
-          document.getElementById('global-loader').style.display = 'none';
+          }));
           await Swal.fire(
             'เปลี่ยนรหัสผ่านสำเร็จ!',
-            `รหัสผ่านใหม่คือ: <b class="font-num">${r.value.p}</b>${res.mailStatus === 'skipped' ? ' (ระบบบันทึกแล้ว กรุณาแจ้งรหัสให้นักเรียนด้วยตนเอง)' : ' และส่งเข้าอีเมลนักเรียนแล้ว!'}`,
+            `รหัสผ่านใหม่คือ: <b class="font-num">${escapeHtml(r.value.p)}</b>${res.mailStatus === 'skipped' ? ' (ระบบบันทึกแล้ว กรุณาแจ้งรหัสให้นักเรียนด้วยตนเอง)' : ' และส่งเข้าอีเมลนักเรียนแล้ว!'}`,
             'success'
           );
           renderRegistrationsTab(containerEl);
         } catch (err) {
-          document.getElementById('global-loader').style.display = 'none';
           Swal.fire('ผิดพลาด', err.message, 'error');
         }
       };
@@ -512,10 +510,10 @@ async function renderRegistrationsTab(containerEl) {
             title: `อนุมัติ: ${r.full_name}`,
             html: `
               <div style="text-align:left; font-size:0.84rem; display:grid; gap:10px;">
-                <div style="color:var(--text-secondary);">ชั้น: <b>${r.class_name}</b> ${r.room || ''} &bull; รหัส: <b style="color:#2dd4bf;">${r.provisional_member_id}</b></div>
+                <div style="color:var(--text-secondary);">ชั้น: <b>${escapeHtml(r.class_name)}</b> ${escapeHtml(r.room || '')} &bull; รหัส: <b style="color:#2dd4bf;">${escapeHtml(r.provisional_member_id)}</b></div>
                 <div>
                   <label style="display:block; margin-bottom:4px;">กำหนดรหัสผ่านเข้าสู่ระบบ:</label>
-                  <input type="text" id="app-pass-inp" class="dungeon-input font-num" value="${defaultPass}" />
+                  <input type="text" id="app-pass-inp" class="dungeon-input font-num" value="${escapeAttr(defaultPass)}" />
                 </div>
                 <label style="display:flex; align-items:center; gap:8px; background:rgba(7,10,16,0.65); padding:10px 12px; border-radius:10px; border:1px solid var(--border-arcane); cursor:pointer;">
                   <input type="checkbox" id="app-use-acad" ${defaultAcad ? 'checked' : ''} style="width:18px; height:18px; accent-color:#2dd4bf;" />
@@ -534,14 +532,11 @@ async function renderRegistrationsTab(containerEl) {
             }
           });
           if (!isConfirmed || !formVal) return;
-          document.getElementById('global-loader').style.display = 'flex';
           try {
-            await approveRegistrationRequest(r, formVal.pass, formVal.useAcademic);
-            document.getElementById('global-loader').style.display = 'none';
+            await withLoader(() => approveRegistrationRequest(r, formVal.pass, formVal.useAcademic));
             await Swal.fire('สำเร็จ', `อนุมัติ ${r.provisional_member_id} และส่งเมลแล้ว`, 'success');
             renderRegistrationsTab(containerEl);
           } catch (err) {
-            document.getElementById('global-loader').style.display = 'none';
             Swal.fire('ผิดพลาด', err.message, 'error');
           }
         };

@@ -1,5 +1,9 @@
-import './styles/dungeon-theme.css';
-import './styles/phase6-tcg-overrides.css';
+import './styles/modular/tokens.css';
+import './styles/modular/base.css';
+import './styles/modular/login-portal.css';
+import './styles/modular/student-app.css';
+import './styles/modular/admin-app.css';
+import './styles/modular/tcg-arena.css';
 import Swal from 'sweetalert2';
 import { supabase } from './lib/supabaseClient.js';
 import { initGlobalCustomSelects } from './lib/customSelect.js';

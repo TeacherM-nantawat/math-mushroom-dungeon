@@ -198,7 +198,16 @@ async function loadLottoUI(paneEl, profile, rpg, onReload) {
         `).join('');
 
     paneEl.innerHTML = `
-      <h3 style="color:var(--spore-cyan); margin-bottom:12px; text-align:center;">สลากกินแบ่งห้องเรียน (หักภาษีรางวัล 0.5%)</h3>
+      <div class="tavern-lotto-hero tavern-ornate">
+        <div style="text-align:left; flex:1; min-width:200px;">
+          <span class="badge-arcane badge-gold" style="margin-bottom:4px;">${iconHtml('ticket', 13)} LUCKY LOTTERY</span>
+          <h3 style="color:#fef08a; font-size:1.12rem; margin:2px 0;">สลากกาชาโชคดีห้องเรียน</h3>
+          <div style="font-size:0.78rem; color:#e9d5ff;">ลุ้นรางวัลใหญ่สูงสุด 6,000,000 MTB! (หักภาษีรางวัล 0.5%)</div>
+        </div>
+        <div class="btn-tavern-gold font-num" style="padding:8px 16px; border-radius:14px; font-weight:800; pointer-events:none;">
+          ใบละ ฿80 MTB
+        </div>
+      </div>
       <div id="lt-prizes-board" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap:8px; margin-bottom:16px;"></div>
       ${buySection}
       <div style="margin-top:22px; border-top:1px solid var(--border-subtle); padding-top:14px;">

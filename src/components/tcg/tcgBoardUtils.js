@@ -1,5 +1,6 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 import {
   normalizeCardArtUrl,
   getCardArtFallbackUrl,
@@ -41,15 +42,15 @@ export function openSharedGraveyardModal(myGrave = [], oppGrave = [], oppName = 
       return '<div style="grid-column:1/-1; text-align:center; padding:28px; color:var(--text-muted); font-size:0.84rem;">ยังไม่มีการ์ดในสุสานฝั่งนี้</div>';
     }
     return [...list].reverse().map((c, idx) => `
-      <button type="button" class="grave-mini-card tcg-color-${c.color || 'Yellow'}" data-shared-grave-idx="${list.length - 1 - idx}">
+      <button type="button" class="grave-mini-card tcg-color-${escapeAttr(c.color || 'Yellow')}" data-shared-grave-idx="${list.length - 1 - idx}">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span class="tcg-mana-orb" style="width:18px;height:18px;font-size:0.66rem;">${c.mana_cost ?? 0}</span>
-          <span style="font-size:0.62rem; color:var(--text-secondary);">${c.card_type}</span>
+          <span class="tcg-mana-orb" style="width:18px;height:18px;font-size:0.66rem;">${Number(c.mana_cost ?? 0)}</span>
+          <span style="font-size:0.62rem; color:var(--text-secondary);">${escapeHtml(c.card_type)}</span>
         </div>
         <div class="grave-mini-art">${renderTcgArtHtml(c, 18)}</div>
-        <div style="font-size:0.74rem; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.name}</div>
+        <div style="font-size:0.74rem; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
         <div class="font-num" style="font-size:0.64rem; color:var(--text-secondary);">
-          ${c.card_type === 'Unit' ? `ATK ${c.atk} / HP ${c.hp}` : (c.spell_timing || c.card_type)}
+          ${c.card_type === 'Unit' ? `ATK ${Number(c.atk || 0)} / HP ${Number(c.hp || 0)}` : escapeHtml(c.spell_timing || c.card_type)}
         </div>
       </button>
     `).join('');
@@ -61,7 +62,7 @@ export function openSharedGraveyardModal(myGrave = [], oppGrave = [], oppName = 
     html: `
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
         <button type="button" id="sgv-tab-my" class="${activeTab === 'my' ? 'btn-arcane' : 'btn-ghost'}" style="padding:7px; font-size:0.8rem;">สุสานของเรา (${myGrave.length})</button>
-        <button type="button" id="sgv-tab-opp" class="${activeTab === 'opp' ? 'btn-gold' : 'btn-ghost'}" style="padding:7px; font-size:0.8rem;">สุสาน ${oppName} (${oppGrave.length})</button>
+        <button type="button" id="sgv-tab-opp" class="${activeTab === 'opp' ? 'btn-gold' : 'btn-ghost'}" style="padding:7px; font-size:0.8rem;">สุสาน ${escapeHtml(oppName)} (${oppGrave.length})</button>
       </div>
       <div id="sgv-grid" class="grave-viewer-grid">${renderList(activeTab === 'my' ? myGrave : oppGrave)}</div>
     `,
@@ -100,16 +101,16 @@ export async function promptSharedDiscardModal(hand, needDrop, confirmLabel = '�
       </p>
       <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px; max-height:48vh; overflow-y:auto; padding:4px;" id="shared-discard-grid">
         ${hand.map((c, idx) => `
-          <button type="button" class="tcg-mulligan-card tcg-color-${c.color}" data-shared-drop-idx="${idx}" style="margin:0;">
+          <button type="button" class="tcg-mulligan-card tcg-color-${escapeAttr(c.color)}" data-shared-drop-idx="${idx}" style="margin:0;">
             <span class="mulligan-pick-pill" style="background:linear-gradient(135deg,#f87171,#dc2626); color:#fff;">ทิ้งใบนี้</span>
             <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
-              <span class="tcg-mana-orb" style="width:20px;height:20px;font-size:0.68rem;">${c.mana_cost}</span>
-              <span class="tcg-rarity-badge tcg-rarity-${c.rarity || 'C'}">${c.rarity || 'C'}</span>
+              <span class="tcg-mana-orb" style="width:20px;height:20px;font-size:0.68rem;">${Number(c.mana_cost || 0)}</span>
+              <span class="tcg-rarity-badge tcg-rarity-${escapeAttr(c.rarity || 'C')}">${escapeHtml(c.rarity || 'C')}</span>
             </div>
             <div class="mulligan-art-box is-full-contain">${renderTcgArtHtml(c, 20)}</div>
-            <div style="font-weight:700; color:#fff; font-size:0.74rem; line-height:1.2;">${c.name}</div>
+            <div style="font-weight:700; color:#fff; font-size:0.74rem; line-height:1.2;">${escapeHtml(c.name)}</div>
             <div class="font-num" style="font-size:0.64rem; color:var(--text-secondary);">
-              ${c.card_type === 'Unit' ? `ATK ${c.atk} / HP ${c.hp}` : (c.spell_timing || c.card_type)}
+              ${c.card_type === 'Unit' ? `ATK ${Number(c.atk || 0)} / HP ${Number(c.hp || 0)}` : escapeHtml(c.spell_timing || c.card_type)}
             </div>
           </button>
         `).join('')}
@@ -158,18 +159,18 @@ export async function promptSharedSacrificeModal(field, incomingCardName) {
     width: 'min(95vw, 680px)',
     html: `
       <p style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:10px;">
-        เลือก Unit บนสนามของคุณ 1 ใบเพื่อส่งลงสุสาน เปิดพื้นที่อัญเชิญ <b style="color:#2dd4bf;">${incomingCardName}</b>
+        เลือก Unit บนสนามของคุณ 1 ใบเพื่อส่งลงสุสาน เปิดพื้นที่อัญเชิญ <b style="color:#2dd4bf;">${escapeHtml(incomingCardName)}</b>
       </p>
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(112px, 1fr)); gap:8px;" id="shared-sac-grid">
         ${field.map((u, idx) => `
-          <button type="button" class="grave-mini-card tcg-color-${u.color}" data-shared-sac-idx="${idx}" style="align-items:stretch;">
+          <button type="button" class="grave-mini-card tcg-color-${escapeAttr(u.color)}" data-shared-sac-idx="${idx}" style="align-items:stretch;">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span class="tcg-mana-orb" style="width:18px;height:18px;font-size:0.66rem;">${u.mana_cost}</span>
+              <span class="tcg-mana-orb" style="width:18px;height:18px;font-size:0.66rem;">${Number(u.mana_cost || 0)}</span>
               <span style="font-size:0.62rem; color:#fca5a5;">ส่งลงสุสาน</span>
             </div>
             <div class="grave-mini-art">${renderTcgArtHtml(u, 18)}</div>
-            <div style="font-size:0.74rem; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${u.name}</div>
-            <div class="font-num" style="font-size:0.68rem; color:#fcd34d; text-align:center;">ATK ${u.curAtk} / HP ${u.curHp}</div>
+            <div style="font-size:0.74rem; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(u.name)}</div>
+            <div class="font-num" style="font-size:0.68rem; color:#fcd34d; text-align:center;">ATK ${Number(u.curAtk || 0)} / HP ${Number(u.curHp || 0)}</div>
           </button>
         `).join('')}
       </div>

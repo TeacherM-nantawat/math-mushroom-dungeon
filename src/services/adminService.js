@@ -14,8 +14,7 @@ export async function getAdminFullBundle() {
     newsRes,
     eventsRes,
     assignRes,
-    subRes,
-    wkHistRes
+    subRes
   ] = await Promise.all([
     supabase.from('profiles').select('*').eq('role', 'student').order('student_sid', { ascending: true }),
     supabase.from('student_rpg_stats').select('*'),
@@ -28,8 +27,7 @@ export async function getAdminFullBundle() {
     supabase.from('news_ticker').select('*').order('created_at', { ascending: false }),
     supabase.from('global_events').select('*').eq('is_used', false),
     supabase.from('assignments').select('*').order('created_at', { ascending: true }),
-    supabase.from('assignment_submissions').select('*').eq('status', 'รอตรวจ').order('submitted_at', { ascending: true }),
-    supabase.from('weekly_history').select('*').order('week_num', { ascending: true })
+    supabase.from('assignment_submissions').select('*').eq('status', 'รอตรวจ').order('submitted_at', { ascending: true })
   ]);
 
   const profs = profilesRes.data || [];
@@ -77,8 +75,14 @@ export async function getAdminFullBundle() {
     availableEvents: eventsRes.data || [],
     assignments: assignRes.data || [],
     pendingSubmissions,
-    weeklyHistory: wkHistRes.data || []
+    weeklyHistory: null
   };
+}
+
+export async function adminGetWeeklyHistory() {
+  const { data, error } = await supabase.from('weekly_history').select('*').order('week_num', { ascending: true });
+  if (error) throw error;
+  return data || [];
 }
 
 export async function adminUpdateWeek(newWeek) {

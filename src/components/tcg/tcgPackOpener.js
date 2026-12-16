@@ -1,33 +1,14 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
-import { getDriveFileId } from '../../lib/driveUtils.js';
+import { normalizeDriveImageUrl, getDriveFallbackUrl } from '../../lib/driveUtils.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 import { playSfx } from '../../lib/soundFx.js';
 
 export const PACK_COVER_IMAGE_URL = '/pack-cover.png';
 export const CARD_BACK_IMAGE_URL = '/card-back.png';
 
-export function normalizeCardArtUrl(url) {
-  if (!url) return '';
-  const clean = String(url).trim();
-  if (clean.includes('lh3.googleusercontent.com/d/') || clean.includes('drive.google.com/thumbnail')) {
-    return clean;
-  }
-  const id = getDriveFileId(clean);
-  if (id) {
-    return `https://drive.google.com/thumbnail?id=${id}&sz=w800`;
-  }
-  return clean;
-}
-
-export function getCardArtFallbackUrl(url) {
-  const clean = String(url || '').trim();
-  const id = getDriveFileId(clean);
-  if (!id) return '';
-  if (clean.includes('lh3.googleusercontent.com')) {
-    return `https://drive.google.com/thumbnail?id=${id}&sz=w800`;
-  }
-  return `https://lh3.googleusercontent.com/d/${id}`;
-}
+export const normalizeCardArtUrl = (url) => normalizeDriveImageUrl(url, 800, true);
+export const getCardArtFallbackUrl = (url) => getDriveFallbackUrl(url, 800);
 
 export function renderTcgCardBackHtml(extraClass = '') {
   const backUrl = normalizeCardArtUrl(CARD_BACK_IMAGE_URL);
@@ -51,7 +32,7 @@ export function renderTcgArtHtml(card, iconSize = 22) {
     return `<div class="battle-art-fallback">${iconHtml(fallbackIcon, iconSize)}</div>`;
   }
   return `
-    <img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${String(card.name || '').replace(/"/g, '&quot;')}" decoding="async"
+    <img src="${escapeAttr(artUrl)}" data-fb="${escapeAttr(artFb)}" referrerpolicy="no-referrer" alt="${escapeAttr(card.name || '')}" decoding="async"
          onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
     <div class="battle-art-fallback" style="display:none;">${iconHtml(fallbackIcon, iconSize)}</div>
   `;
@@ -64,24 +45,24 @@ export function openTcgCardInspectModal(card, maxWidth = '295px') {
   const curHp = card.curHp ?? card.hp ?? 0;
   Swal.fire({
     html: `
-      <div class="tcg-card-frame tcg-color-${card.color} rarity-glow-${card.rarity || 'R'}" style="max-width:${maxWidth}; margin:0 auto; text-align:left;">
+      <div class="tcg-card-frame tcg-color-${escapeAttr(card.color)} rarity-glow-${escapeAttr(card.rarity || 'R')}" style="max-width:${maxWidth}; margin:0 auto; text-align:left;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span class="tcg-rarity-badge tcg-rarity-${card.rarity || 'C'}">${card.rarity || 'C'}</span>
-          ${card.card_type !== 'Domain Character' ? `<span class="tcg-mana-orb">${card.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
+          <span class="tcg-rarity-badge tcg-rarity-${escapeAttr(card.rarity || 'C')}">${escapeHtml(card.rarity || 'C')}</span>
+          ${card.card_type !== 'Domain Character' ? `<span class="tcg-mana-orb">${Number(card.mana_cost || 0)}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
         </div>
         <div class="inspect-art-box ${String(card?.card_code || '').startsWith('DM-BS') ? 'is-square-full' : ''}">${renderTcgArtHtml(card, 40)}</div>
         <div>
-          <b style="color:#fff; font-size:0.98rem;">${card.name}</b>
-          <div style="font-size:0.72rem; color:var(--text-secondary);">${card.card_type} &bull; ${card.color}</div>
+          <b style="color:#fff; font-size:0.98rem;">${escapeHtml(card.name)}</b>
+          <div style="font-size:0.72rem; color:var(--text-secondary);">${escapeHtml(card.card_type)} &bull; ${escapeHtml(card.color)}</div>
         </div>
         ${isUnitOrDomain ? `
           <div class="font-num" style="display:flex; justify-content:space-between; background:rgba(7,10,16,0.85); padding:6px 12px; border-radius:8px; font-size:0.84rem;">
-            <span style="color:#f59e0b;">ATK <b>${curAtk}</b></span>
-            <span style="color:#10b981;">HP <b>${curHp}</b></span>
+            <span style="color:#f59e0b;">ATK <b>${Number(curAtk)}</b></span>
+            <span style="color:#10b981;">HP <b>${Number(curHp)}</b></span>
           </div>
-        ` : `<div style="font-size:0.74rem; color:#38bdf8;">${card.spell_timing || card.card_type}</div>`}
+        ` : `<div style="font-size:0.74rem; color:#38bdf8;">${escapeHtml(card.spell_timing || card.card_type)}</div>`}
         <div style="font-size:0.78rem; color:var(--text-secondary); line-height:1.45;">
-          ${card.domain_victory_text ? `<b style="color:#fcd34d;">Domain Victory:</b> ${card.domain_victory_text}` : (card.description || '-')}
+          ${card.domain_victory_text ? `<b style="color:#fcd34d;">Domain Victory:</b> ${escapeHtml(card.domain_victory_text)}` : escapeHtml(card.description || '-')}
         </div>
       </div>
     `,
