@@ -299,13 +299,13 @@
 @media (max-width: 768px) {
   .mushroom-scene-frame {
     aspect-ratio: auto;
-    min-height: 540px;
-    background-size: 175% auto;
-    background-position: center top;
-    padding: 145px 14px 36px;
+    min-height: 0;
+    background-size: cover;
+    background-position: center 15%;
+    padding: 122px 14px 20px;
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: flex-end;
     align-items: center;
     border-radius: 22px;
   }
@@ -343,8 +343,8 @@
 
 @media (max-width: 380px) {
   .mushroom-scene-frame {
-    padding: 112px 10px 24px;
-    min-height: 490px;
+    padding: 102px 10px 16px;
+    min-height: 0;
   }
   .portal-doorway-box {
     padding: 14px 10px 12px;

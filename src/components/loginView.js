@@ -310,32 +310,38 @@ export async function promptTwoFactorPinModal(profile) {
 
   let wantTrustDevice = false;
 
+  const trustBoxHtml = `
+    <label style="display:inline-flex; align-items:flex-start; gap:8px; text-align:left; font-size:0.76rem; color:#cbd5e1; cursor:pointer; margin:4px auto 2px; max-width:305px; line-height:1.45; background:rgba(7,10,16,0.48); padding:8px 11px; border-radius:11px; border:1px solid rgba(148,163,184,0.2);">
+      <input type="checkbox" id="pin-trust-device" style="width:16px; height:16px; margin-top:2px; flex-shrink:0; accent-color:#2dd4bf;" />
+      <span>
+        <b style="color:#f1f5f9;">จำเครื่องส่วนตัวนี้ 12 ชม.</b><br>
+        <span style="font-size:0.7rem; color:#94a3b8;">ไม่ต้องกรอกซ้ำเมื่อรีเฟรช <span style="color:#fca5a5;">(ห้ามติ๊กบนคอมพ์ห้องเรียน)</span></span>
+      </span>
+    </label>
+  `;
+
   const result = await Swal.fire({
     title: isFirstTime ? 'ตั้งรหัสผ่านชั้นที่ 2 (2FA PIN)' : 'ยืนยันรหัสผ่านชั้นที่ 2',
     html: isFirstTime
       ? `
-        <div style="font-size:0.85rem; margin-bottom:12px;">
-          บัญชี <b>${profile.member_id}</b> ยังไม่ได้ตั้งรหัส PIN 6 หลัก กรุณากำหนดเพื่อป้องกันบัญชี
+        <div style="font-size:0.84rem; line-height:1.55; margin-bottom:10px;">
+          กรุณากำหนดรหัส <b>PIN 6 หลัก</b> ให้บัญชี<br>
+          <span class="badge-arcane badge-cyan font-num" style="margin-top:4px; white-space:nowrap;">${profile.member_id}</span>
         </div>
         <div style="font-size:0.82rem; font-weight:600; color:#2dd4bf;">กำหนด PIN 6 หลัก</div>
         ${buildPinBoxesHtml('pin-set-1')}
         <div style="font-size:0.82rem; font-weight:600; color:#fcd34d;">ยืนยัน PIN 6 หลักอีกครั้ง</div>
         ${buildPinBoxesHtml('pin-set-2')}
-        <label style="display:inline-flex; align-items:center; gap:7px; font-size:0.76rem; color:#cbd5e1; cursor:pointer; margin-top:4px;">
-          <input type="checkbox" id="pin-trust-device" style="width:16px; height:16px; accent-color:#2dd4bf;" />
-          จำเครื่องส่วนตัวนี้ 12 ชม. (ไม่ต้องกรอกซ้ำเมื่อรีเฟรช — ห้ามติ๊กบนคอมพ์ห้องเรียน)
-        </label>
+        ${trustBoxHtml}
       `
       : `
-        <div style="font-size:0.85rem; margin-bottom:10px;">
-          กรุณากรอก PIN 6 หลักของสมาชิก <b style="color:#2dd4bf;">${profile.member_id}</b><br>
-          (${profile.full_name})
+        <div style="font-size:0.85rem; line-height:1.55; margin-bottom:8px;">
+          กรุณากรอก <b>PIN 6 หลัก</b> ของสมาชิก<br>
+          <span class="badge-arcane badge-cyan font-num" style="margin:5px 0 3px; font-size:0.82rem; white-space:nowrap;">${profile.member_id}</span><br>
+          <span style="color:#e2e8f0; font-weight:600;">${profile.full_name}</span>
         </div>
         ${buildPinBoxesHtml('pin-verify-1')}
-        <label style="display:inline-flex; align-items:center; gap:7px; font-size:0.76rem; color:#cbd5e1; cursor:pointer; margin-top:2px;">
-          <input type="checkbox" id="pin-trust-device" style="width:16px; height:16px; accent-color:#2dd4bf;" />
-          จำเครื่องส่วนตัวนี้ 12 ชม. (ไม่ต้องกรอกซ้ำเมื่อรีเฟรช — ห้ามติ๊กบนคอมพ์ห้องเรียน)
-        </label>
+        ${trustBoxHtml}
       `,
     showCancelButton: true,
     confirmButtonText: isFirstTime ? 'บันทึกรหัส PIN' : 'ปลดล็อกประตูดันเจี้ยน',

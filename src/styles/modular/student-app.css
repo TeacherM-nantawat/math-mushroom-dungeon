@@ -483,7 +483,43 @@
 }
 .tavern-profile-avatar-box { grid-area: avatar; position: relative; width: 82px; height: 82px; flex-shrink: 0; }
 .tavern-profile-name-box { grid-area: name; min-width: 0; align-self: end; }
-.tavern-profile-badges-box { grid-area: badges; display: flex; gap: 6px; flex-wrap: wrap; align-self: start; min-width: 0; }
+.tavern-profile-badges-box { grid-area: badges; display: flex; flex-direction: column; gap: 6px; align-self: start; min-width: 0; }
+.tavern-badge-status-row,
+.tavern-badge-action-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+.tavern-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-th);
+  font-size: 0.74rem;
+  font-weight: 600;
+  border: 1px solid rgba(217, 155, 56, 0.4);
+  background: rgba(12, 9, 6, 0.65);
+  color: #fde68a;
+}
+.tavern-status-tag.is-title { cursor: pointer; transition: 0.18s ease; }
+.tavern-status-tag.is-title:hover { border-color: #fcd34d; background: rgba(245, 158, 11, 0.16); }
+.tavern-status-tag.is-career { border-color: rgba(45, 212, 191, 0.35); color: #99f6e4; background: rgba(13, 28, 32, 0.6); }
+
+.tavern-mini-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(30, 41, 59, 0.72);
+  color: #e2e8f0;
+  font-family: var(--font-th);
+  font-size: 0.74rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: 0.18s ease;
+}
+.tavern-mini-action:hover { border-color: var(--spore-cyan); color: #fff; background: rgba(45, 212, 191, 0.15); }
 .tavern-profile-header-row .tavern-rank-crest { grid-area: rank; }
 
 .tavern-rank-crest { position: relative; width: 90px; height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; transition: transform 0.18s ease; }
@@ -500,10 +536,89 @@
 .tavern-stat-bar-row { background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 6px 10px; width: 100%; max-width: 100%; min-width: 0; }
 .tavern-stat-bar-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; margin-bottom: 4px; }
 .tavern-stat-bar-track { width: 100%; height: 6px; border-radius: 999px; background: rgba(7, 10, 16, 0.9); overflow: hidden; }
-.tavern-stat-bar-fill { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+.tavern-stat-bar-track { overflow: visible !important; position: relative; }
+.tavern-stat-bar-fill {
+  position: relative;
+  width: var(--bar-pct, 10%);
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: statBarGrow 0.75s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.tavern-stat-bar-fill::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 8px var(--bar-glow, #2dd4bf), 0 0 14px var(--bar-glow, #2dd4bf);
+  animation: sporeTipPulse 1.8s ease-in-out infinite;
+}
+@keyframes statBarGrow { from { width: 0%; } to { width: var(--bar-pct, 10%); } }
+@keyframes sporeTipPulse { 0%, 100% { opacity: 0.75; transform: translateY(-50%) scale(0.9); } 50% { opacity: 1; transform: translateY(-50%) scale(1.25); } }
 
+/* ปุ่มอัปเกรดสถานะ: แยก badge พอยต์ไม่ตัดเลข (4) ตกบรรทัด */
+.tavern-upgrade-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 16px !important;
+}
+.tavern-upg-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tavern-upg-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(254, 240, 138, 0.5);
+  color: #fef08a;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Net Worth delta bounce */
+.tavern-networth-amount.is-nw-gain { animation: nwGainPop 0.7s ease; }
+.tavern-networth-amount.is-nw-loss { animation: nwLossShake 0.48s ease; }
+@keyframes nwGainPop { 0% { transform: scale(1); } 45% { transform: scale(1.06); filter: drop-shadow(0 0 14px #10b981); } 100% { transform: scale(1); } }
+@keyframes nwLossShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); filter: drop-shadow(0 0 12px #ef4444); } 65% { transform: translateX(5px); } }
+
+/* กล่องพับรายละเอียดทรัพย์สิน */
+.tavern-wealth-mini-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  font-size: 0.75rem;
+  color: #cbd5e1;
+  background: rgba(7, 10, 16, 0.55);
+  border: 1px solid rgba(217, 155, 56, 0.25);
+  border-radius: 10px;
+  padding: 8px 10px;
+  text-align: center;
+}
+.tavern-wealth-mini-summary b { display: block; font-size: 0.84rem; margin-top: 1px; }
+.tavern-wealth-collapse { display: none; }
+.tavern-wealth-collapse.is-open { display: block; animation: fadeIn 0.28s ease; }
+
+/* Breaking News + ไฟกะพริบ + Marquee */
 .tavern-breaking-bar { padding: 10px 14px !important; margin-bottom: 16px; border: 1.5px solid rgba(248, 113, 113, 0.65) !important; background: linear-gradient(90deg, rgba(153, 27, 27, 0.55) 0%, rgba(28, 22, 18, 0.94) 48%, rgba(120, 53, 15, 0.45) 100%) !important; display: flex; align-items: center; gap: 10px; cursor: pointer; }
-.tavern-breaking-pill { background: linear-gradient(135deg, #ef4444, #b91c1c); color: #fff; font-family: var(--font-num); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.6px; padding: 4px 10px; border-radius: 999px; border: 1px solid #fecaca; white-space: nowrap; flex-shrink: 0; }
+.tavern-breaking-pill { display: inline-flex; align-items: center; gap: 5px; background: linear-gradient(135deg, #ef4444, #b91c1c); color: #fff; font-family: var(--font-num); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.6px; padding: 4px 10px; border-radius: 999px; border: 1px solid #fecaca; white-space: nowrap; flex-shrink: 0; }
+.tavern-breaking-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #fef08a; box-shadow: 0 0 8px #fef08a; animation: newsBeacon 1.2s ease-in-out infinite; }
+@keyframes newsBeacon { 0%, 100% { opacity: 0.35; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } }
+
+#home-news-slot.is-news-anim { animation: newsSlideUp 0.35s ease; }
+@keyframes newsSlideUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.tavern-news-marquee.should-scroll { display: inline-block; animation: newsMarqueeBounce 4.2s ease-in-out infinite; }
+@keyframes newsMarqueeBounce {
+  0%, 14% { transform: translateX(0); }
+  72%, 90% { transform: translateX(calc(-1 * var(--marquee-dist, 80px))); }
+  100% { transform: translateX(0); }
+}
 
 .tavern-bento-grid {
   display: grid;
@@ -559,16 +674,16 @@
 .tavern-bento-tile::after { right: 7px; }
 
 .tavern-bento-tile:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.07);
+  transform: translateY(-3px) scale(1.03);
+  filter: brightness(1.08);
   box-shadow:
-    0 14px 26px rgba(0, 0, 0, 0.72),
-    0 0 16px rgba(245, 158, 11, 0.24),
-    inset 0 1px 0 rgba(254, 243, 199, 0.42);
+    0 14px 26px rgba(0, 0, 0, 0.74),
+    0 0 18px rgba(245, 158, 11, 0.28),
+    inset 0 1px 0 rgba(254, 243, 199, 0.45);
 }
 
 .tavern-bento-tile:active {
-  transform: translateY(2px);
+  transform: translateY(2px) scale(0.98);
   border-bottom-width: 2px;
 }
 
@@ -586,7 +701,13 @@
   height: 66px;
   object-fit: contain;
   filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.75));
-  transition: transform 0.2s ease;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: bentoIconBob 3.6s ease-in-out infinite;
+}
+
+@keyframes bentoIconBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
 }
 
 .tavern-bento-tile:hover .tavern-bento-art-img {
@@ -679,7 +800,10 @@
 
 @media (max-width: 768px) {
   .desktop-nav-pills { display: none !important; }
-  .app-container { padding-bottom: calc(92px + env(safe-area-inset-bottom)) !important; }
+  .app-container { padding-bottom: calc(134px + env(safe-area-inset-bottom)) !important; }
+  .tavern-upgrade-btn { padding: 10px 48px !important; }
+  .quick-fab-main { width: 44px; height: 44px; opacity: 0.92; }
+  .quick-fab-main svg { width: 18px !important; height: 18px !important; }
   .mobile-bottom-nav {
     display: flex;
     position: fixed;
@@ -731,6 +855,12 @@
     font-weight: 600;
     background: linear-gradient(180deg, rgba(245, 158, 11, 0.26), rgba(180, 83, 9, 0.12));
   }
+  .mobile-bottom-nav button.active img,
+  .mobile-bottom-nav button.active svg {
+    transform: translateY(-2px) scale(1.1);
+    filter: drop-shadow(0 0 8px rgba(252, 211, 77, 0.72));
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
   .mobile-bottom-nav button.active::after {
     content: '';
     position: absolute;
@@ -742,7 +872,7 @@
     background: #fcd34d;
     box-shadow: 0 0 10px #f59e0b;
   }
-  .quick-fab-root { bottom: calc(78px + env(safe-area-inset-bottom)); right: 14px; }
+  .quick-fab-root { bottom: calc(72px + env(safe-area-inset-bottom)); right: 10px; }
 }
 
 @media (max-width: 640px) {

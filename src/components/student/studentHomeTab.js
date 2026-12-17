@@ -66,16 +66,22 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
           </div>
 
           <div class="tavern-profile-badges-box">
-            <button id="btn-open-titles" class="badge-arcane badge-gold" style="cursor:pointer; padding:5px 10px;">
-              ${iconHtml('medal', 13)} <span id="home-title-text">${escapeHtml(rpg.equipped_title || 'ยังไม่มีฉายา')}</span>
-            </button>
-            <span class="badge-arcane badge-cyan">${iconHtml('briefcase', 13)} ${escapeHtml(rpg.career_name || 'นักเดินทางฝึกหัด')}</span>
-            <button id="btn-edit-own-profile" class="badge-arcane badge-violet" style="cursor:pointer; padding:5px 10px;">
-              ${iconHtml('user-cog', 13)} ตั้งค่า / PIN
-            </button>
-            <button id="btn-view-my-archives" class="badge-arcane badge-cyan" style="cursor:pointer; padding:5px 10px;">
-              ${iconHtml('award', 13)} ประวัติเทอมก่อน
-            </button>
+            <div class="tavern-badge-status-row">
+              <button id="btn-open-titles" class="tavern-status-tag is-title" title="คลิกเพื่อเปลี่ยนฉายา">
+                ${iconHtml('medal', 13)} <span id="home-title-text">${escapeHtml(rpg.equipped_title || 'ยังไม่มีฉายา')}</span>
+              </button>
+              <span class="tavern-status-tag is-career">
+                ${iconHtml('briefcase', 13)} ${escapeHtml(rpg.career_name || 'นักเดินทางฝึกหัด')}
+              </span>
+            </div>
+            <div class="tavern-badge-action-row">
+              <button id="btn-edit-own-profile" class="tavern-mini-action">
+                ${iconHtml('user-cog', 13)} ตั้งค่า / PIN
+              </button>
+              <button id="btn-view-my-archives" class="tavern-mini-action">
+                ${iconHtml('award', 13)} ประวัติเทอมก่อน
+              </button>
+            </div>
           </div>
 
           <button type="button" id="btn-rank-crest-info" class="tavern-rank-crest" style="background:transparent; border:none; cursor:pointer; padding:0;" title="คลิกเพื่อดูเกณฑ์การคำนวณ Rank">
@@ -97,7 +103,7 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
             </span>
             <span class="badge-arcane badge-cyan font-num" style="font-size:0.68rem;">อันดับห้อง #${rpg.weekly_rank || '-'}</span>
           </div>
-          <div class="tavern-networth-amount font-num">${fmt(rpg.net_worth)} MTB</div>
+          <div id="home-networth-val" class="tavern-networth-amount font-num">${fmt(rpg.net_worth)} MTB</div>
           <div class="font-num" style="font-size:0.76rem; color:#cbd5e1; margin-top:5px;">
             เงินสด <b style="color:#5eead4;">${fmt(rpg.cash)}</b> &bull; ธนาคาร <b style="color:#fcd34d;">${fmt(bankSum)}</b> MTB
           </div>
@@ -120,7 +126,7 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
                     <b class="font-num" style="color:${st.val < 0 ? '#ef4444' : '#fff'};">${fmt(st.val)}</b>
                   </div>
                   <div class="tavern-stat-bar-track">
-                    <div class="tavern-stat-bar-fill" style="width:${pct}%; background:${st.bar};"></div>
+                    <div class="tavern-stat-bar-fill" style="--bar-pct:${pct}%; --bar-glow:${st.color}; background:${st.bar};"></div>
                   </div>
                 </div>
               `;
@@ -128,8 +134,9 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
           </div>
         </div>
 
-        <button id="btn-upgrade-stats" class="${availPts > 0 ? 'btn-gold' : 'btn-ghost'}" style="width:100%; margin-top:14px;" ${availPts <= 0 ? 'disabled' : ''}>
-          ${iconHtml('arrow-up-right', 16)} อัปเกรดสถานะ / แลกเงิน (พอยต์คงเหลือ: ${availPts})
+        <button id="btn-upgrade-stats" class="${availPts > 0 ? 'btn-gold' : 'btn-ghost'} tavern-upgrade-btn" style="width:100%; margin-top:14px;" ${availPts <= 0 ? 'disabled' : ''}>
+          <span class="tavern-upg-label">${iconHtml('arrow-up-right', 16)} อัปเกรดสถานะ / แลกเงิน</span>
+          <span class="tavern-upg-pill font-num">${availPts} พอยต์</span>
         </button>
       </div>
 
@@ -219,13 +226,25 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
         </button>
       </div>
 
-      <!-- ภาพรวมความมั่งคั่ง -->
+      <!-- ภาพรวมความมั่งคั่ง (พับเก็บได้เพื่อลดความซ้ำซ้อนและความยาวหน้าจอ) -->
       <div class="dungeon-panel">
-        <h3 style="font-size:1rem; color:#fcd34d; margin-bottom:14px; display:flex; align-items:center; gap:8px;">
-          ${iconHtml('wallet', 18)} รายละเอียดทรัพย์สิน & รายการหักรายสัปดาห์
-        </h3>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <h3 style="font-size:0.98rem; color:#fcd34d; display:flex; align-items:center; gap:8px; margin:0;">
+            ${iconHtml('wallet', 18)} รายละเอียดทรัพย์สิน & รายการหัก
+          </h3>
+          <button type="button" id="btn-toggle-wealth-details" class="btn-ghost" style="padding:5px 12px; font-size:0.76rem;">
+            <span>ดูรายละเอียด</span> ${iconHtml('chevron-down', 14)}
+          </button>
+        </div>
 
-        <div class="wealth-grid" style="margin-bottom:12px;">
+        <div class="tavern-wealth-mini-summary font-num">
+          <span>ลงทุน: <b style="color:#38bdf8;">${fmt(rpg.invest_value)}</b></span>
+          <span>หนี้: <b style="color:${Number(rpg.debt || 0) > 0 ? '#fca5a5' : '#cbd5e1'};">${fmt(rpg.debt)}</b></span>
+          <span>บำนาญ: <b style="color:#c4b5fd;">${fmt(rpg.pension_total)}</b></span>
+        </div>
+
+        <div id="home-wealth-collapse" class="tavern-wealth-collapse">
+          <div class="wealth-grid" style="margin-bottom:12px; margin-top:12px;">
           <div class="wealth-card wealth-highlight">
             <div class="wealth-label">${iconHtml('gem', 14)} ความมั่งคั่งสุทธิ (Net Worth)</div>
             <div class="wealth-val font-num" style="color:var(--arcane-gold-light);">${fmt(rpg.net_worth)} MTB</div>
@@ -276,12 +295,57 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
               </div>
             `;
           })()}
+          </div>
         </div>
       </div>
     </div>
   `;
 
   refreshIcons();
+
+  // ปุ่มเปิด/ซ่อนรายละเอียดทรัพย์สินทั้งหมด
+  const wealthToggleBtn = document.getElementById('btn-toggle-wealth-details');
+  const wealthCollapse = document.getElementById('home-wealth-collapse');
+  if (wealthToggleBtn && wealthCollapse) {
+    wealthToggleBtn.onclick = () => {
+      const open = wealthCollapse.classList.toggle('is-open');
+      wealthToggleBtn.innerHTML = open
+        ? `<span>ซ่อนรายละเอียด</span> ${iconHtml('chevron-up', 14)}`
+        : `<span>ดูรายละเอียด</span> ${iconHtml('chevron-down', 14)}`;
+      refreshIcons();
+    };
+  }
+
+  // แอนิเมชันนับตัวเลข Net Worth (Count-up + เด้งเขียว/แดงเมื่อยอดเปลี่ยนแปลง)
+  const nwEl = document.getElementById('home-networth-val');
+  if (nwEl) {
+    const targetNw = Number(rpg.net_worth || 0);
+    const nwStoreKey = `wcmath_last_nw_${profile.id}`;
+    let prevNw = targetNw;
+    try {
+      const saved = sessionStorage.getItem(nwStoreKey);
+      prevNw = saved !== null ? Number(saved) : Math.round(targetNw * 0.65);
+      sessionStorage.setItem(nwStoreKey, String(targetNw));
+    } catch (e) {}
+
+    if (prevNw !== targetNw) {
+      nwEl.classList.add(targetNw > prevNw ? 'is-nw-gain' : 'is-nw-loss');
+    }
+    const startVal = Number.isFinite(prevNw) ? prevNw : 0;
+    const t0 = performance.now();
+    const dur = 680;
+    const stepNw = (now) => {
+      if (!document.body.contains(nwEl)) return;
+      const p = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const cur = startVal + (targetNw - startVal) * eased;
+      const displayVal = Number.isInteger(targetNw) ? Math.round(cur) : Number(cur.toFixed(1));
+      nwEl.textContent = `${displayVal.toLocaleString('en-US')} MTB`;
+      if (p < 1) requestAnimationFrame(stepNw);
+      else nwEl.textContent = `${fmt(targetNw)} MTB`;
+    };
+    requestAnimationFrame(stepNw);
+  }
 
   const radarCanvas = document.getElementById('homeStatsRadarChart');
   if (radarCanvas) {
@@ -304,6 +368,7 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: { duration: 820, easing: 'easeOutQuart' },
         layout: { padding: 4 },
         plugins: { legend: { display: false } },
         scales: {
@@ -392,9 +457,21 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
     if (secondHalf.length) tickerSlides.push(formatStkChunk(secondHalf, 'ตลาดหุ้น 2/2'));
   }
 
+  const applyTickerSlide = (html) => {
+    newsSlot.classList.remove('is-news-anim');
+    void newsSlot.offsetWidth;
+    newsSlot.innerHTML = `<span class="tavern-news-marquee">${html}</span>`;
+    newsSlot.classList.add('is-news-anim');
+    const inner = newsSlot.firstElementChild;
+    if (inner && inner.scrollWidth > newsSlot.clientWidth + 6) {
+      inner.style.setProperty('--marquee-dist', `${Math.max(40, inner.scrollWidth - newsSlot.clientWidth + 18)}px`);
+      inner.classList.add('should-scroll');
+    }
+  };
+
   if (tickerSlides.length > 0) {
     let idx = 0;
-    newsSlot.innerHTML = tickerSlides[0];
+    applyTickerSlide(tickerSlides[0]);
     if (tickerSlides.length > 1) {
       newsTimer = setInterval(() => {
         if (!document.body.contains(newsSlot)) {
@@ -402,8 +479,8 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
           return;
         }
         idx = (idx + 1) % tickerSlides.length;
-        newsSlot.innerHTML = tickerSlides[idx];
-      }, 4200);
+        applyTickerSlide(tickerSlides[idx]);
+      }, 4600);
     }
   }
 

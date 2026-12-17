@@ -24,10 +24,40 @@ body {
 body:not(.tcg-immersive-mode) {
   background-color: var(--tavern-bg-deep);
   background-image:
-    radial-gradient(circle at 18% 8%, rgba(245, 158, 11, 0.14), transparent 36%),
-    radial-gradient(circle at 85% 15%, rgba(45, 212, 191, 0.12), transparent 38%),
-    radial-gradient(circle at 50% 92%, rgba(180, 83, 9, 0.14), transparent 46%),
-    linear-gradient(180deg, #090e19 0%, #10192b 55%, #090d16 100%);
+    radial-gradient(circle at 16% 10%, rgba(245, 158, 11, 0.16), transparent 38%),
+    radial-gradient(circle at 84% 16%, rgba(45, 212, 191, 0.15), transparent 40%),
+    radial-gradient(circle at 22% 72%, rgba(139, 92, 246, 0.12), transparent 42%),
+    radial-gradient(circle at 50% 94%, rgba(180, 83, 9, 0.16), transparent 48%),
+    linear-gradient(180deg, #0a101d 0%, #111b2e 52%, #090d16 100%);
+}
+
+/* แถบกันขอบบนสำหรับ iPhone / มือถือที่มี Notch ไม่ให้เนื้อหาไหลไปซ้อนใต้เวลาและสัญญาณ */
+body:not(.tcg-immersive-mode)::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top);
+  background: linear-gradient(180deg, rgba(8, 11, 18, 0.96) 0%, rgba(8, 11, 18, 0.78) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  z-index: 975;
+  pointer-events: none;
+}
+
+/* ฉากหลังซุ้มเห็ดเวทมนตร์จางๆ เชื่อมบรรยากาศจากหน้า Login เข้ามาหลังการ์ด dark-gold */
+body:not(.tcg-immersive-mode):has(.app-container)::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 24%, rgba(16, 24, 39, 0.35) 0%, rgba(7, 10, 16, 0.92) 78%),
+    url('/mushroom-gate.jpg') center top / cover no-repeat;
+  opacity: 0.24;
+  filter: blur(2px) saturate(1.15);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .font-num { font-family: var(--font-num); letter-spacing: 0.4px; }
@@ -65,11 +95,28 @@ button,
   animation: floatSpore linear infinite;
 }
 
+.spore-firefly {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(1.2px);
+  box-shadow: 0 0 18px currentColor, 0 0 32px currentColor;
+  opacity: 0;
+  animation: floatSporeSway ease-in-out infinite;
+}
+
 @keyframes floatSpore {
   0% { transform: translateY(105vh) translateX(0) scale(0.8); opacity: 0; }
   20% { opacity: 0.65; }
   80% { opacity: 0.55; }
   100% { transform: translateY(-10vh) translateX(30px) scale(1.2); opacity: 0; }
+}
+
+@keyframes floatSporeSway {
+  0% { transform: translateY(104vh) translateX(0) scale(0.7); opacity: 0; }
+  22% { opacity: 0.52; }
+  50% { transform: translateY(50vh) translateX(28px) scale(1.1); opacity: 0.42; }
+  80% { opacity: 0.35; }
+  100% { transform: translateY(-10vh) translateX(-18px) scale(0.9); opacity: 0; }
 }
 
 @keyframes pulseGlow {
