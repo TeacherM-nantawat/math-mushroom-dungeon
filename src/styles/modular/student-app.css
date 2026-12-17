@@ -986,26 +986,6 @@
 }
 
 @media (max-width: 440px) {
-  .tavern-parchment > div:has(> .tavern-parchment-tile) {
-    gap: 6px !important;
-  }
-  .tavern-parchment-tile {
-    padding: 8px 4px !important;
-  }
-  .tavern-parchment-tile > div:first-child {
-    width: 56px !important;
-    height: 56px !important;
-  }
-  .tavern-parchment-tile > div:first-child > div {
-    font-size: 0.66rem !important;
-  }
-  .tavern-wax-seal {
-    width: 78px;
-    height: 78px;
-  }
-  .tavern-wax-seal strong {
-    font-size: 1.7rem !important;
-  }
   .tavern-breaking-pill {
     font-size: 0.6rem;
     padding: 3px 7px;
@@ -1029,4 +1009,996 @@
 
 @media (max-width: 340px) {
   .mobile-bottom-nav button { flex: 1 0 44px; min-width: 44px; }
+}
+
+/* ============================================================================
+   ACADEMIC RPG WOODEN BOARD & SCULPTED PARCHMENT UI
+   ============================================================================ */
+.acad-wood-board {
+  position: relative;
+  border-radius: 22px;
+  padding: 12px;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.018) 0px, rgba(255, 255, 255, 0.018) 2px, transparent 2px, transparent 10px),
+    linear-gradient(180deg, #4b2d16 0%, #2b180b 52%, #1d0f06 100%);
+  border: 2.5px solid #b67e28;
+  border-top-color: #eab308;
+  border-bottom: 4.5px solid #3f1f07;
+  box-shadow:
+    0 22px 48px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(254, 240, 138, 0.35),
+    inset 0 0 22px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* หมุดทอง 4 มุมกรอบไม้ */
+.acad-rivet {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fef08a, #b45309 75%, #451a03);
+  border: 1px solid rgba(254, 249, 195, 0.6);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+  z-index: 4;
+  pointer-events: none;
+}
+.acad-rivet.is-tl { top: 6px; left: 6px; }
+.acad-rivet.is-tr { top: 6px; right: 6px; }
+.acad-rivet.is-bl { bottom: 6px; left: 6px; }
+.acad-rivet.is-br { bottom: 6px; right: 6px; }
+
+/* แถบหัวไม้ด้านบน */
+.acad-wood-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 4px 4px;
+}
+
+.acad-wood-title-wrap {
+  text-align: center;
+  min-width: 0;
+  flex: 1;
+}
+
+.acad-wood-title {
+  font-size: clamp(1.02rem, 2.5vw, 1.28rem);
+  font-weight: 700;
+  color: #fef3c7;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  line-height: 1.2;
+}
+
+.acad-wood-subtitle {
+  display: block;
+  font-size: 0.72rem;
+  color: #fcd34d;
+  opacity: 0.9;
+}
+
+.acad-wood-circle-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid #eab308;
+  border-bottom: 3px solid #78350f;
+  background: radial-gradient(circle at 35% 30%, #fbbf24, #b45309 80%);
+  color: #291002;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55), inset 0 1px 2px rgba(255, 255, 255, 0.6);
+  transition: transform 0.15s ease;
+}
+.acad-wood-circle-btn.is-cal {
+  background: radial-gradient(circle at 35% 30%, #334155, #0f172a 85%);
+  color: #e0f2fe;
+  border-color: #94a3b8;
+}
+.acad-wood-circle-btn:hover { transform: scale(1.07); }
+.acad-wood-circle-btn:active { transform: translateY(1px) scale(0.97); }
+
+/* แผ่นคัมภีร์หลักด้านในกรอบไม้ */
+.acad-parchment-shell {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 250, 238, 0.55), transparent 55%),
+    linear-gradient(175deg, #f8ead0 0%, #edd7ab 58%, #e1c088 100%);
+  border: 2px solid #8c5a2b;
+  border-radius: 16px;
+  padding: 14px;
+  color: #2c190b;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 249, 235, 0.58),
+    inset 0 0 28px rgba(120, 68, 24, 0.26),
+    0 6px 16px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.acad-tome-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.acad-page-left,
+.acad-page-right {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* การ์ดใบเกรดแผ่นบน (Parchment ซ้อนมิติ) */
+.acad-grade-parchment {
+  position: relative;
+  background:
+    radial-gradient(circle at 85% 20%, rgba(245, 158, 11, 0.14), transparent 45%),
+    linear-gradient(170deg, #fcf3e1 0%, #f1dcaf 100%);
+  border: 1.5px solid #b47b38;
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow:
+    0 6px 14px rgba(92, 55, 24, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    inset 0 0 18px rgba(140, 90, 43, 0.16);
+}
+
+.acad-grade-main-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.acad-grade-left-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.acad-scroll-lip {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(140, 90, 43, 0.35), rgba(255, 252, 244, 0.85) 50%, rgba(140, 90, 43, 0.35));
+  pointer-events: none;
+}
+.acad-scroll-lip.is-top { top: 4px; }
+.acad-scroll-lip.is-bottom { bottom: 4px; }
+
+.acad-corner-orn {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: rgba(140, 90, 43, 0.75);
+  border-style: solid;
+  border-width: 0;
+  pointer-events: none;
+}
+.acad-corner-orn.is-tl { top: 6px; left: 6px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 4px; }
+.acad-corner-orn.is-tr { top: 6px; right: 6px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 4px; }
+.acad-corner-orn.is-bl { bottom: 6px; left: 6px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 4px; }
+.acad-corner-orn.is-br { bottom: 6px; right: 6px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 4px; }
+
+.acad-grade-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #5c3718;
+}
+
+.acad-emblem-hook,
+.acad-quest-seal-hook {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.acad-emblem-hook img,
+.acad-quest-seal-hook img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.acad-grade-big-val {
+  font-size: clamp(1.85rem, 4.4vw, 2.55rem);
+  font-weight: 800;
+  color: #2c190b;
+  line-height: 1.1;
+  margin-top: 2px;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.acad-grade-slash {
+  color: #8c5a2b;
+  font-weight: 600;
+}
+
+.acad-grade-hint {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #6b4423;
+  margin-top: 4px;
+}
+
+/* หลอดเกรด */
+.acad-ladder-track {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(107, 68, 35, 0.22);
+  margin: 8px 0 14px;
+  box-shadow: inset 0 1px 3px rgba(44, 25, 11, 0.28);
+}
+
+.acad-ladder-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f59e0b, #10b981);
+  transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.acad-ladder-fill.is-risk {
+  background: linear-gradient(90deg, #ef4444, #f59e0b);
+}
+
+.acad-ladder-tick {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  background: rgba(44, 25, 11, 0.5);
+}
+.acad-ladder-tick i {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-family: var(--font-num);
+  font-size: 0.56rem;
+  font-weight: 700;
+  color: #6b4423;
+}
+
+.acad-ink-sketch {
+  width: 100%;
+  max-width: 210px;
+  height: auto;
+  display: block;
+  margin-top: 2px;
+}
+
+/* ตราประทับขี้ผึ้งแดงขอบหยัก 3 มิติ */
+.acad-seal-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.acad-wax-seal {
+  position: relative;
+  width: clamp(82px, 11vw, 102px);
+  height: clamp(82px, 11vw, 102px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 6px 10px rgba(69, 10, 10, 0.45));
+}
+
+.acad-wax-ribbons {
+  position: absolute;
+  bottom: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 58px;
+  height: 26px;
+  z-index: 0;
+  pointer-events: none;
+}
+.acad-wax-ribbons::before,
+.acad-wax-ribbons::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 20px;
+  height: 26px;
+  background: linear-gradient(180deg, #b91c1c, #7f1d1d);
+  border: 1.5px solid #fcd34d;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
+  box-shadow: 0 3px 6px rgba(69, 10, 10, 0.45);
+}
+.acad-wax-ribbons::before { left: 4px; transform: rotate(12deg); }
+.acad-wax-ribbons::after { right: 4px; transform: rotate(-12deg); }
+
+.acad-wax-scallop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.acad-seal-column {
+  gap: 14px;
+}
+
+.acad-wax-core {
+  position: relative;
+  z-index: 2;
+  width: 66%;
+  height: 66%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #ef4444, #991b1b 75%, #450a0a);
+  border: 2px solid rgba(252, 211, 77, 0.72);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(254, 240, 138, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.acad-wax-letter {
+  font-size: clamp(1.85rem, 3.5vw, 2.35rem);
+  font-weight: 800;
+  line-height: 1;
+  background: linear-gradient(180deg, #fef9c3 0%, #fcd34d 55%, #d97706 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.65));
+}
+
+.acad-wax-seal.is-master {
+  filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.55)) drop-shadow(0 6px 10px rgba(69, 10, 10, 0.45));
+}
+
+.acad-rank-caption {
+  text-align: center;
+  line-height: 1.15;
+  color: #3d210b;
+}
+.acad-rank-caption span {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.acad-rank-caption b {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #2c190b;
+}
+
+/* การ์ดกราฟโดนัท 3 ช่อง */
+.acad-subscores-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1.5px dashed rgba(140, 90, 43, 0.38);
+}
+
+.acad-subscore-tile {
+  background: rgba(255, 250, 238, 0.75);
+  border: 1.5px solid rgba(180, 123, 56, 0.45);
+  border-top: 3px solid var(--sub-accent, #d97706);
+  border-radius: 12px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 3px 6px rgba(107, 68, 35, 0.12);
+}
+
+.acad-sub-donut {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: var(--sub-tint, rgba(217, 119, 6, 0.1));
+  padding: 3px;
+}
+
+.acad-sub-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+  color: #2c190b;
+}
+.acad-sub-center b { font-size: 0.8rem; }
+.acad-sub-center span { font-size: 0.6rem; color: #6b4423; }
+
+.acad-sub-meta {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  line-height: 1.2;
+}
+.acad-sub-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+.acad-sub-meta b {
+  font-size: 0.74rem;
+  color: #2c190b;
+}
+.acad-sub-meta span {
+  font-size: 0.64rem;
+  color: #6b4423;
+  font-weight: 600;
+}
+.acad-sub-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(107, 68, 35, 0.18);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.acad-sub-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+/* กล่องแจ้งเตือนครู */
+.acad-teacher-note {
+  background: rgba(254, 243, 199, 0.85);
+  border: 1.5px solid #d97706;
+  border-left: 4px solid #b45309;
+  border-radius: 12px;
+  padding: 9px 12px;
+  color: #451a03;
+  box-shadow: 0 3px 8px rgba(107, 68, 35, 0.16);
+}
+.acad-teacher-note-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #9a3412;
+  margin-bottom: 2px;
+}
+.acad-teacher-note-body {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* แถบ Ribbon ภารกิจส่งงาน */
+.acad-ribbon-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fff6df 0%, #f1d39a 55%, #e2b870 100%);
+  border: 1.5px solid #8c5a2b;
+  box-shadow:
+    0 5px 10px rgba(92, 55, 24, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.acad-ribbon-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.acad-ribbon-left b {
+  font-size: 0.96rem;
+  color: #2c190b;
+}
+
+.acad-ribbon-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.acad-mini-parchment-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #8c5a2b;
+  background: rgba(255, 250, 238, 0.82);
+  color: #4a2a10;
+  font-family: var(--font-th);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+.acad-mini-parchment-btn:hover {
+  background: #fef3c7;
+  transform: translateY(-1px);
+}
+
+.acad-ribbon-count {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #2c190b;
+  white-space: nowrap;
+}
+
+/* กล่องภารกิจ Inset */
+.acad-quest-inset {
+  background: rgba(255, 249, 235, 0.45);
+  border: 1.5px solid rgba(140, 90, 43, 0.55);
+  border-radius: 14px;
+  padding: 10px;
+  box-shadow: inset 0 2px 8px rgba(107, 68, 35, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.acad-quest-filters {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.acad-qpill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(140, 90, 43, 0.42);
+  background: rgba(255, 252, 244, 0.75);
+  color: #5c3718;
+  font-family: var(--font-th);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+.acad-qpill.active {
+  background: #4a2a10;
+  color: #fef3c7;
+  border-color: #2c190b;
+}
+
+.acad-quest-list {
+  max-height: 410px;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.acad-quest-card {
+  background: linear-gradient(180deg, #fffaf0 0%, #f5e5c5 100%);
+  border: 1.5px solid rgba(180, 123, 56, 0.55);
+  border-radius: 12px;
+  padding: 9px 10px;
+  box-shadow: 0 3px 8px rgba(92, 55, 24, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.acad-quest-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ไอคอนอัญมณี 3 มิติซ้ายมือ (แดง / ม่วง / เขียว) */
+.acad-gem-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.28), inset 0 2px 3px rgba(255, 255, 255, 0.45);
+}
+.acad-gem-icon.is-missing {
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 55%, #991b1b 100%);
+  border-color: #fecaca;
+}
+.acad-gem-icon.is-pending {
+  background: linear-gradient(180deg, #c084fc 0%, #7c3aed 55%, #4c1d95 100%);
+  border-color: #e9d5ff;
+}
+.acad-gem-icon.is-passed {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 55%, #14532d 100%);
+  border-color: #bbf7d0;
+}
+
+.acad-quest-info {
+  flex: 1;
+  min-width: 0;
+}
+.acad-quest-title {
+  display: block;
+  font-size: 0.88rem;
+  color: #2c190b;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.acad-quest-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.72rem;
+  color: #6b4423;
+  margin-top: 2px;
+}
+.acad-quest-filelink {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #0369a1;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.acad-quest-right {
+  flex-shrink: 0;
+}
+
+/* ปุ่ม GO แดง 3 มิติ และวงกลมเครื่องหมายถูกสีเขียว */
+.acad-go-btn {
+  min-width: 58px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1.5px solid #fecaca;
+  border-bottom: 3px solid #7f1d1d;
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 52%, #b91c1c 100%);
+  color: #ffffff;
+  font-family: var(--font-num);
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(185, 28, 28, 0.35), inset 0 1px 2px rgba(255, 255, 255, 0.55);
+  transition: transform 0.14s ease;
+}
+.acad-go-btn.is-claim {
+  font-family: var(--font-th);
+  font-size: 0.74rem;
+  padding: 5px 12px;
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 55%, #d97706 100%);
+  border-color: #fef9c3;
+  border-bottom-color: #92400e;
+  color: #291002;
+}
+.acad-go-btn:hover { transform: translateY(-1px); }
+.acad-go-btn:active { transform: translateY(1px); border-bottom-width: 1.5px; }
+
+.acad-status-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.25), inset 0 1px 3px rgba(255, 255, 255, 0.5);
+}
+.acad-status-circle.is-pass {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 60%, #15803d 100%);
+  border-color: #dcfce7;
+}
+.acad-status-circle.is-wait {
+  background: linear-gradient(180deg, #a78bfa 0%, #7c3aed 60%, #5b21b6 100%);
+  border-color: #ede9fe;
+}
+
+.acad-quest-comment {
+  margin-top: 7px;
+  font-size: 0.74rem;
+  color: #991b1b;
+  background: rgba(239, 68, 68, 0.14);
+  padding: 5px 9px;
+  border-radius: 8px;
+}
+
+/* เช็คอิน 30 วันด้านล่างคัมภีร์ */
+.acad-checkin-strip {
+  border-top: 1.5px dashed rgba(140, 90, 43, 0.45);
+  padding-top: 10px;
+}
+
+.acad-checkin-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.acad-checkin-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.acad-checkin-title-row b {
+  font-size: 0.94rem;
+  color: #2c190b;
+}
+.acad-checkin-days {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #6b4423;
+}
+
+.acad-checkin-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.acad-claimed-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(5, 150, 105, 0.16);
+  border: 1px solid #059669;
+  color: #065f46;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.acad-chest-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.acad-chest-trail-line {
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  top: 22px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(107, 68, 35, 0.25);
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.acad-chest-trail-line > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #f59e0b);
+}
+
+.acad-chest-node {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 2px;
+  border-radius: 10px;
+  transition: transform 0.15s ease;
+}
+.acad-chest-node.is-ready {
+  background: rgba(245, 158, 11, 0.22);
+  border: 1.5px solid #d97706;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.38);
+  cursor: pointer;
+}
+.acad-chest-node.is-ready:hover { transform: translateY(-2px); }
+
+.acad-chest-art-wrap {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.acad-chest-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 3px 4px rgba(44, 25, 11, 0.45));
+}
+
+.acad-chest-fallback {
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.acad-chest-tick {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #16a34a;
+  color: #fff;
+  border: 1.5px solid #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.acad-chest-num {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #3d210b;
+}
+
+/* แถบโทรโข่งไม้ด้านล่างสุด */
+.acad-wood-footer {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(217, 155, 56, 0.55);
+  background: linear-gradient(180deg, rgba(44, 25, 11, 0.92), rgba(24, 12, 5, 0.98));
+  color: #fef3c7;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.16);
+  transition: filter 0.18s ease;
+}
+.acad-wood-footer:hover { filter: brightness(1.1); }
+
+.acad-megaphone-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fde047, #d97706);
+  color: #291002;
+  border: 1.5px solid #fef9c3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.45);
+}
+
+.acad-wood-footer-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #fef3c7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acad-wood-footer-arrow {
+  color: #fcd34d;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+/* ============================================================================
+   RESPONSIVE: TABLET & MOBILE
+   ============================================================================ */
+@media (max-width: 959px) {
+  .acad-tome-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .acad-quest-list {
+    max-height: 340px;
+  }
+}
+
+@media (max-width: 520px) {
+  .acad-wood-board {
+    padding: 9px;
+    border-radius: 18px;
+  }
+  .acad-parchment-shell {
+    padding: 11px;
+    border-radius: 13px;
+  }
+  .acad-grade-parchment {
+    padding: 11px;
+  }
+  .acad-chest-art-wrap {
+    width: 32px;
+    height: 32px;
+  }
+  .acad-chest-num {
+    font-size: 0.68rem;
+  }
+}
+
+/* มือถือจอแคบ <= 440px: โดนัท 3 ช่องเป็นแนวนอนอ่านชัด & หีบจัด 4+3 ไม่เบียด */
+@media (max-width: 440px) {
+  .acad-subscores-strip {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .acad-subscore-tile {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 7px 10px;
+    gap: 12px;
+    border-top: 1.5px solid rgba(180, 123, 56, 0.45);
+    border-left: 4px solid var(--sub-accent, #d97706);
+  }
+  .acad-sub-donut {
+    width: 52px;
+    height: 52px;
+  }
+  .acad-sub-meta {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+  .acad-sub-head {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .acad-sub-meta b { font-size: 0.84rem; }
+  .acad-sub-meta span { font-size: 0.74rem; }
+  .acad-chest-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .acad-chest-trail-line {
+    display: none;
+  }
+  .acad-gem-icon {
+    width: 36px;
+    height: 36px;
+  }
+  .acad-go-btn {
+    min-width: 48px;
+    padding: 5px 11px;
+    font-size: 0.78rem;
+  }
+}
+
+.acad-megaphone-img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  display: block;
 }
