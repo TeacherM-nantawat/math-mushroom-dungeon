@@ -94,7 +94,7 @@ export function openBossInspectModal(dungeon, G, allCards = []) {
 }
 
 export async function renderDungeonTowerScreen(containerEl, { bundle, activeDeck, onStartBattle }) {
-  const { dungeons, tcgProfile, playerClass } = bundle;
+  const { dungeons = [], tcgProfile, playerClass } = bundle;
   const curStamina = Number(tcgProfile.game_stamina ?? 20);
 
   document.body.classList.remove('tcg-in-battle');
@@ -106,120 +106,240 @@ export async function renderDungeonTowerScreen(containerEl, { bundle, activeDeck
   const savedRun = activeRunData?.run || null;
   const savedDun = activeRunData?.dungeon || null;
 
-  containerEl.innerHTML = `
-    <div class="fade-in">
-      <div class="dungeon-panel" style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:14px 18px;">
-        <div>
-          <h3 style="color:var(--arcane-gold-light); font-size:1rem; display:flex; align-items:center; gap:8px;">
-            ${iconHtml('castle', 18)} ดันเจี้ยนคณิตศาสตร์ (Dungeon PvE)
-          </h3>
-          <p style="font-size:0.78rem; color:var(--text-secondary);">
-            ปลดล็อกถึง: <b style="color:var(--spore-cyan);">ชั้นที่ ${Number(tcgProfile.dungeon_floor)}/10</b> &bull; ใช้ <b>4 Stamina</b> (+1 พลังงานโลกจริงหากมี) &bull; ชนะบอสฟื้น <b>+1 ความสุข</b> (2 ครั้ง/วัน)
-          </p>
-        </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;" class="font-num">
-          <span class="badge-arcane badge-gold">Stamina: ${curStamina}/20</span>
-          <span class="badge-arcane badge-cyan">คลาส: ${tcgProfile.class_selected && playerClass ? escapeHtml(playerClass.name) : 'ยังไม่เลือก'}</span>
-        </div>
-      </div>
+  const sortedDungeons = [...dungeons].sort((a, b) => Number(a.floor) - Number(b.floor));
+  const maxFloor = Math.max(10, ...sortedDungeons.map((d) => Number(d.floor || 1)));
+  const unlockedFloor = Number(tcgProfile.dungeon_floor || 1);
+  const frontierDungeon =
+    sortedDungeons.find((d) => Number(d.floor) === unlockedFloor) ||
+    sortedDungeons.filter((d) => Number(d.floor) <= unlockedFloor).pop() ||
+    sortedDungeons[0] ||
+    null;
 
-      ${savedRun && savedDun ? `
-        <div class="dungeon-panel dungeon-panel-gold pve-resume-banner" style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+  // แบ่งบทละ 10 ชั้นอัตโนมัติ (รองรับ 20, 30, 50+ ชั้นในอนาคต!)
+  const chapterNums = [...new Set(sortedDungeons.map((d) => Math.floor((Number(d.floor) - 1) / 10)))];
+  if (chapterNums.length === 0) chapterNums.push(0);
+  let activeChapter = Math.floor((Math.max(1, unlockedFloor) - 1) / 10);
+  if (!chapterNums.includes(activeChapter)) activeChapter = chapterNums[0];
+  let filterMode = 'all'; // 'all' | 'unlocked' | 'locked'
+  let searchQ = '';
+
+  const renderView = () => {
+    const frontierReady = frontierDungeon && hasDeck && curStamina >= 4;
+    const filteredList = sortedDungeons.filter((d) => {
+      const fl = Number(d.floor);
+      const ch = Math.floor((fl - 1) / 10);
+      if (!searchQ.trim() && chapterNums.length > 1 && ch !== activeChapter) return false;
+      if (filterMode === 'unlocked' && fl > unlockedFloor) return false;
+      if (filterMode === 'locked' && fl <= unlockedFloor) return false;
+      if (searchQ.trim()) {
+        const q = searchQ.trim().toLowerCase();
+        const hit = String(fl).includes(q) ||
+          String(d.name || '').toLowerCase().includes(q) ||
+          String(d.boss_name || '').toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      return true;
+    });
+
+    containerEl.innerHTML = `
+      <div class="fade-in dun-tower-wrap">
+        <!-- แถบสถานะหอคอยดันเจี้ยน -->
+        <div class="dungeon-panel tavern-ornate dun-top-summary">
           <div>
-            <b style="color:var(--arcane-gold-light); display:flex; align-items:center; gap:6px;">
-              ${iconHtml('rotate-ccw', 16)} พบการต่อสู้ดันเจี้ยนค้างอยู่! (ชั้นที่ ${Number(savedDun.floor)}: ${escapeHtml(savedDun.boss_name)})
-            </b>
-            <div class="font-num" style="font-size:0.76rem; color:#cbd5e1; margin-top:2px;">
-              รอบที่ ${savedRun.game_state?.turn || 1} &bull; HP เรา ${savedRun.game_state?.p?.hp ?? '-'} / บอส ${savedRun.game_state?.b?.hp ?? '-'} &bull; Mark ${savedRun.game_state?.p?.marks ?? 0}/6
+            <h3 style="color:var(--arcane-gold-light); font-size:1.04rem; display:flex; align-items:center; gap:8px;">
+              ${iconHtml('castle', 19)} หอคอยดันเจี้ยนคณิตศาสตร์ (Dungeon PvE)
+            </h3>
+            <p style="font-size:0.78rem; color:var(--text-secondary); margin-top:2px;">
+              ปลดล็อกถึง: <b style="color:var(--spore-cyan);">ชั้นที่ ${unlockedFloor}/${maxFloor}</b> &bull; ใช้ <b>4 Stamina</b> &bull; ชนะบอสฟื้น <b>+1 ความสุข</b> (2 ครั้ง/วัน)
+            </p>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;" class="font-num">
+            <span class="badge-arcane badge-gold">${iconHtml('flame', 13)} Stamina ${curStamina}/20</span>
+            <span class="badge-arcane badge-cyan">คลาส: ${tcgProfile.class_selected && playerClass ? escapeHtml(playerClass.name) : 'ยังไม่เลือก'}</span>
+          </div>
+        </div>
+
+        ${savedRun && savedDun ? `
+          <div class="dungeon-panel dungeon-panel-gold pve-resume-banner" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <b style="color:var(--arcane-gold-light); display:flex; align-items:center; gap:6px;">
+                ${iconHtml('rotate-ccw', 16)} พบการต่อสู้ดันเจี้ยนค้างอยู่! (ชั้นที่ ${Number(savedDun.floor)}: ${escapeHtml(savedDun.boss_name)})
+              </b>
+              <div class="font-num" style="font-size:0.76rem; color:#cbd5e1; margin-top:2px;">
+                รอบที่ ${savedRun.game_state?.turn || 1} &bull; HP เรา ${savedRun.game_state?.p?.hp ?? '-'} / บอส ${savedRun.game_state?.b?.hp ?? '-'} &bull; Mark ${savedRun.game_state?.p?.marks ?? 0}/6
+              </div>
             </div>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-gold" id="btn-pve-resume-run" style="padding:7px 14px; font-size:0.8rem;">
-              ${iconHtml('play', 14)} เล่นต่อจากเดิม
-            </button>
-            <button type="button" class="btn-danger-outline" id="btn-pve-abandon-run" style="padding:7px 12px; font-size:0.78rem;">
-              ยอมแพ้รอบนี้
-            </button>
-          </div>
-        </div>
-      ` : ''}
-
-      ${!hasDeck ? `
-        <div class="dungeon-panel" style="border-color:rgba(239,68,68,0.45); color:#fca5a5; text-align:center; margin-bottom:14px;">
-          กรุณารับ Starter Deck ฟรี หรือจัดเด็ค 40 ใบให้เรียบร้อยก่อนเข้าสู่ดันเจี้ยนครับ
-        </div>
-      ` : ''}
-
-      <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap:10px;">
-        ${dungeons.map((d) => {
-          const unlocked = d.floor <= tcgProfile.dungeon_floor;
-          const canFight = unlocked && hasDeck && curStamina >= 4;
-          return `
-            <div class="dungeon-panel tcg-color-${escapeAttr(d.boss_color)}" style="padding:14px; opacity:${unlocked ? 1 : 0.5};">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                <span class="badge-arcane badge-gold font-num">FLOOR ${Number(d.floor)}</span>
-                <span class="badge-arcane badge-violet">${escapeHtml(d.difficulty)}</span>
-              </div>
-              <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
-                ${renderBossPortraitHtml(d)}
-                <div style="min-width:0; flex:1;">
-                  <h4 style="color:#fff; font-size:0.9rem; line-height:1.2;">${escapeHtml(d.name)}</h4>
-                  <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;">บอส: <b style="color:#fca5a5;">${escapeHtml(d.boss_name)}</b></div>
-                  <div class="font-num" style="font-size:0.72rem; margin-top:2px;">
-                    <span style="color:#f59e0b;">ATK ${Number(d.boss_atk)}</span> &bull; <span style="color:#10b981;">HP ${Number(d.boss_hp)}</span>
-                  </div>
-                </div>
-              </div>
-              ${d.boss_skill_name ? `
-                <div style="background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.28); border-radius:8px; padding:5px 8px; margin-bottom:6px; font-size:0.7rem; line-height:1.35;">
-                  <b style="color:#fcd34d;">สกิล: ${escapeHtml(d.boss_skill_name)}</b>
-                  <div style="color:#cbd5e1;">${escapeHtml(d.boss_skill_desc || '')}</div>
-                </div>
-              ` : ''}
-              <div class="font-num" style="font-size:0.72rem; color:#10b981; margin-bottom:4px;">
-                รางวัล: +${Number(d.reward_cash).toLocaleString()} MTC | +${Number(d.reward_exp)} EXP | +${Number(d.reward_packs) * 2} การ์ด
-              </div>
-              <div class="font-num" style="font-size:0.68rem; color:#fde047; margin-bottom:8px;">
-                ดรอปเด็คบอส (การันตี 1) + ลุ้น Domain (${(BOSS_DROP_META_BY_FLOOR[d.floor]?.domainRarity || 'R')} ${(BOSS_DROP_META_BY_FLOOR[d.floor]?.ratePct || '1.5%')})
-              </div>
-              <button class="${canFight ? 'btn-arcane' : 'btn-ghost'}" style="width:100%; padding:7px; font-size:0.78rem;" ${!canFight ? 'disabled' : ''} data-fight-floor="${Number(d.floor)}">
-                ${unlocked ? (hasDeck ? (curStamina >= 4 ? `ท้าทายบอส (4 Stamina)` : 'Stamina ไม่พอ') : 'ต้องจัดเด็ค 40 ใบ') : 'ยังไม่ปลดล็อก'}
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-gold" id="btn-pve-resume-run" style="padding:7px 14px; font-size:0.8rem;">
+                ${iconHtml('play', 14)} เล่นต่อจากเดิม
+              </button>
+              <button type="button" class="btn-danger-outline" id="btn-pve-abandon-run" style="padding:7px 12px; font-size:0.78rem;">
+                ยอมแพ้รอบนี้
               </button>
             </div>
-          `;
-        }).join('')}
+          </div>
+        ` : ''}
+
+        ${!hasDeck ? `
+          <div class="dungeon-panel" style="border-color:rgba(239,68,68,0.45); color:#fca5a5; text-align:center;">
+            กรุณารับ Starter Deck ฟรี หรือจัดเด็ค 40 ใบให้เรียบร้อยก่อนเข้าสู่ดันเจี้ยนครับ
+          </div>
+        ` : ''}
+
+        <!-- แบนเนอร์บอสด่านล่าสุด (Spotlight Frontier Boss) -->
+        ${frontierDungeon ? `
+          <div class="dun-frontier-hero tcg-color-${escapeAttr(frontierDungeon.boss_color)}">
+            <div class="dun-frontier-left">
+              ${renderBossPortraitHtml(frontierDungeon)}
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:3px;">
+                  <span class="badge-arcane badge-gold font-num">ด่านท้าทายล่าสุด • FLOOR ${Number(frontierDungeon.floor)}</span>
+                  <span class="badge-arcane badge-violet">${escapeHtml(frontierDungeon.difficulty)}</span>
+                </div>
+                <h4 style="color:#fef9c3; font-size:1.02rem; line-height:1.2;">${escapeHtml(frontierDungeon.name)} — <span style="color:#fca5a5;">${escapeHtml(frontierDungeon.boss_name)}</span></h4>
+                <div class="font-num" style="font-size:0.76rem; color:#cbd5e1; margin-top:3px;">
+                  ATK <b style="color:#f59e0b;">${Number(frontierDungeon.boss_atk)}</b> &bull; HP <b style="color:#10b981;">${Number(frontierDungeon.boss_hp)}</b> &bull;
+                  รางวัล <b style="color:#5eead4;">+${Number(frontierDungeon.reward_cash).toLocaleString()} MTC</b> / +${Number(frontierDungeon.reward_exp)} EXP
+                </div>
+              </div>
+            </div>
+            <button type="button" class="${frontierReady ? 'btn-gold' : 'btn-ghost'} dun-frontier-btn" ${!frontierReady ? 'disabled' : ''} data-fight-floor="${Number(frontierDungeon.floor)}">
+              ${iconHtml('swords', 16)} ${hasDeck ? (curStamina >= 4 ? `ท้าทายชั้น ${Number(frontierDungeon.floor)} เลย!` : 'Stamina ไม่พอ') : 'ต้องจัดเด็ค 40 ใบ'}
+            </button>
+          </div>
+        ` : ''}
+
+        <!-- แถบเลือกบท (Chapter 10 ชั้น) + ค้นหา & กรอง -->
+        <div class="dungeon-panel dun-toolbar">
+          <div class="dun-chapter-pills">
+            ${chapterNums.map((ch) => {
+              const sFl = ch * 10 + 1;
+              const eFl = (ch + 1) * 10;
+              return `
+                <button type="button" class="deck-filter-pill ${activeChapter === ch ? 'active' : ''}" data-dun-ch="${ch}">
+                  บทที่ ${ch + 1} (ชั้น ${sFl}-${eFl})
+                </button>
+              `;
+            }).join('')}
+          </div>
+          <div class="dun-filter-controls">
+            <input type="text" id="dun-search-inp" class="dungeon-input" style="padding:6px 11px; font-size:0.78rem; min-width:140px; flex:1;" placeholder="ค้นหาชั้น / ชื่อบอส..." value="${escapeAttr(searchQ)}" />
+            <div class="deck-pill-group">
+              <button type="button" class="deck-filter-pill ${filterMode === 'all' ? 'active' : ''}" data-dun-flt="all">ทั้งหมด</button>
+              <button type="button" class="deck-filter-pill ${filterMode === 'unlocked' ? 'active' : ''}" data-dun-flt="unlocked">ปลดล็อก</button>
+              <button type="button" class="deck-filter-pill ${filterMode === 'locked' ? 'active' : ''}" data-dun-flt="locked">ล็อก</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- รายการชั้นดันเจี้ยน -->
+        <div class="dun-floors-grid" id="dun-floors-grid">
+          ${filteredList.map((d) => {
+            const fl = Number(d.floor);
+            const unlocked = fl <= unlockedFloor;
+            const isCleared = fl < unlockedFloor;
+            const isFrontier = fl === unlockedFloor;
+            const canFight = unlocked && hasDeck && curStamina >= 4;
+            const dropMeta = BOSS_DROP_META_BY_FLOOR[fl] || { domainRarity: d.boss_domain_card_code ? 'UR' : 'SR', ratePct: '1.5%' };
+
+            return `
+              <div class="dun-floor-card tcg-color-${escapeAttr(d.boss_color)} ${isCleared ? 'is-cleared' : (isFrontier ? 'is-frontier' : 'is-locked')}">
+                <div class="dun-floor-head">
+                  <span class="badge-arcane ${isFrontier ? 'badge-gold' : (isCleared ? 'badge-cyan' : 'badge-violet')} font-num">FLOOR ${fl}</span>
+                  <div style="display:flex; gap:4px; align-items:center;">
+                    ${isCleared ? `<span class="dun-state-tag is-pass">${iconHtml('check', 11)} ผ่านแล้ว</span>` : ''}
+                    ${isFrontier ? `<span class="dun-state-tag is-next">ด่านถัดไป!</span>` : ''}
+                    ${!unlocked ? `<span class="dun-state-tag is-lock">${iconHtml('lock', 11)} ล็อก</span>` : ''}
+                    <span class="badge-arcane badge-violet" style="font-size:0.64rem;">${escapeHtml(d.difficulty)}</span>
+                  </div>
+                </div>
+
+                <div style="display:flex; align-items:center; gap:10px;">
+                  ${renderBossPortraitHtml(d)}
+                  <div style="min-width:0; flex:1;">
+                    <h4 style="color:#fff; font-size:0.88rem; line-height:1.2;">${escapeHtml(d.name)}</h4>
+                    <div style="font-size:0.74rem; color:var(--text-secondary); margin-top:2px;">บอส: <b style="color:#fca5a5;">${escapeHtml(d.boss_name)}</b></div>
+                    <div class="font-num" style="font-size:0.72rem; margin-top:2px;">
+                      <span style="color:#f59e0b;">ATK ${Number(d.boss_atk)}</span> &bull; <span style="color:#10b981;">HP ${Number(d.boss_hp)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                ${d.boss_skill_name ? `
+                  <div class="dun-skill-box">
+                    <b style="color:#fcd34d;">สกิล: ${escapeHtml(d.boss_skill_name)}</b>
+                    <div>${escapeHtml(d.boss_skill_desc || '')}</div>
+                  </div>
+                ` : ''}
+
+                <div class="font-num" style="font-size:0.71rem; color:#10b981; margin-top:auto;">
+                  รางวัล: +${Number(d.reward_cash).toLocaleString()} MTC | +${Number(d.reward_exp)} EXP | +${Number(d.reward_packs) * 2} การ์ด
+                </div>
+                <div class="font-num" style="font-size:0.67rem; color:#fde047;">
+                  ดรอปเด็คบอส + ลุ้น Domain (${escapeHtml(dropMeta.domainRarity)} ${escapeHtml(dropMeta.ratePct)})
+                </div>
+
+                <button class="${canFight ? (isFrontier ? 'btn-gold' : 'btn-arcane') : 'btn-ghost'}" style="width:100%; padding:7px; font-size:0.78rem;" ${!canFight ? 'disabled' : ''} data-fight-floor="${fl}">
+                  ${unlocked ? (hasDeck ? (curStamina >= 4 ? (isCleared ? 'ท้าทายซ้ำ (4 Stamina)' : 'ท้าทายบอส (4 Stamina)') : 'Stamina ไม่พอ') : 'ต้องจัดเด็ค 40 ใบ') : `ผ่านชั้น ${fl - 1} เพื่อปลดล็อก`}
+                </button>
+              </div>
+            `;
+          }).join('') || '<p style="grid-column:1/-1; text-align:center; color:var(--text-muted); padding:24px;">ไม่พบชั้นดันเจี้ยนตามเงื่อนไขที่กรอง</p>'}
+        </div>
       </div>
-    </div>
-  `;
-  refreshIcons();
+    `;
+    refreshIcons();
 
-  document.getElementById('btn-pve-resume-run')?.addEventListener('click', () => {
-    if (savedRun && savedDun) onStartBattle(savedRun.id, savedDun, savedRun.game_state);
-  });
+    document.getElementById('btn-pve-resume-run')?.addEventListener('click', () => {
+      if (savedRun && savedDun) onStartBattle(savedRun.id, savedDun, savedRun.game_state);
+    });
 
-  document.getElementById('btn-pve-abandon-run')?.addEventListener('click', async () => {
-    const c = await Swal.fire({ icon: 'warning', title: 'ยอมแพ้รอบที่ค้างอยู่นี้?', showCancelButton: true });
-    if (!c.isConfirmed || !savedRun) return;
-    try {
-      await withLoader(() => finishDungeonRun(savedRun.id, false).catch(async () => {
-        const { supabase } = await import('../../lib/supabaseClient.js');
-        await supabase.rpc('rpc_tcg_pve_abandon_run', { p_run_id: savedRun.id });
-      }));
-      renderDungeonTowerScreen(containerEl, { bundle, activeDeck, onStartBattle });
-    } catch (err) {
-      Swal.fire('ผิดพลาด', err.message, 'error');
-    }
-  });
-
-  containerEl.querySelectorAll('[data-fight-floor]').forEach((btn) => {
-    btn.onclick = async () => {
-      const floor = Number(btn.dataset.fightFloor);
+    document.getElementById('btn-pve-abandon-run')?.addEventListener('click', async () => {
+      const c = await Swal.fire({ icon: 'warning', title: 'ยอมแพ้รอบที่ค้างอยู่นี้?', showCancelButton: true });
+      if (!c.isConfirmed || !savedRun) return;
       try {
-        const res = await withLoader(() => startDungeonRun(floor));
-        onStartBattle(res.run_id, res.dungeon, null);
+        await withLoader(() => finishDungeonRun(savedRun.id, false).catch(async () => {
+          const { supabase } = await import('../../lib/supabaseClient.js');
+          await supabase.rpc('rpc_tcg_pve_abandon_run', { p_run_id: savedRun.id });
+        }));
+        renderDungeonTowerScreen(containerEl, { bundle, activeDeck, onStartBattle });
       } catch (err) {
-        Swal.fire('เข้าดันเจี้ยนไม่ได้', err.message, 'error');
+        Swal.fire('ผิดพลาด', err.message, 'error');
       }
-    };
-  });
+    });
+
+    containerEl.querySelectorAll('[data-dun-ch]').forEach((b) => {
+      b.onclick = () => { activeChapter = Number(b.dataset.dunCh); renderView(); };
+    });
+    containerEl.querySelectorAll('[data-dun-flt]').forEach((b) => {
+      b.onclick = () => { filterMode = b.dataset.dunFlt; renderView(); };
+    });
+    const sInp = document.getElementById('dun-search-inp');
+    if (sInp) {
+      sInp.oninput = (e) => {
+        searchQ = e.target.value;
+        const pos = e.target.selectionStart || 0;
+        renderView();
+        const nextInp = document.getElementById('dun-search-inp');
+        if (nextInp) {
+          nextInp.focus();
+          try { nextInp.setSelectionRange(pos, pos); } catch (er) {}
+        }
+      };
+    }
+
+    containerEl.querySelectorAll('[data-fight-floor]').forEach((btn) => {
+      btn.onclick = async () => {
+        const floor = Number(btn.dataset.fightFloor);
+        try {
+          const res = await withLoader(() => startDungeonRun(floor));
+          onStartBattle(res.run_id, res.dungeon, null);
+        } catch (err) {
+          Swal.fire('เข้าดันเจี้ยนไม่ได้', err.message, 'error');
+        }
+      };
+    });
+  };
+
+  renderView();
 }

@@ -2,6 +2,7 @@ import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { getAllCareers, executeCareerAction } from '../../services/rpgService.js';
 import { normalizeDriveImageUrl } from '../../lib/driveUtils.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 import { playSfx } from '../../lib/soundFx.js';
 
 // สามารถใส่ลิงก์รูปวงล้อของครูเองตรงนี้ได้เลย (รองรับลิงก์ Google Drive)
@@ -37,6 +38,7 @@ export async function renderStudentCareerTab(containerEl, { rpg, onReload }) {
     };
     const getEnergyCost = (tier) => (tier <= 1 ? 5 : tier === 2 ? 8 : tier === 3 ? 12 : 12 + (tier - 3) * 4);
 
+    const luckBonusGlobal = Math.round(Math.min(25, Math.max(0, Number(rpg.luck || 0)) * 0.2) * 100) / 100;
     const starterCareers = careers.filter((c) => c.code.endsWith('01'));
     let nextCareers = [];
     if (hasJob) {
@@ -57,103 +59,206 @@ export async function renderStudentCareerTab(containerEl, { rpg, onReload }) {
       const okM = Number(rpg.cash) >= Number(job.req_money);
       const okE = Number(rpg.energy) >= eCost;
       const canDo = okK && okC && okM && okE;
-      const luckBonus = Math.round(Math.min(25, Math.max(0, Number(rpg.luck || 0)) * 0.2) * 100) / 100;
-      const chance = isNew ? 100 : Math.round(Math.min(95, Number(job.upgrade_chance) + luckBonus) * 100) / 100;
+      const luckBonus = luckBonusGlobal;
+      const baseChance = Number(job.upgrade_chance || 0);
+      const chance = isNew ? 100 : Math.round(Math.min(95, baseChance + luckBonus) * 100) / 100;
+      const baseBarPct = Math.min(100, Math.max(0, baseChance));
+      const luckBarPct = Math.min(100 - baseBarPct, Math.max(0, chance - baseBarPct));
       const jobImg = normalizeCareerPicUrl(job.pic_url);
 
       return `
-        <div class="dungeon-panel tavern-ornate" style="margin-bottom:14px; padding:16px;">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
-            <div style="display:flex; align-items:center; gap:12px;">
-              <div class="career-thumb-box">
-                ${jobImg
-                  ? `<img src="${jobImg}" alt="${job.name}" referrerpolicy="no-referrer" loading="lazy"
-                          style="width:100%; height:100%; object-fit:cover; display:block;"
-                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-                     <div style="display:none; width:100%; height:100%; align-items:center; justify-content:center; color:var(--text-muted);">${iconHtml('briefcase', 24)}</div>`
-                  : `<div style="display:flex; width:100%; height:100%; align-items:center; justify-content:center; color:var(--text-muted);">${iconHtml('briefcase', 24)}</div>`}
+        <div class="dungeon-panel tavern-ornate career-job-card ${canDo ? 'is-ready' : 'is-locked'}">
+          <div class="career-card-top">
+            <div class="career-thumb-frame">
+              ${jobImg
+                ? `<img src="${escapeAttr(jobImg)}" alt="${escapeAttr(job.name)}" referrerpolicy="no-referrer" loading="lazy"
+                        style="width:100%; height:100%; object-fit:cover; display:block;"
+                        onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                   <div class="career-thumb-fallback" style="display:none;">${iconHtml('briefcase', 28)}</div>`
+                : `<div class="career-thumb-fallback">${iconHtml('briefcase', 28)}</div>`}
+              <span class="career-tier-badge font-num">ขั้นที่ ${tier}</span>
+            </div>
+
+            <div style="flex:1; min-width:0;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                <span class="badge-arcane badge-violet font-num">${escapeHtml(job.code)}</span>
+                <span class="badge-arcane ${okE ? 'badge-gold' : 'badge-danger'} font-num">${iconHtml('zap', 12)} ใช้ ${eCost} พลังงาน</span>
               </div>
-              <div>
-                <span class="badge-arcane badge-violet font-num">${job.code} &bull; ขั้นที่ ${tier}</span>
-                <h4 style="font-size:1.08rem; color:#fff; margin:6px 0 2px;">${job.name}</h4>
-                <div class="font-num" style="font-size:0.85rem; color:var(--spore-cyan);">
-                  รายได้: <b>${Number(job.salary).toLocaleString()} MTB</b> / สัปดาห์
-                  ${!isNew ? ` &bull; โอกาสสำเร็จ: <b style="color:var(--arcane-gold-light);">${fmtPct(chance)}%</b>` : ''}
-                </div>
-                <div style="margin-top:5px;">${formatCareerBonusBadge(job.bonus_type)}</div>
+              <h4 style="font-size:1.05rem; color:#fef9c3; line-height:1.25; margin-bottom:3px;">${escapeHtml(job.name)}</h4>
+              <div class="font-num" style="font-size:0.84rem; color:#5eead4;">
+                รายได้: <b>+${Number(job.salary).toLocaleString()} MTB</b> / สัปดาห์
+              </div>
+              <div style="margin-top:6px;">${formatCareerBonusBadge(job.bonus_type)}</div>
+            </div>
+          </div>
+
+          ${!isNew ? `
+            <div class="career-chance-box font-num">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; font-size:0.75rem; margin-bottom:5px;">
+                <span style="color:#cbd5e1;">โอกาสเลื่อนขั้น: <b style="color:#10b981;">${fmtPct(baseChance)}%</b> ${luckBonus > 0 ? `<span style="color:#2dd4bf;">(+${fmtPct(luckBonus)}% โชค)</span>` : ''}</span>
+                <b style="color:#fcd34d; font-size:0.84rem;">รวม ${fmtPct(chance)}%</b>
+              </div>
+              <div class="career-chance-bar">
+                <span class="is-base" style="width:${baseBarPct}%;"></span>
+                <span class="is-luck" style="width:${luckBarPct}%;"></span>
               </div>
             </div>
-            <span class="badge-arcane badge-gold font-num">${iconHtml('zap', 13)} ใช้ ${eCost} พลังงาน</span>
+          ` : ''}
+
+          <div class="career-req-grid font-num">
+            <div class="req-pill ${okK ? 'ok' : 'fail'}">ความรู้ ${Number(rpg.knowledge || 0)}/${job.req_knowledge}</div>
+            <div class="req-pill ${okC ? 'ok' : 'fail'}">เครดิต ${Number(rpg.credit || 0)}/${job.req_credit}</div>
+            <div class="req-pill ${okM ? 'ok' : 'fail'}">เงิน ${Number(job.req_money).toLocaleString()}</div>
           </div>
 
-          <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; margin:12px 0; font-size:0.78rem;" class="font-num">
-            <div class="req-pill ${okK ? 'ok' : 'fail'}">ความรู้ ${job.req_knowledge}</div>
-            <div class="req-pill ${okC ? 'ok' : 'fail'}">เครดิต ${job.req_credit}</div>
-            <div class="req-pill ${okM ? 'ok' : 'fail'}">เงิน ${Number(job.req_money).toLocaleString()} MTB</div>
+          <div class="career-tax-strip font-num">
+            <span style="color:#fca5a5; font-weight:600;">ภาษี/สัปดาห์:</span>
+            <span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; color:#cbd5e1;">
+              <span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#f59e0b;">${iconHtml('zap', 12)}</span>${job.tax_energy || 0}</span>
+              <span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#38bdf8;">${iconHtml('book-open', 12)}</span>${job.tax_knowledge || 0}</span>
+              <span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#10b981;">${iconHtml('smile', 12)}</span>${job.tax_happiness || 0}</span>
+              <span style="color:#fca5a5;">${Number(job.tax_money || 0).toLocaleString()} MTB</span>
+            </span>
           </div>
 
-          <button class="${canDo ? 'btn-arcane' : 'btn-ghost'}" style="width:100%;" ${!canDo ? 'disabled' : ''}
-            data-career-act="${isNew ? 'new' : 'upgrade'}" data-code="${job.code}" data-name="${job.name}"
+          <button class="${canDo ? (isNew ? 'btn-arcane' : 'btn-tavern-gold') : 'btn-ghost'}" style="width:100%; margin-top:auto;" ${!canDo ? 'disabled' : ''}
+            data-career-act="${isNew ? 'new' : 'upgrade'}" data-code="${escapeAttr(job.code)}" data-name="${escapeAttr(job.name)}"
             data-salary="${job.salary}" data-money="${job.req_money}" data-chance="${chance}"
             data-basechance="${job.upgrade_chance}" data-luckbonus="${luckBonus}" data-luck="${rpg.luck || 0}"
-            data-pic="${jobImg}" data-curname="${rpg.career_name || ''}" data-cursalary="${rpg.salary || 0}"
-            data-ecost="${eCost}" data-bonus="${job.bonus_type || ''}">
-            ${isNew ? 'สมัครรับตำแหน่งนี้' : 'ยื่นเรื่องเลื่อนขั้น (หมุนวงล้อ)'}
+            data-pic="${escapeAttr(jobImg)}" data-curname="${escapeAttr(rpg.career_name || '')}" data-cursalary="${rpg.salary || 0}"
+            data-ecost="${eCost}" data-bonus="${escapeAttr(job.bonus_type || '')}">
+            ${isNew ? `${iconHtml('briefcase', 16)} สมัครรับตำแหน่งนี้` : `${iconHtml('rotate-cw', 16)} ยื่นเรื่องเลื่อนขั้น (หมุนวงล้อ)`}
           </button>
         </div>
       `;
     };
 
+    const curJobObj = careers.find((c) => c.code === curCode) || null;
+    const curJobImg = normalizeCareerPicUrl(curJobObj?.pic_url);
+    const curTier = getTier(curCode);
+    const curNetSalary = Number(rpg.salary || 0) + Number(rpg.expenses || 0);
+
     containerEl.innerHTML = `
       <div class="fade-in">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
-          <h3 style="font-size:1.05rem; color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">
-            ${iconHtml('briefcase', 18)} ศูนย์สายอาชีพนักผจญภัย
-          </h3>
-          <button class="btn-ghost" id="btn-career-flowchart">${iconHtml('git-branch', 15)} ดูผังสายอาชีพ (Flowchart)</button>
+        <div class="career-header-bar">
+          <div>
+            <h3 style="font-size:1.1rem; color:#fef08a; display:flex; align-items:center; gap:8px;">
+              ${iconHtml('briefcase', 19)} ศูนย์สายอาชีพนักผจญภัย
+            </h3>
+            <div style="font-size:0.74rem; color:var(--text-secondary); margin-top:2px;">
+              เลือกสายงานและสะสมค่าสถานะเพื่อหมุนวงล้อเลื่อนขั้นระดับสูง
+            </div>
+          </div>
+          <button class="btn-tavern-gold" id="btn-career-flowchart" style="padding:8px 16px; font-size:0.84rem;">
+            ${iconHtml('git-branch', 15)} ดูผังสายอาชีพ (Flowchart)
+          </button>
         </div>
 
-        ${hasJob ? (() => {
-          const curJobImg = normalizeCareerPicUrl(careers.find((c) => c.code === curCode)?.pic_url);
-          return `
-            <div class="dungeon-panel tavern-panel-gold tavern-ornate" style="text-align:center; margin-bottom:18px;">
-              ${curJobImg ? `
-                <div style="width:94px; height:94px; margin:0 auto 10px; border-radius:18px; overflow:hidden; border:2px solid var(--arcane-gold); box-shadow:var(--glow-gold); background:#0f1623;">
-                  <img src="${curJobImg}" alt="${rpg.career_name}" referrerpolicy="no-referrer" style="width:100%; height:100%; object-fit:cover; display:block;"
-                       onerror="this.parentElement.style.display='none';" />
+        <!-- แถบสถานะสำคัญของนักผจญภัยในหน้าอาชีพ -->
+        <div class="career-hud-strip font-num">
+          <div class="career-hud-pill">
+            <span style="color:#f59e0b;">${iconHtml('zap', 14)} พลังงาน</span>
+            <b>${Number(rpg.energy || 0).toLocaleString()}</b>
+          </div>
+          <div class="career-hud-pill">
+            <span style="color:#38bdf8;">${iconHtml('book-open', 14)} ความรู้</span>
+            <b>${Number(rpg.knowledge || 0).toLocaleString()}</b>
+          </div>
+          <div class="career-hud-pill">
+            <span style="color:#a78bfa;">${iconHtml('briefcase', 14)} เครดิต</span>
+            <b>${Number(rpg.credit || 0).toLocaleString()}</b>
+          </div>
+          <div class="career-hud-pill">
+            <span style="color:#2dd4bf;">${iconHtml('clover', 14)} โชค (วงล้อ)</span>
+            <b>${Number(rpg.luck || 0)} <small style="color:#5eead4;">(+${fmtPct(luckBonusGlobal)}%)</small></b>
+          </div>
+          <div class="career-hud-pill">
+            <span style="color:#fcd34d;">${iconHtml('coins', 14)} เงินสด</span>
+            <b>${Number(rpg.cash || 0).toLocaleString()}</b>
+          </div>
+        </div>
+
+        ${hasJob ? `
+          <div class="dungeon-panel tavern-panel-gold tavern-ornate career-hero-card">
+            <svg class="career-hero-watermark" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+              <circle cx="60" cy="60" r="52" stroke="#fcd34d" stroke-width="2" stroke-dasharray="6 4"/>
+              <circle cx="60" cy="60" r="38" stroke="#2dd4bf" stroke-width="1.5"/>
+              <path d="M60 16 L74 44 L104 48 L82 70 L88 100 L60 85 L32 100 L38 70 L16 48 L46 44 Z" stroke="#fcd34d" stroke-width="1.5"/>
+            </svg>
+
+            <div class="career-hero-grid">
+              <div class="career-hero-portrait">
+                ${curJobImg
+                  ? `<img src="${escapeAttr(curJobImg)}" alt="${escapeAttr(rpg.career_name)}" referrerpolicy="no-referrer"
+                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                     <div class="career-thumb-fallback" style="display:none; color:#fcd34d;">${iconHtml('crown', 34)}</div>`
+                  : `<div class="career-thumb-fallback" style="color:#fcd34d;">${iconHtml('crown', 34)}</div>`}
+                <span class="career-hero-tier-pill font-num">TIER ${curTier}</span>
+              </div>
+
+              <div class="career-hero-meta">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                  <span style="font-size:0.72rem; color:#fcd34d; letter-spacing:1.2px; font-weight:700;">CURRENT GUILD POSITION</span>
+                  <span class="badge-arcane badge-cyan font-num">${escapeHtml(curCode)}</span>
+                  ${curJobObj ? formatCareerBonusBadge(curJobObj.bonus_type) : ''}
                 </div>
-              ` : ''}
-              <div style="font-size:0.75rem; color:var(--text-secondary); letter-spacing:1.5px; text-transform:uppercase;">Current Position</div>
-              <h2 style="font-size:1.5rem; color:#fff; margin:6px 0;">${rpg.career_name}</h2>
-              <div class="badge-arcane badge-cyan font-num" style="font-size:0.95rem; padding:6px 16px;">
-                รายได้: ${Number(rpg.salary || 0).toLocaleString()} MTB / สัปดาห์ &bull; รหัส ${curCode}
+                <h2 style="font-size:clamp(1.25rem, 3vw, 1.65rem); color:#fef9c3; margin-bottom:10px;">${escapeHtml(rpg.career_name)}</h2>
+
+                <div class="career-hero-stats font-num">
+                  <div class="career-hero-stat-box">
+                    <span>เงินเดือนฐาน</span>
+                    <b style="color:#5eead4;">+${Number(rpg.salary || 0).toLocaleString()} MTB/wk</b>
+                  </div>
+                  <div class="career-hero-stat-box">
+                    <span>ภาษีเงิน/สัปดาห์</span>
+                    <b style="color:#fca5a5;">${Number(rpg.expenses || 0).toLocaleString()} MTB/wk</b>
+                  </div>
+                  <div class="career-hero-stat-box">
+                    <span>รับสุทธิ/สัปดาห์</span>
+                    <b style="color:#fcd34d;">${curNetSalary.toLocaleString()} MTB/wk</b>
+                  </div>
+                </div>
               </div>
             </div>
-            <h4 style="color:var(--arcane-gold-light); margin-bottom:10px; font-size:0.95rem;">โอกาสเลื่อนขั้นถัดไป (ใช้พลังงานสูงขึ้นตามระดับขั้น)</h4>
-            ${nextCareers.length > 0 ? nextCareers.map((j) => renderJobCard(j, false)).join('') : '<div class="dungeon-panel" style="text-align:center; color:var(--arcane-gold-light);">คุณไปถึงจุดสูงสุดของสายอาชีพนี้แล้ว!</div>'}
-            <button class="btn-ghost" id="btn-switch-new-career" style="width:100%; margin-top:8px;">เริ่มต้นสายอาชีพอื่นใหม่ (ขั้นที่ 1)</button>
-          `;
-        })() : `
-          <h4 style="color:var(--text-secondary); margin-bottom:10px; font-size:0.92rem;">เลือกสายอาชีพเริ่มต้น (ขั้นที่ 1)</h4>
-          ${starterCareers.length > 0 ? starterCareers.map((j) => renderJobCard(j, true)).join('') : '<div class="dungeon-panel" style="text-align:center; color:var(--text-muted);">ยังไม่มีข้อมูลอาชีพในระบบ (ครูสามารถนำเข้าผ่าน CSV ได้)</div>'}
+          </div>
+
+          <h4 style="color:var(--arcane-gold-light); margin-bottom:10px; font-size:0.95rem; display:flex; align-items:center; gap:6px;">
+            ${iconHtml('sparkles', 16)} โอกาสเลื่อนขั้นถัดไป (ใช้พลังงานสูงขึ้นตามระดับขั้น)
+          </h4>
+          ${nextCareers.length > 0
+            ? `<div class="career-cards-grid">${nextCareers.map((j) => renderJobCard(j, false)).join('')}</div>`
+            : '<div class="dungeon-panel" style="text-align:center; color:var(--arcane-gold-light); margin-bottom:12px;">คุณไปถึงจุดสูงสุดของสายอาชีพนี้แล้ว!</div>'}
+          <button class="btn-ghost" id="btn-switch-new-career" style="width:100%; margin-top:4px;">
+            ${iconHtml('refresh-cw', 15)} เริ่มต้นสายอาชีพอื่นใหม่ (ขั้นที่ 1)
+          </button>
+        ` : `
+          <h4 style="color:#fef08a; margin-bottom:10px; font-size:0.95rem; display:flex; align-items:center; gap:6px;">
+            ${iconHtml('compass', 16)} เลือกสายอาชีพเริ่มต้น (ขั้นที่ 1)
+          </h4>
+          ${starterCareers.length > 0
+            ? `<div class="career-cards-grid">${starterCareers.map((j) => renderJobCard(j, true)).join('')}</div>`
+            : '<div class="dungeon-panel" style="text-align:center; color:var(--text-muted);">ยังไม่มีข้อมูลอาชีพในระบบ (ครูสามารถนำเข้าผ่าน CSV ได้)</div>'}
         `}
       </div>
     `;
 
     refreshIcons();
 
-    document.getElementById('btn-career-flowchart').onclick = () => openCareerFlowchartModal(careers);
+    document.getElementById('btn-career-flowchart').onclick = () => openCareerFlowchartModal(careers, rpg);
 
     const switchBtn = document.getElementById('btn-switch-new-career');
     if (switchBtn) {
       switchBtn.onclick = () => {
         Swal.fire({
           title: 'เลือกสายอาชีพใหม่ (ขั้นที่ 1)',
-          html: `<div style="max-height:55vh; overflow-y:auto; text-align:left;">${starterCareers.map((j) => renderJobCard(j, true)).join('')}</div>`,
+          html: `<div style="max-height:58vh; overflow-y:auto; text-align:left; padding:2px;"><div class="career-cards-grid">${starterCareers.map((j) => renderJobCard(j, true)).join('')}</div></div>`,
           showConfirmButton: false,
           showCloseButton: true,
           customClass: { popup: 'swal-wide' },
-          didOpen: () => bindCareerButtons(Swal.getHtmlContainer(), onReload)
+          didOpen: () => {
+            refreshIcons();
+            bindCareerButtons(Swal.getHtmlContainer(), onReload);
+          }
         });
       };
     }
@@ -409,7 +514,7 @@ function bindCareerButtons(scopeEl, onReload) {
                       </div>
                       <div class="font-num" style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; font-size:0.76rem; text-align:left;">
                         <div class="stat-tile" style="padding:7px;"><span>รับสุทธิ/สัปดาห์</span><b style="color:#2dd4bf; font-size:0.9rem;">${netWeekly.toLocaleString()} MTB</b></div>
-                        <div class="stat-tile" style="padding:7px;"><span>ภาษีสถานะ/สัปดาห์</span><b style="color:#cbd5e1; font-size:0.8rem; display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:center;"><span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#f59e0b;">${iconHtml('zap', 12)}</span>${jobInfo.tax_energy ?? 0}</span><span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#38bdf8;">${iconHtml('brain', 12)}</span>${jobInfo.tax_knowledge ?? 0}</span><span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#10b981;">${iconHtml('smile', 12)}</span>${jobInfo.tax_happiness ?? 0}</span><span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#a78bfa;">${iconHtml('briefcase', 12)}</span>${jobInfo.tax_credit ?? 0}</span></b></div>
+                        <div class="stat-tile" style="padding:7px;"><span>ภาษีสถานะ/สัปดาห์</span><b style="color:#cbd5e1; font-size:0.8rem; display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:center;"><span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#f59e0b;">${iconHtml('zap', 12)}</span>${jobInfo.tax_energy ?? 0}</span><span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#38bdf8;">${iconHtml('book-open', 12)}</span>${jobInfo.tax_knowledge ?? 0}</span><span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#10b981;">${iconHtml('smile', 12)}</span>${jobInfo.tax_happiness ?? 0}</span><span style="display:inline-flex;align-items:center;gap:2px;"><span style="color:#a78bfa;">${iconHtml('briefcase', 12)}</span>${jobInfo.tax_credit ?? 0}</span></b></div>
                       </div>
                       ${Number(res.pension_deduct || 0) > 0 ? `<div class="font-num" style="margin-top:6px; font-size:0.76rem; color:#fcd34d;">สะสมบำนาญ/กองทุน: ${Number(res.pension_deduct).toLocaleString()} MTB/สัปดาห์</div>` : ''}
                     </div>
@@ -470,72 +575,162 @@ function bindCareerButtons(scopeEl, onReload) {
   });
 }
 
-function openCareerFlowchartModal(careers) {
+function openCareerFlowchartModal(careers, rpg = {}) {
   const map = {};
   careers.forEach((c) => { map[c.code] = c; });
   const roots = careers.filter((c) => c.code.endsWith('01')).map((c) => c.code);
+
+  const curCode = rpg?.career_code || '';
+  const hasJob = curCode !== '' && rpg?.career_name !== 'นักเดินทางฝึกหัด' && rpg?.career_name !== 'ว่างงาน';
+  const getTier = (code) => {
+    const m = String(code).match(/\d+/);
+    return m ? parseInt(m[0], 10) : 1;
+  };
+  const getEnergyCost = (tier) => (tier <= 1 ? 5 : tier === 2 ? 8 : tier === 3 ? 12 : 12 + (tier - 3) * 4);
+
+  const getNextCodes = (code) => {
+    const arr = [];
+    if (code === 'TE03') {
+      if (map['TE04']) arr.push('TE04');
+      if (map['AM04']) arr.push('AM04');
+    } else {
+      const prefix = code.replace(/\d+$/, '');
+      const mNum = code.match(/\d+$/);
+      const num = (mNum ? parseInt(mNum[0], 10) : 1) + 1;
+      const nCode = prefix + String(num).padStart(2, '0');
+      if (map[nCode]) arr.push(nCode);
+    }
+    return arr;
+  };
+
+  const nextCodesSet = new Set(hasJob ? getNextCodes(curCode) : roots);
+  const categories = ['ทั้งหมด', ...new Set(roots.map((r) => map[r]?.category).filter(Boolean))];
 
   const buildNode = (code) => {
     const c = map[code];
     if (!c) return '';
     const imgSrc = normalizeCareerPicUrl(c.pic_url);
+    const tier = getTier(code);
+    const eCost = getEnergyCost(tier);
+    const isCur = hasJob && code === curCode;
+    const isNext = nextCodesSet.has(code);
+    const netMoney = Number(c.salary || 0) + Number(c.tax_money || 0);
+    const okK = Number(rpg?.knowledge || 0) >= Number(c.req_knowledge || 0);
+    const okC = Number(rpg?.credit || 0) >= Number(c.req_credit || 0);
+    const okM = Number(rpg?.cash || 0) >= Number(c.req_money || 0);
+
     const card = `
-      <div style="width:225px; flex-shrink:0; background:rgba(7,10,16,0.88); border:1px solid var(--border-arcane); border-radius:14px; padding:12px; text-align:left;">
-        <div style="width:100%; aspect-ratio:1/1; border-radius:10px; overflow:hidden; margin-bottom:8px; background:rgba(15,22,35,0.85); border:1px solid var(--border-subtle);">
-          ${imgSrc
-            ? `<img src="${imgSrc}" alt="${c.name}" referrerpolicy="no-referrer" loading="lazy"
-                    style="width:100%; height:100%; object-fit:cover; display:block;"
-                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-               <div style="display:none; width:100%; height:100%; align-items:center; justify-content:center; color:var(--text-muted);">${iconHtml('briefcase', 30)}</div>`
-            : `<div style="display:flex; width:100%; height:100%; align-items:center; justify-content:center; color:var(--text-muted);">${iconHtml('briefcase', 30)}</div>`}
+      <div class="career-flow-node ${isCur ? 'is-current' : (isNext ? 'is-next' : '')}">
+        ${isCur
+          ? `<span class="career-flow-pin is-cur">${iconHtml('crown', 11)} ตำแหน่งของคุณ</span>`
+          : (isNext ? `<span class="career-flow-pin is-next">${iconHtml('sparkles', 11)} ขั้นถัดไป</span>` : '')}
+
+        <div class="career-flow-head">
+          <div class="career-flow-thumb">
+            ${imgSrc
+              ? `<img src="${escapeAttr(imgSrc)}" alt="${escapeAttr(c.name)}" referrerpolicy="no-referrer" loading="lazy"
+                      onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                 <div class="career-thumb-fallback" style="display:none;">${iconHtml('briefcase', 20)}</div>`
+              : `<div class="career-thumb-fallback">${iconHtml('briefcase', 20)}</div>`}
+          </div>
+          <div style="flex:1; min-width:0;">
+            <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:2px;">
+              <span class="badge-arcane badge-violet font-num" style="padding:2px 7px; font-size:0.66rem;">${escapeHtml(c.code)}</span>
+              <span class="font-num" style="font-size:0.68rem; color:#fcd34d; font-weight:700;">ขั้น ${tier}</span>
+            </div>
+            <div style="font-weight:700; color:#fef9c3; font-size:0.88rem; line-height:1.25;">${escapeHtml(c.name)}</div>
+          </div>
         </div>
-        <span class="badge-arcane badge-violet font-num">${c.code}</span>
-        <div style="font-weight:700; color:#fff; margin:6px 0 4px; font-size:0.92rem;">${c.name}</div>
-        <div class="font-num" style="font-size:0.78rem; color:var(--spore-cyan);">รายได้: ${Number(c.salary).toLocaleString()} MTB</div>
-        <div style="margin:5px 0;">${formatCareerBonusBadge(c.bonus_type)}</div>
-        <div class="font-num" style="font-size:0.72rem; color:var(--text-secondary); margin-top:4px;">เงื่อนไข: ความรู้ ${c.req_knowledge} | เครดิต ${c.req_credit} | ${Number(c.req_money).toLocaleString()} MTB</div>
-        <div class="font-num" style="font-size:0.72rem; color:#fca5a5; margin-top:4px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-          <span>ภาษี/สัปดาห์:</span>
-          <span style="display:inline-flex; align-items:center; gap:2px;"><span style="color:#f59e0b;">${iconHtml('zap', 12)}</span>${c.tax_energy}</span>
-          <span style="display:inline-flex; align-items:center; gap:2px;"><span style="color:#38bdf8;">${iconHtml('brain', 12)}</span>${c.tax_knowledge}</span>
-          <span style="display:inline-flex; align-items:center; gap:2px;"><span style="color:#10b981;">${iconHtml('smile', 12)}</span>${c.tax_happiness}</span>
-          <span>${Number(c.tax_money).toLocaleString()} MTB</span>
+
+        <div class="career-flow-metrics font-num">
+          <div><span>เงินเดือน</span><b style="color:#5eead4;">+${Number(c.salary).toLocaleString()}</b></div>
+          <div><span>สุทธิ/wk</span><b style="color:#fcd34d;">${netMoney.toLocaleString()}</b></div>
+          <div><span>โอกาส/พลัง</span><b>${tier <= 1 ? '100%' : `${c.upgrade_chance}%`} · ${eCost}⚡</b></div>
+        </div>
+
+        <div style="margin:2px 0;">${formatCareerBonusBadge(c.bonus_type)}</div>
+
+        <div class="career-flow-reqs font-num">
+          <span class="${okK ? 'is-ok' : 'is-no'}">ความรู้ ${c.req_knowledge}</span>
+          <span class="${okC ? 'is-ok' : 'is-no'}">เครดิต ${c.req_credit}</span>
+          <span class="${okM ? 'is-ok' : 'is-no'}">เงิน ${Number(c.req_money).toLocaleString()}</span>
+        </div>
+
+        <div class="font-num career-flow-tax">
+          <span>ภาษี:</span>
+          <span style="color:#f59e0b;">⚡${c.tax_energy}</span>
+          <span style="color:#38bdf8;">📖${c.tax_knowledge}</span>
+          <span style="color:#10b981;">😊${c.tax_happiness}</span>
+          <span style="color:#fca5a5;">${Number(c.tax_money).toLocaleString()} MTB</span>
         </div>
       </div>
     `;
-    let nxt = [];
-    if (code === 'TE03') {
-      if (map['TE04']) nxt.push('TE04');
-      if (map['AM04']) nxt.push('AM04');
-    } else {
-      const prefix = code.replace(/\d+$/, '');
-      const num = parseInt(code.match(/\d+$/)[0], 10) + 1;
-      const nCode = prefix + String(num).padStart(2, '0');
-      if (map[nCode]) nxt.push(nCode);
-    }
 
-    if (nxt.length === 1) return card + `<div style="color:#f59e0b; padding:0 8px;">${iconHtml('arrow-right', 18)}</div>` + buildNode(nxt[0]);
-    if (nxt.length > 1) return card + `<div style="color:#f59e0b; padding:0 8px;">${iconHtml('arrow-right', 18)}</div><div style="display:flex; flex-direction:column; gap:10px;">${nxt.map((n) => `<div style="display:flex; align-items:center;">${buildNode(n)}</div>`).join('')}</div>`;
+    const nxt = getNextCodes(code);
+    if (nxt.length === 1) {
+      return card + `<div class="career-flow-arrow">${iconHtml('arrow-right', 18)}</div>` + buildNode(nxt[0]);
+    }
+    if (nxt.length > 1) {
+      return card + `
+        <div class="career-flow-branch-stem" aria-hidden="true"></div>
+        <div class="career-flow-branch-wrap">
+          ${nxt.map((n) => `<div class="career-flow-branch-item"><span class="career-flow-branch-tip" aria-hidden="true"></span>${buildNode(n)}</div>`).join('')}
+        </div>
+      `;
+    }
     return card;
   };
 
-  const html = `
-    <div style="max-height:68vh; overflow-y:auto; text-align:left; padding-right:6px;">
-      ${roots.map((r) => `
-        <div style="margin-bottom:18px;">
-          <div style="font-size:0.88rem; font-weight:700; color:var(--arcane-gold-light); margin-bottom:8px; border-bottom:1px solid var(--border-subtle); padding-bottom:4px;">สายงาน: ${map[r].category}</div>
-          <div style="overflow-x:auto; padding-bottom:8px;"><div style="display:inline-flex; align-items:center;">${buildNode(r)}</div></div>
+  const html = roots.length === 0
+    ? '<p style="color:var(--text-muted); padding:20px;">ยังไม่มีข้อมูลสายอาชีพ</p>'
+    : `
+      <div style="text-align:left;">
+        <div class="career-flow-toolbar">
+          <div class="deck-pill-group" id="career-flow-filters">
+            ${categories.map((cat, idx) => `
+              <button type="button" class="deck-filter-pill ${idx === 0 ? 'active' : ''}" data-flow-cat="${escapeAttr(cat)}">${escapeHtml(cat)}</button>
+            `).join('')}
+          </div>
+          <div class="career-flow-legend">
+            ${hasJob ? `<span class="badge-arcane badge-gold" style="font-size:0.68rem;">${iconHtml('crown', 11)} ตำแหน่งของคุณ</span>` : ''}
+            <span class="badge-arcane badge-cyan" style="font-size:0.68rem;">${iconHtml('sparkles', 11)} ขั้นถัดไป</span>
+            <span style="font-size:0.7rem; color:var(--text-muted);">* เลื่อนซ้าย-ขวาได้</span>
+          </div>
         </div>
-      `).join('')}
-    </div>
-  `;
+
+        <div style="max-height:64vh; overflow-y:auto; padding-right:4px;" id="career-flow-list">
+          ${roots.map((r) => `
+            <div class="career-flow-lane" data-flow-lane="${escapeAttr(map[r].category)}">
+              <div class="career-flow-lane-title">
+                ${iconHtml('compass', 15)} สายงาน: ${escapeHtml(map[r].category)}
+              </div>
+              <div class="career-flow-scroll">
+                <div style="display:inline-flex; align-items:center; padding:6px 2px;">${buildNode(r)}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
 
   Swal.fire({
     title: 'ผังเส้นทางสายอาชีพ (Career Flowchart)',
-    html: html || 'ยังไม่มีข้อมูลสายอาชีพ',
+    width: 'min(96vw, 1180px)',
+    html,
     showConfirmButton: false,
     showCloseButton: true,
-    customClass: { popup: 'swal-wide' },
-    didOpen: () => refreshIcons()
+    didOpen: () => {
+      refreshIcons();
+      document.querySelectorAll('#career-flow-filters [data-flow-cat]').forEach((btn) => {
+        btn.onclick = () => {
+          const picked = btn.dataset.flowCat;
+          document.querySelectorAll('#career-flow-filters [data-flow-cat]').forEach((b) => b.classList.toggle('active', b === btn));
+          document.querySelectorAll('#career-flow-list [data-flow-lane]').forEach((lane) => {
+            lane.style.display = (picked === 'ทั้งหมด' || lane.dataset.flowLane === picked) ? 'block' : 'none';
+          });
+        };
+      });
+      document.querySelector('.career-flow-node.is-current')?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
   });
 }

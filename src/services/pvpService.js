@@ -27,7 +27,7 @@ export async function fetchWaitingRooms() {
   await cleanupIdlePvpRooms();
   const { data, error } = await supabase
     .from('tcg_duel_rooms')
-    .select('id, room_code, host_id, game_state, created_at')
+    .select('id, room_code, host_id, game_state, created_at, is_private, is_locked')
     .eq('status', 'waiting')
     .order('created_at', { ascending: false });
   if (error) throw error;
@@ -69,10 +69,21 @@ export async function fetchPvpBalances(userId) {
   };
 }
 
-export async function createPvpRoom() {
+export async function createPvpRoom({ isPrivate = false, passcode = '' } = {}) {
   const { data, error } = await supabase.rpc('rpc_tcg_pvp_create_room_paid');
   if (error) throw new Error(error.message);
   if (data.status !== 'success') throw new Error(data.message);
+
+  if (isPrivate || String(passcode || '').trim()) {
+    const { data: lockRes, error: lockErr } = await supabase.rpc('rpc_tcg_pvp_set_room_lock', {
+      p_room_id: data.room_id,
+      p_is_private: Boolean(isPrivate),
+      p_passcode: String(passcode || '').trim()
+    });
+    if (lockErr || lockRes?.status === 'error') {
+      console.warn('ตั้งค่าล็อกห้องไม่สำเร็จ:', lockErr?.message || lockRes?.message);
+    }
+  }
   return data;
 }
 
@@ -82,9 +93,22 @@ export async function cancelPvpRoom(roomId) {
   return data;
 }
 
-export async function joinPvpRoom(roomCode) {
-  const { data, error } = await supabase.rpc('rpc_tcg_pvp_join_room_paid', { p_room_code: roomCode });
-  if (error) throw new Error(error.message);
+export async function joinPvpRoom(roomCode, passcode = '') {
+  const cleanCode = String(roomCode || '').trim().toUpperCase();
+  const cleanPass = String(passcode || '').trim();
+  const { data, error } = await supabase.rpc('rpc_tcg_pvp_join_room_locked', {
+    p_room_code: cleanCode,
+    p_passcode: cleanPass
+  });
+  if (error) {
+    if (!cleanPass && String(error.message || '').includes('rpc_tcg_pvp_join_room_locked')) {
+      const fb = await supabase.rpc('rpc_tcg_pvp_join_room_paid', { p_room_code: cleanCode });
+      if (fb.error) throw new Error(fb.error.message);
+      if (fb.data.status !== 'success') throw new Error(fb.data.message);
+      return fb.data;
+    }
+    throw new Error(error.message);
+  }
   if (data.status !== 'success') throw new Error(data.message);
   return data;
 }

@@ -133,31 +133,41 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
         ` : '')}
 
         <div class="dungeon-panel">
-          <h4 style="color:var(--spore-cyan); margin-bottom:10px;">เข้าร่วมด้วยรหัสห้อง (Room Code)</h4>
-          <div style="display:flex; gap:10px; max-width:420px;">
-            <input type="text" id="pvp-join-code" class="dungeon-input font-num" placeholder="เช่น DUEL-A1B2" style="text-transform:uppercase;" />
+          <h4 style="color:var(--spore-cyan); margin-bottom:10px;">เข้าร่วมด้วยรหัสห้อง / ห้องส่วนตัว (Room Code)</h4>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; max-width:560px;">
+            <input type="text" id="pvp-join-code" class="dungeon-input font-num" placeholder="รหัสห้อง เช่น DUEL-A1B2" style="flex:1.4; min-width:160px; text-transform:uppercase;" />
+            <input type="password" id="pvp-join-pass" class="dungeon-input font-num" placeholder="รหัสผ่านห้อง (ถ้ามี)" style="flex:1; min-width:140px;" />
             <button class="btn-arcane" id="btn-pvp-join-code" style="flex-shrink:0;" ${!canEnterPvp ? 'disabled' : ''}>เข้าร่วม</button>
           </div>
         </div>
 
         <div class="dungeon-panel">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <h4 style="color:#fff;">ห้องที่เปิดรอคู่ต่อสู้ขณะนี้ (${waitingRooms.length})</h4>
+            <h4 style="color:#fff;">ห้องที่เปิดรอคู่ต่อสู้ขณะนี้ (${waitingRooms.filter((r) => !r.is_private || r.host_id === profile.id).length})</h4>
             <span class="badge-arcane badge-cyan">Live Sync</span>
           </div>
           <div style="display:grid; gap:10px;">
-            ${waitingRooms.length === 0 ? '<p style="text-align:center; color:var(--text-muted); padding:16px;">ยังไม่มีห้องที่เปิดรอ กด "สร้างห้องท้าดวล" ด้านบนได้เลย!</p>' :
-              waitingRooms.map((r) => `
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(7,10,16,0.65); border:1px solid var(--border-arcane); border-radius:12px; padding:12px 14px;">
+            ${(() => {
+              const visibleRooms = waitingRooms.filter((r) => !r.is_private || r.host_id === profile.id);
+              if (visibleRooms.length === 0) {
+                return '<p style="text-align:center; color:var(--text-muted); padding:16px;">ยังไม่มีห้องสาธารณะที่เปิดรอ กด "สร้างห้องท้าดวล" ด้านบนได้เลย!</p>';
+              }
+              return visibleRooms.map((r) => `
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(7,10,16,0.65); border:1px solid ${r.is_locked ? 'rgba(245,158,11,0.45)' : 'var(--border-arcane)'}; border-radius:12px; padding:12px 14px;">
                   <div>
-                    <b class="font-num" style="color:var(--arcane-gold-light); font-size:1rem;">${r.room_code}</b>
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                      <b class="font-num" style="color:var(--arcane-gold-light); font-size:1rem;">${r.room_code}</b>
+                      ${r.is_locked ? `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">${iconHtml('lock', 11)} ล็อกรหัสผ่าน</span>` : ''}
+                      ${r.is_private ? `<span class="badge-arcane badge-violet" style="font-size:0.65rem;">ห้องส่วนตัว</span>` : ''}
+                    </div>
                     <div style="font-size:0.78rem; color:var(--text-secondary);">ผู้สร้างห้อง: <b>${escapeHtml(r.game_state?.hostName || 'นักผจญภัย')}</b></div>
                   </div>
-                  <button class="btn-arcane" style="padding:7px 14px; font-size:0.8rem;" ${!canEnterPvp || r.host_id === profile.id ? 'disabled' : ''} data-join-code="${r.room_code}">
-                    ${r.host_id === profile.id ? 'ห้องของคุณ' : `ท้าดวลเลย! (${PVP_ENTRY_MTC.toLocaleString()} MTC · ${PVP_ENTRY_ENERGY}⚡)`}
+                  <button class="btn-arcane" style="padding:7px 14px; font-size:0.8rem;" ${!canEnterPvp || r.host_id === profile.id ? 'disabled' : ''} data-join-code="${r.room_code}" data-locked="${Boolean(r.is_locked)}">
+                    ${r.host_id === profile.id ? 'ห้องของคุณ' : (r.is_locked ? `${iconHtml('key-round', 13)} ใส่รหัสเพื่อท้าดวล` : `ท้าดวลเลย! (${PVP_ENTRY_MTC.toLocaleString()} MTC · ${PVP_ENTRY_ENERGY}⚡)`)}
                   </button>
                 </div>
-              `).join('')}
+              `).join('');
+            })()}
           </div>
         </div>
       </div>
@@ -172,11 +182,31 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
 
     document.getElementById('btn-pvp-create').onclick = async () => {
       const conf = await Swal.fire({
-        title: 'ยืนยันสร้างห้องท้าดวล PvP?',
-        html: `ใช้ค่าสร้างห้อง <b style="color:#2dd4bf;">${PVP_ENTRY_MTC.toLocaleString()} MTC</b> และ <b style="color:#f59e0b;">${PVP_ENTRY_ENERGY} พลังงาน</b><br><span style="font-size:0.78rem; color:#94a3b8;">(หากยกเลิกห้องก่อนมีคู่ต่อสู้เข้ามา ระบบจะคืนให้ครบ 100%)</span>`,
+        title: 'สร้างห้องท้าดวล PvP',
+        width: 'min(94vw, 460px)',
+        html: `
+          <div style="text-align:left; font-size:0.82rem; display:grid; gap:10px;">
+            <div style="text-align:center;">
+              ใช้ค่าสร้างห้อง <b style="color:#2dd4bf;">${PVP_ENTRY_MTC.toLocaleString()} MTC</b> และ <b style="color:#f59e0b;">${PVP_ENTRY_ENERGY} พลังงาน</b><br>
+              <span style="font-size:0.74rem; color:#94a3b8;">(หากยกเลิกห้องก่อนมีคู่ต่อสู้เข้ามา ระบบจะคืนให้ครบ 100%)</span>
+            </div>
+            <label style="display:flex; align-items:center; gap:8px; background:rgba(7,10,16,0.7); padding:9px 12px; border-radius:10px; border:1px solid var(--border-arcane); cursor:pointer;">
+              <input type="checkbox" id="pvp-create-private" style="width:17px; height:17px; accent-color:#8b5cf6;" />
+              <span><b>สร้างเป็นห้องส่วนตัว</b> (ซ่อนจากล็อบบี้ ส่ง Room Code ให้เพื่อนเข้า)</span>
+            </label>
+            <div>
+              <label style="color:var(--arcane-gold-light); display:block; margin-bottom:4px;">ตั้งรหัสผ่านเข้าห้อง (ไม่บังคับ — เว้นว่างได้)</label>
+              <input type="text" id="pvp-create-pass" class="dungeon-input font-num" maxlength="16" placeholder="เช่น 1234 หรือ FRIEND" />
+            </div>
+          </div>
+        `,
         showCancelButton: true,
         confirmButtonText: 'ยืนยันสร้างห้อง',
-        confirmButtonColor: '#f59e0b'
+        confirmButtonColor: '#f59e0b',
+        preConfirm: () => ({
+          isPrivate: document.getElementById('pvp-create-private').checked,
+          passcode: document.getElementById('pvp-create-pass').value.trim()
+        })
       });
       if (!conf.isConfirmed) return;
 
@@ -185,7 +215,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       cleanupSubscriptions();
       try {
         const room = await withLoader(async () => {
-          const res = await createPvpRoom();
+          const res = await createPvpRoom(conf.value);
           return await fetchRoomById(res.room_id);
         });
         if (room) enterRoomSession(room);
@@ -196,14 +226,32 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       }
     };
 
-    const doJoin = async (code) => {
+    const doJoin = async (code, presetPass = '', needsPassPrompt = false) => {
       if (!code) return Swal.fire('แจ้งเตือน', 'กรุณากรอกรหัสห้อง', 'warning');
       const conf = await Swal.fire({
-        title: `เข้าร่วมดวลห้อง ${code.toUpperCase()}?`,
-        html: `ใช้ค่าเข้าร่วม <b style="color:#2dd4bf;">${PVP_ENTRY_MTC.toLocaleString()} MTC</b> และ <b style="color:#f59e0b;">${PVP_ENTRY_ENERGY} พลังงาน</b>`,
+        title: `เข้าร่วมดวลห้อง ${code.toUpperCase()}`,
+        html: `
+          <div style="font-size:0.84rem; display:grid; gap:10px;">
+            <div>ใช้ค่าเข้าร่วม <b style="color:#2dd4bf;">${PVP_ENTRY_MTC.toLocaleString()} MTC</b> และ <b style="color:#f59e0b;">${PVP_ENTRY_ENERGY} พลังงาน</b></div>
+            ${needsPassPrompt ? `
+              <div style="text-align:left;">
+                <label style="font-size:0.78rem; color:#fcd34d; display:block; margin-bottom:4px;">ห้องนี้ตั้งรหัสผ่านไว้ กรุณากรอกรหัสผ่าน:</label>
+                <input type="password" id="pvp-modal-pass" class="dungeon-input font-num" placeholder="รหัสผ่านห้อง..." value="${escapeAttr(presetPass)}" />
+              </div>
+            ` : `<input type="hidden" id="pvp-modal-pass" value="${escapeAttr(presetPass)}" />`}
+          </div>
+        `,
         showCancelButton: true,
         confirmButtonText: 'ยืนยันเข้าร่วมดวล!',
-        confirmButtonColor: '#2dd4bf'
+        confirmButtonColor: '#2dd4bf',
+        preConfirm: () => {
+          const passVal = document.getElementById('pvp-modal-pass')?.value?.trim() || '';
+          if (needsPassPrompt && !passVal) {
+            Swal.showValidationMessage('กรุณากรอกรหัสผ่านเข้าห้อง');
+            return false;
+          }
+          return passVal;
+        }
       });
       if (!conf.isConfirmed) return;
 
@@ -212,7 +260,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       cleanupSubscriptions();
       try {
         const room = await withLoader(async () => {
-          const res = await joinPvpRoom(code);
+          const res = await joinPvpRoom(code, conf.value);
           return await fetchRoomById(res.room_id);
         });
         if (room) enterRoomSession(room);
@@ -223,9 +271,13 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       }
     };
 
-    document.getElementById('btn-pvp-join-code').onclick = () => doJoin(document.getElementById('pvp-join-code').value.trim());
+    document.getElementById('btn-pvp-join-code').onclick = () => doJoin(
+      document.getElementById('pvp-join-code').value.trim(),
+      document.getElementById('pvp-join-pass').value.trim(),
+      false
+    );
     containerEl.querySelectorAll('[data-join-code]').forEach((b) => {
-      b.onclick = () => doJoin(b.dataset.joinCode);
+      b.onclick = () => doJoin(b.dataset.joinCode, '', b.dataset.locked === 'true');
     });
   }
 
@@ -405,6 +457,10 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           <div class="dungeon-panel dungeon-panel-gold fade-in" style="text-align:center; padding:34px 20px;">
             <div style="color:var(--spore-cyan); margin-bottom:8px;">${iconHtml('radio', 36)}</div>
             <h3 style="color:#fff;">กำลังรอคู่ต่อสู้เข้าร่วมห้อง...</h3>
+            <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin-top:6px;">
+              ${room.is_private ? `<span class="badge-arcane badge-violet">${iconHtml('eye-off', 12)} ห้องส่วนตัว (ซ่อนจากล็อบบี้)</span>` : ''}
+              ${room.is_locked ? `<span class="badge-arcane badge-gold">${iconHtml('lock', 12)} ล็อกรหัสผ่านแล้ว</span>` : ''}
+            </div>
             <div class="pvp-room-code-box">${room.room_code}</div>
             <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:16px;">
               ส่งรหัสห้องนี้ให้เพื่อนกรอกเข้าร่วม (หน้าจอจะเริ่มต่อสู้ให้อัตโนมัติทันทีที่เพื่อนเข้ามา)

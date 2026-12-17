@@ -34,7 +34,7 @@ export function renderStudentHomeTab(containerEl, { profile, rpg, news, latestEv
 
   const statItems = [
     { label: 'พลังงาน', short: 'ENG', val: Number(rpg.energy || 0), icon: 'zap', color: '#f59e0b', bar: 'linear-gradient(90deg, #f59e0b, #fde047)' },
-    { label: 'ความรู้', short: 'KNW', val: Number(rpg.knowledge || 0), icon: 'brain', color: '#38bdf8', bar: 'linear-gradient(90deg, #0284c7, #38bdf8)' },
+    { label: 'ความรู้', short: 'KNW', val: Number(rpg.knowledge || 0), icon: 'book-open', color: '#38bdf8', bar: 'linear-gradient(90deg, #0284c7, #38bdf8)' },
     { label: 'ความสุข', short: 'HAP', val: Number(rpg.happiness || 0), icon: 'smile', color: '#10b981', bar: 'linear-gradient(90deg, #059669, #34d399)' },
     { label: 'เครดิต', short: 'CRD', val: Number(rpg.credit || 0), icon: 'briefcase', color: '#a78bfa', bar: 'linear-gradient(90deg, #7c3aed, #c4b5fd)' },
     { label: 'โชค', short: 'LCK', val: Number(rpg.luck || 0), icon: 'clover', color: '#2dd4bf', bar: 'linear-gradient(90deg, #0d9488, #5eead4)' }
@@ -911,7 +911,7 @@ async function openEditProfileModal(profile, onReload) {
 async function openUpgradeStatsModal(maxPts, onReload) {
   const fields = [
     { id: 'upg-energy', label: 'พลังงาน (+1)', icon: 'zap', color: '#f59e0b' },
-    { id: 'upg-knowledge', label: 'ความรู้ (+1)', icon: 'brain', color: '#38bdf8' },
+    { id: 'upg-knowledge', label: 'ความรู้ (+1)', icon: 'book-open', color: '#38bdf8' },
     { id: 'upg-happiness', label: 'ความสุข (+1)', icon: 'smile', color: '#10b981' },
     { id: 'upg-credit', label: 'เครดิต (+1)', icon: 'briefcase', color: '#a78bfa' },
     { id: 'upg-luck', label: 'โชค (+1)', icon: 'clover', color: '#2dd4bf' },

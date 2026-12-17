@@ -95,8 +95,13 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
     const url = normalizeCardArtUrl(PACK_COVER_IMAGE_URL);
     const fb = getCardArtFallbackUrl(PACK_COVER_IMAGE_URL);
     if (url) {
-      return `<img src="${url}" data-fb="${fb}" referrerpolicy="no-referrer" alt="Math TCG Pack" class="pack-custom-img"
-                   onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />`;
+      return `
+        <div class="pack-foil-frame">
+          <img src="${url}" data-fb="${fb}" referrerpolicy="no-referrer" alt="Math TCG Pack" class="pack-custom-img"
+               onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />
+          <div class="pack-live-glint" id="pack-live-glint"></div>
+        </div>
+      `;
     }
     return `
       <div class="pack-default-art">
@@ -164,46 +169,82 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
         <div class="pack-stage-center">
           <div class="pack-header-hint">
             <h2 class="font-display" style="color:var(--arcane-gold-light);">BOOSTER PACK SUMMON</h2>
-            <p style="font-size:0.84rem; color:var(--text-secondary);">ลากกรรไกรจากซ้ายไปขวาตามรอยปรุ หรือกดปุ่มด้านล่างเพื่อตัดเปิดซอง</p>
+            <p style="font-size:0.84rem; color:var(--text-secondary);">ลากรอยฉีกฟอยล์จากซ้ายไปขวาให้สุด เพื่อเปิดผนึกซองการ์ด!</p>
           </div>
 
-          <div class="pack-wrapper pro-pack-wrapper" id="pack-interactive-wrap">
-            <div class="pack-light-burst" id="pack-light-burst"></div>
-            <div class="pack-top-cap-piece" id="pack-top-cap"></div>
-            ${renderPackBodyHtml()}
-
-            <!-- แถบรอยปรุ + กรรไกรตัดซอง -->
-            <div class="pack-scissor-track" id="pack-scissor-track">
-              <div class="pack-cut-line"></div>
-              <div class="pack-cut-fill" id="pack-cut-fill"></div>
-              <div class="pack-scissor-sparks" id="pack-scissor-sparks"></div>
-              <div class="pack-scissor-handle" id="pack-scissor-handle">
-                ${iconHtml('scissors', 18)}
+          <div class="pack-3d-tilt-stage" id="pack-3d-tilt-stage">
+            <div class="pack-wrapper pro-pack-wrapper" id="pack-interactive-wrap">
+              <div class="pack-god-rays" id="pack-god-rays"></div>
+              <div class="pack-light-burst" id="pack-light-burst"></div>
+              <div class="pack-top-cap-piece" id="pack-top-cap">
+                <div class="pack-top-foil-strip"></div>
               </div>
-              <span class="pack-cut-hint font-th">รูดกรรไกรตัดซอง &rsaquo;&rsaquo;</span>
+              <div class="pack-tear-gap-glow" id="pack-tear-gap-glow"></div>
+              ${renderPackBodyHtml()}
+
+              <!-- รอยฉีกซองฟอยล์แบบมีแสงทะลุรอยขาด -->
+              <div class="pack-scissor-track" id="pack-scissor-track">
+                <div class="pack-cut-line"></div>
+                <div class="pack-cut-fill" id="pack-cut-fill"></div>
+                <div class="pack-scissor-sparks" id="pack-scissor-sparks"></div>
+                <div class="pack-scissor-handle" id="pack-scissor-handle">
+                  ${iconHtml('scissors', 17)}
+                </div>
+                <span class="pack-cut-hint font-th">รูดฉีกซองฟอยล์ &rsaquo;&rsaquo;</span>
+              </div>
             </div>
           </div>
 
           <div style="display:flex; gap:10px; margin-top:18px; flex-wrap:wrap; justify-content:center;">
-            <button class="btn-gold" id="btn-rip-pack-now">${iconHtml('scissors', 17)} ตัดซองเปิดเลย!</button>
+            <button class="btn-gold" id="btn-rip-pack-now">${iconHtml('scissors', 17)} ฉีกซองเปิดเลย!</button>
             <button class="btn-ghost" id="btn-skip-to-summary">${iconHtml('fast-forward', 16)} ข้ามไปดูผลทั้งหมด</button>
           </div>
         </div>
       `;
       refreshIcons();
 
+      const tiltStage = document.getElementById('pack-3d-tilt-stage');
       const wrap = document.getElementById('pack-interactive-wrap');
       const track = document.getElementById('pack-scissor-track');
       const handle = document.getElementById('pack-scissor-handle');
       const fill = document.getElementById('pack-cut-fill');
+      const gapGlow = document.getElementById('pack-tear-gap-glow');
       const sparks = document.getElementById('pack-scissor-sparks');
+      const glint = document.getElementById('pack-live-glint');
+
+      let draggingCut = false;
+
+      // เอียงซอง 3 มิติตามเมาส์/นิ้วเวลาไม่ได้ฉีก
+      tiltStage.addEventListener('pointermove', (e) => {
+        if (draggingCut || stage !== 'sealed') return;
+        const r = wrap.getBoundingClientRect();
+        const nx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+        const ny = ((e.clientY - r.top) / r.height - 0.5) * 2;
+        wrap.style.transform = `rotateY(${(nx * 14).toFixed(1)}deg) rotateX(${(-ny * 10).toFixed(1)}deg)`;
+        if (glint) {
+          glint.style.background = `radial-gradient(circle at ${50 + nx * 35}% ${50 + ny * 35}%, rgba(255,255,255,0.34), transparent 58%)`;
+        }
+      });
+      tiltStage.addEventListener('pointerleave', () => {
+        if (!draggingCut && stage === 'sealed') wrap.style.transform = 'rotateY(0deg) rotateX(0deg)';
+      });
 
       const updateCutProgress = (pct) => {
         const clamped = Math.max(0, Math.min(100, pct));
         handle.style.left = `calc(${clamped}% - 18px)`;
         fill.style.width = `${clamped}%`;
+        if (gapGlow) {
+          gapGlow.style.width = `${clamped}%`;
+          gapGlow.style.opacity = clamped > 3 ? String(Math.min(1, 0.35 + clamped / 100)) : '0';
+        }
         sparks.style.left = `${clamped}%`;
         sparks.style.opacity = clamped > 4 && clamped < 98 ? '1' : '0';
+        // สั่นเบา ๆ ตามแรงฉีก
+        if (clamped > 6 && clamped < 100) {
+          const jx = ((Math.random() - 0.5) * 3).toFixed(1);
+          const jy = ((Math.random() - 0.5) * 2).toFixed(1);
+          wrap.style.transform = `translate(${jx}px, ${jy}px) rotate(${(clamped * 0.04).toFixed(2)}deg)`;
+        }
       };
 
       const finishSlice = () => {
@@ -211,30 +252,29 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
         stage = 'ripping';
         playSfx('packOpen');
         updateCutProgress(100);
+        wrap.style.transform = '';
         wrap.classList.add('is-sliced-open');
         setTimeout(() => {
           stage = 'stack';
           currentIdx = 0;
           isCurrentRevealed = false;
           renderStage();
-        }, 950);
+        }, 1050);
       };
 
       const autoAnimateSlice = () => {
         if (stage !== 'sealed') return;
         let p = 0;
         const timer = setInterval(() => {
-          p += 7;
+          p += 6;
           updateCutProgress(p);
           if (p >= 100) {
             clearInterval(timer);
             finishSlice();
           }
-        }, 24);
+        }, 22);
       };
 
-      // Drag Scissor Interaction
-      let draggingCut = false;
       track.addEventListener('pointerdown', (e) => {
         if (stage !== 'sealed') return;
         draggingCut = true;
@@ -247,7 +287,7 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
         const rect = track.getBoundingClientRect();
         const pct = ((e.clientX - rect.left) / rect.width) * 100;
         updateCutProgress(pct);
-        if (pct >= 84) {
+        if (pct >= 82) {
           draggingCut = false;
           finishSlice();
         }
@@ -255,7 +295,10 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
       const stopCutDrag = () => {
         if (!draggingCut) return;
         draggingCut = false;
-        if (stage === 'sealed') updateCutProgress(0);
+        if (stage === 'sealed') {
+          wrap.style.transform = '';
+          updateCutProgress(0);
+        }
       };
       track.addEventListener('pointerup', stopCutDrag);
       track.addEventListener('pointercancel', stopCutDrag);
@@ -274,6 +317,7 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
       const artUrl = normalizeCardArtUrl(card.art_url);
       const backUrl = normalizeCardArtUrl(CARD_BACK_IMAGE_URL);
       const backFb = getCardArtFallbackUrl(CARD_BACK_IMAGE_URL);
+      const isHighRare = ['SR', 'UR'].includes(card.rarity);
 
       overlay.innerHTML = `
         <div class="pack-stage-center">
@@ -284,19 +328,20 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
             </button>
           </div>
 
-          <div class="stack-stage-box pre-aura-${card.rarity}">
+          <div class="stack-stage-box pre-aura-${card.rarity} ${isCurrentRevealed && isHighRare ? `is-rarity-impact-${card.rarity}` : ''}">
+            ${isCurrentRevealed && isHighRare ? `<div class="reveal-rarity-callout font-display is-${card.rarity}">${card.rarity === 'UR' ? '✦ ULTRA RARE! ✦' : '★ SUPER RARE! ★'}</div>` : ''}
             ${remCount >= 2 ? '<div class="stack-depth-card depth-2"></div>' : ''}
             ${remCount >= 1 ? '<div class="stack-depth-card depth-1"></div>' : ''}
 
-            <!-- ชั้นแง้มดู -->
+            <!-- ชั้นแง้มลุ้นความแรร์ด้วยแสงสีจริงของการ์ด -->
             <div class="stack-peek-underlayer tcg-color-${card.color} rarity-glow-${card.rarity}">
               <div class="peek-top-strip">
                 <span class="tcg-rarity-badge tcg-rarity-${card.rarity}">${card.rarity}</span>
-                <span style="font-size:0.72rem; color:var(--text-secondary);">ปัดขึ้นอีกเพื่อเปิด!</span>
+                <span style="font-size:0.72rem; color:var(--text-secondary);">ลุ้นระดับการ์ด!</span>
               </div>
               <div class="peek-blur-body">
                 ${artUrl ? `<img src="${artUrl}" class="peek-blur-img" alt="" />` : ''}
-                <div class="peek-mystery-mask">${iconHtml('eye', 28)}<span>กำลังแง้มดูการ์ด...</span></div>
+                <div class="peek-mystery-mask">${iconHtml('sparkles', 30)}<span>ปล่อยมือหรือกดเปิดได้เลย!</span></div>
               </div>
             </div>
 
@@ -307,8 +352,8 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
                     <img src="${backUrl}" data-fb="${backFb}" alt="Card Back" referrerpolicy="no-referrer"
                          style="width:100%; height:100%; object-fit:cover; display:block;"
                          onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />
-                    <div style="position:absolute; left:10px; right:10px; bottom:10px; background:rgba(7,10,16,0.85); backdrop-filter:blur(6px); border:1px solid rgba(45,212,191,0.45); border-radius:10px; padding:6px 8px; font-size:0.72rem; color:#e2e8f0; text-align:center;">
-                      ${iconHtml('arrow-up', 13)} ลากขึ้นเพื่อแง้ม · แตะเพื่อพลิกเปิด
+                    <div class="pack-peel-hint-bar">
+                      ${iconHtml('arrow-up', 13)} ลากขึ้นเพื่อแง้มลุ้นขอบแสง · แตะเพื่อเปิด!
                     </div>
                   </div>
                 ` : `
@@ -316,7 +361,7 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
                     <div class="card-back-ring">${iconHtml('compass', 40)}</div>
                     <div class="font-display" style="font-size:1.1rem; color:#fcd34d; letter-spacing:2px;">MATH TCG</div>
                     <div style="font-size:0.74rem; color:#94a3b8; margin-top:8px;">
-                      ${iconHtml('arrow-up', 14)} ลากขึ้นเพื่อแง้ม · แตะเพื่อพลิกเปิด
+                      ${iconHtml('arrow-up', 14)} ลากขึ้นเพื่อแง้ม · แตะเพื่อเปิด!
                     </div>
                   </div>
                 `}
@@ -349,7 +394,7 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
         playSfx('reveal', card.rarity);
         activeCardEl.style.transform = '';
         activeCardEl.classList.add('is-flipped', `reveal-burst-${card.rarity}`);
-        setTimeout(() => renderStage(), 460);
+        setTimeout(() => renderStage(), 480);
       };
 
       const nextCard = () => {
@@ -392,8 +437,8 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
           if (!isDragging) return;
           const dy = e.clientY - startY;
           movedDist = Math.abs(dy);
-          const clampedUp = Math.max(-150, Math.min(10, dy));
-          const tilt = Math.min(20, Math.max(0, -clampedUp * 0.14));
+          const clampedUp = Math.max(-165, Math.min(12, dy));
+          const tilt = Math.min(24, Math.max(0, -clampedUp * 0.16));
           activeCardEl.style.transform = `translateY(${clampedUp}px) rotateX(${tilt}deg)`;
         });
 
@@ -402,7 +447,7 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
           isDragging = false;
           const dy = e.clientY - startY;
           activeCardEl.style.transition = 'transform 0.35s cubic-bezier(0.16, 1, 0.3, 1)';
-          if (dy <= -95 || movedDist < 8) revealNow();
+          if (dy <= -90 || movedDist < 8) revealNow();
           else activeCardEl.style.transform = 'translateY(0px) rotateX(0deg)';
         };
 

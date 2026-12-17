@@ -5,7 +5,7 @@ import { getAssignmentsForStudent, submitAssignmentToDriveAndDb, performDailyChe
 import { prepareUploadPayload } from '../../lib/imageUtils.js';
 import { escapeHtml, escapeAttr, safeHref } from '../../lib/sanitize.js';
 import { playSfx } from '../../lib/soundFx.js';
-import { openCheckinModal, openSpecialWorkModal } from './studentQuickModals.js';
+import { openCheckinModal, openSpecialWorkModal, launchCheckinCelebration } from './studentQuickModals.js';
 
 let midChartInst = null;
 let finChartInst = null;
@@ -260,6 +260,7 @@ export async function renderStudentAcademicTab(containerEl, { profile, scores, c
               const imgSrc = done ? '/ui/chest-open.png' : '/ui/chest-closed.png';
               return `
                 <div class="acad-chest-node ${done ? 'is-done' : (nextMilestone ? 'is-ready' : '')}" ${nextMilestone ? 'data-quick-checkin="1"' : ''} title="วันที่ ${d}">
+                  ${nextMilestone ? '<span class="acad-chest-ready-pill">รับ!</span>' : ''}
                   <div class="acad-chest-art-wrap">
                     <img src="${imgSrc}" alt="Chest ${d}" class="acad-chest-img"
                          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
@@ -338,7 +339,11 @@ export async function renderStudentAcademicTab(containerEl, { profile, scores, c
     try {
       const res = await performDailyCheckin();
       document.getElementById('global-loader').style.display = 'none';
+      const claimedDay = curDay >= 30 ? 1 : curDay + 1;
+      const isBonusDay = claimedDay === 30 || claimedDay % 5 === 0;
       playSfx('coin');
+      if (isBonusDay) setTimeout(() => playSfx('victory'), 140);
+      launchCheckinCelebration(isBonusDay);
       await Swal.fire('เช็คอินสำเร็จ', res.message, 'success');
       onReload();
     } catch (err) {

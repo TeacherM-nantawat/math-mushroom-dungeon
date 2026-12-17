@@ -212,7 +212,7 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
           <thead>
             <tr>
               <th><input type="checkbox" id="chk-all-stu" /></th>
-              <th>Member ID / ชื่อ</th><th>ชั้น</th><th>เกรด</th><th>Net Worth</th><th><span style="display:inline-flex;align-items:center;gap:4px;"><span style="color:#f59e0b;">${iconHtml('zap', 14)}</span>/<span style="color:#38bdf8;">${iconHtml('brain', 14)}</span>/<span style="color:#10b981;">${iconHtml('smile', 14)}</span>/<span style="color:#a78bfa;">${iconHtml('briefcase', 14)}</span>/<span style="color:#2dd4bf;">${iconHtml('clover', 14)}</span></span></th><th>จัดการ</th>
+              <th>Member ID / ชื่อ</th><th>ชั้น</th><th>เกรด</th><th>Net Worth</th><th><span style="display:inline-flex;align-items:center;gap:4px;"><span style="color:#f59e0b;">${iconHtml('zap', 14)}</span>/<span style="color:#38bdf8;">${iconHtml('book-open', 14)}</span>/<span style="color:#10b981;">${iconHtml('smile', 14)}</span>/<span style="color:#a78bfa;">${iconHtml('briefcase', 14)}</span>/<span style="color:#2dd4bf;">${iconHtml('clover', 14)}</span></span></th><th>จัดการ</th>
             </tr>
           </thead>
           <tbody id="adm-stu-tbody"></tbody>

@@ -59,7 +59,7 @@ export async function renderStudentRankTab(containerEl, { profile, onSwitchTab =
           ${buildCard('1. เศรษฐีเงินฝากธนาคาร', 'landmark', '#38bdf8', lb.bank, ' MTB', 'money')}
           ${buildCard('2. นักลงทุนมือทอง', 'trending-up', '#ec4899', lb.invest, ' MTB', 'money')}
           ${buildCard('3. มหาเศรษฐี Net Worth', 'gem', '#10b981', lb.netWorth, ' MTB', 'money')}
-          ${buildCard('4. อัจฉริยะประจำห้อง (ความรู้)', 'brain', '#60a5fa', lb.knowledge, '', 'stat')}
+          ${buildCard('4. อัจฉริยะประจำห้อง (ความรู้)', 'book-open', '#60a5fa', lb.knowledge, '', 'stat')}
           ${buildCard('5. ผู้เปี่ยมสุข (ความสุข)', 'smile', '#fcd34d', lb.happiness, '', 'stat')}
           ${buildCard('6. ผู้ทรงอิทธิพล (เครดิต)', 'briefcase', '#a78bfa', lb.credit, '', 'stat')}
           ${buildCard('7. ลูกรักโชคชะตา (โชค)', 'clover', '#2dd4bf', lb.luck, '', 'stat')}

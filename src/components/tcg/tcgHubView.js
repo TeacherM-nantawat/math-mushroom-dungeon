@@ -9,20 +9,25 @@ import { renderTcgMarketPane } from './tcgMarketView.js';
 import { renderMathWorldClassPane } from './mathWorldClassView.js';
 import { openInteractivePackModal, normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
 import { escapeHtml } from '../../lib/sanitize.js';
-import { isSfxMuted, toggleSfxMuted, syncAllSfxButtons } from '../../lib/soundFx.js';
+import { playSfx, isSfxMuted, toggleSfxMuted, syncAllSfxButtons } from '../../lib/soundFx.js';
 import { maybeShowTcgOnboarding, openTcgTourModal } from '../student/onboardingGuide.js';
+import { launchCheckinCelebration } from '../student/studentQuickModals.js';
 
 let activeTcgSubTab = 'hub';
-onSessionReset(() => { activeTcgSubTab = 'hub'; });
+let deckBackTarget = 'hub';
+onSessionReset(() => {
+  activeTcgSubTab = 'hub';
+  deckBackTarget = 'hub';
+});
 
 const TCG_LEVEL_MILESTONES = [
-  { level: 2, title: 'นักดวลฝึกหัด', rewardText: '2,000 MTC + การ์ดสุ่ม UC ขึ้นไป 3 ใบ' },
-  { level: 3, title: 'ผู้ท้าชิงแห่งโถง', rewardText: '3,500 MTC + พอยต์สเตตัสโลกจริง +2' },
-  { level: 5, title: 'นักวางแผนตัวจริง', rewardText: '6,000 MTC + ค่าโชค +2 + การ์ดสุ่ม R ขึ้นไป 5 ใบ' },
-  { level: 7, title: 'จอมเวทคณิตศาสตร์', rewardText: '10,000 MTC + พอยต์สเตตัส +3 + การ์ด SR ขึ้นไป 2 ใบ' },
-  { level: 10, title: 'ปรมาจารย์สำรับ', rewardText: '20,000 MTC + เครดิต +5 + การ์ด SR ขึ้นไป 5 ใบ' },
-  { level: 15, title: 'ตำนานแห่งดันเจี้ยน', rewardText: '35,000 MTC + พอยต์สเตตัส +5 + การ์ด UR 2 ใบ' },
-  { level: 20, title: 'ราชันย์ Math World', rewardText: '50,000 MTC + ความสุข +10 + การ์ด UR 5 ใบ' }
+  { level: 2,  title: 'นักดวลฝึกหัด',       icon: 'shield',        img: '', accent: '#38bdf8', mtc: '2,000 MTC',  stat: null,               statIcon: null,        statColor: null,      cards: { rarity: 'UC', text: 'การ์ด UC+ ×3' } },
+  { level: 3,  title: 'ผู้ท้าชิงแห่งโถง',  icon: 'swords',        img: '', accent: '#34d399', mtc: '3,500 MTC',  stat: '+2 พอยต์อัปเกรด', statIcon: 'gem',       statColor: '#38bdf8', cards: null },
+  { level: 5,  title: 'นักวางแผนตัวจริง',  icon: 'compass',       img: '', accent: '#2dd4bf', mtc: '6,000 MTC',  stat: '+2 ค่าโชค',        statIcon: 'clover',    statColor: '#2dd4bf', cards: { rarity: 'R',  text: 'การ์ด R+ ×5' } },
+  { level: 7,  title: 'จอมเวทคณิตศาสตร์', icon: 'wand-sparkles', img: '', accent: '#a78bfa', mtc: '10,000 MTC', stat: '+3 พอยต์อัปเกรด', statIcon: 'gem',       statColor: '#38bdf8', cards: { rarity: 'SR', text: 'การ์ด SR+ ×2' } },
+  { level: 10, title: 'ปรมาจารย์สำรับ',    icon: 'medal',         img: '', accent: '#c084fc', mtc: '20,000 MTC', stat: '+5 เครดิต',        statIcon: 'briefcase', statColor: '#a78bfa', cards: { rarity: 'SR', text: 'การ์ด SR+ ×5' } },
+  { level: 15, title: 'ตำนานแห่งดันเจี้ยน', icon: 'flame',         img: '', accent: '#fb923c', mtc: '35,000 MTC', stat: '+5 พอยต์อัปเกรด', statIcon: 'gem',       statColor: '#38bdf8', cards: { rarity: 'UR', text: 'การ์ด UR ×2' } },
+  { level: 20, title: 'ราชันย์ Math World', icon: 'crown',        img: '', accent: '#fcd34d', mtc: '50,000 MTC', stat: '+10 ความสุข',      statIcon: 'smile',     statColor: '#34d399', cards: { rarity: 'UR', text: 'การ์ด UR ×5' }, isGrand: true }
 ];
 
 const TOPUP_PACKAGES = [
@@ -198,33 +203,103 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
     };
 
     const openLevelRewardsModal = async () => {
+      const curLv = Number(tcgProfile.tcg_level || 1);
+      const reachedList = TCG_LEVEL_MILESTONES.filter((m) => curLv >= m.level);
+      const curRankTitle = reachedList.length ? reachedList[reachedList.length - 1].title : 'ผู้ถือสำรับฝึกหัด';
+      const nextMilestone = TCG_LEVEL_MILESTONES.find((m) => curLv < m.level) || null;
+      const trackPct = Math.min(100, Math.round((reachedList.length / TCG_LEVEL_MILESTONES.length) * 100));
+
+      const stepperHtml = TCG_LEVEL_MILESTONES.map((m) => {
+        const reached = curLv >= m.level;
+        const claimed = claimedLevels.includes(m.level);
+        const ready = reached && !claimed;
+        return `
+          <div class="lv-step-node ${claimed ? 'is-done' : (ready ? 'is-ready' : (reached ? 'is-done' : ''))}">
+            <span class="lv-step-dot font-num">${claimed ? iconHtml('check', 10) : m.level}</span>
+            <span class="lv-step-lbl font-num">Lv.${m.level}</span>
+          </div>
+        `;
+      }).join('');
+
       const rowsHtml = TCG_LEVEL_MILESTONES.map((m) => {
         const isClaimed = claimedLevels.includes(m.level);
-        const canClaim = Number(tcgProfile.tcg_level) >= m.level && !isClaimed;
+        const canClaim = curLv >= m.level && !isClaimed;
+        const stateCls = isClaimed ? 'is-claimed' : (canClaim ? 'is-ready' : 'is-locked');
+        const lvLeft = Math.max(1, m.level - curLv);
+
+        const crestUrl = normalizeCardArtUrl(m.img);
+        const crestFb = getCardArtFallbackUrl(m.img);
+
         return `
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; background:rgba(7,10,16,0.72); border:1.5px solid ${canClaim ? '#f59e0b' : (isClaimed ? 'rgba(16,185,129,0.35)' : 'var(--border-subtle)')}; margin-bottom:8px; text-align:left;">
-            <div>
-              <div style="display:flex; align-items:center; gap:6px;">
-                <span class="badge-arcane ${canClaim ? 'badge-gold' : (isClaimed ? 'badge-cyan' : 'badge-violet')} font-num">LV.${m.level}</span>
-                <b style="color:#fff; font-size:0.86rem;">${m.title}</b>
+          <div class="lv-milestone-card ${stateCls} ${m.isGrand ? 'is-grand' : ''}">
+            <div class="lv-ms-left">
+              <div class="lv-ms-crest ${stateCls}" style="--ms-accent:${m.accent || '#94a3b8'};">
+                ${crestUrl
+                  ? `<img src="${crestUrl}" data-fb="${crestFb}" referrerpolicy="no-referrer" alt="LV.${m.level}" class="lv-ms-crest-img"
+                          onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='inline-flex';}" />
+                     <span style="display:none; align-items:center;">${iconHtml(m.icon || 'award', 20)}</span>`
+                  : iconHtml(m.icon || 'award', 20)}
+                <span class="font-num">LV.${m.level}</span>
               </div>
-              <div style="font-size:0.75rem; color:${canClaim ? '#fde047' : 'var(--text-secondary)'}; margin-top:3px;">${m.rewardText}</div>
+              <div class="lv-ms-info">
+                <div class="lv-ms-title-row">
+                  <b>${m.title}</b>
+                  ${m.isGrand ? '<span class="badge-arcane badge-gold font-num" style="font-size:0.6rem; padding:1px 7px;">MYTHIC</span>' : ''}
+                </div>
+                <div class="lv-reward-chips">
+                  <span class="lv-chip is-mtc font-num">${iconHtml('coins', 12)} ${m.mtc}</span>
+                  ${m.stat ? `<span class="lv-chip is-stat" ${m.statColor ? `style="color:${m.statColor}; border-color:${m.statColor}66;"` : ''}>${iconHtml(m.statIcon || 'sparkles', 12)} ${m.stat}</span>` : ''}
+                  ${m.cards ? `<span class="lv-chip is-card tcg-rarity-${m.cards.rarity}">${iconHtml('layers', 12)} ${m.cards.text}</span>` : ''}
+                </div>
+              </div>
             </div>
-            <div style="flex-shrink:0;">
+            <div class="lv-ms-action">
               ${isClaimed
-                ? `<span class="badge-arcane badge-cyan">${iconHtml('check', 13)} รับแล้ว</span>`
+                ? `<span class="lv-claimed-pill">${iconHtml('check-circle-2', 14)} รับแล้ว</span>`
                 : (canClaim
-                  ? `<button type="button" class="btn-gold" style="padding:6px 12px; font-size:0.76rem;" data-claim-lv="${m.level}">รับรางวัล!</button>`
-                  : `<span style="font-size:0.72rem; color:var(--text-muted);">ยังไม่ถึง</span>`)}
+                  ? `<button type="button" class="btn-gold lv-claim-btn" data-claim-lv="${m.level}">${iconHtml('gift', 15)} รับรางวัล!</button>`
+                  : `<span class="lv-locked-pill font-num">${iconHtml('lock', 12)} อีก ${lvLeft} เลเวล</span>`)}
             </div>
           </div>
         `;
       }).join('');
 
       await Swal.fire({
-        title: `รางวัลความสำเร็จเลเวล Math World (Lv.${tcgProfile.tcg_level})`,
-        width: 'min(94vw, 620px)',
-        html: `<div style="max-height:56vh; overflow-y:auto; padding-right:4px;">${rowsHtml}</div>`,
+        title: 'หอเกียรติยศ & รางวัลเลเวล Math World',
+        width: 'min(95vw, 660px)',
+        customClass: { popup: 'lv-rewards-swal' },
+        html: `
+          <div class="lv-modal-wrap">
+            <!-- การ์ดสรุประดับปัจจุบัน + EXP + เส้น Stepper -->
+            <div class="lv-hero-banner">
+              <div class="lv-hero-top">
+                <div class="lv-hero-orb font-num">
+                  <small>LEVEL</small>
+                  <b>${curLv}</b>
+                </div>
+                <div class="lv-hero-meta">
+                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <b style="color:#fef3c7; font-size:0.96rem;">${curRankTitle}</b>
+                    ${unclaimedCount > 0 ? `<span class="badge-arcane badge-gold font-num">พร้อมรับ ${unclaimedCount} รางวัล!</span>` : ''}
+                  </div>
+                  <div class="lv-hero-exp-row font-num">
+                    <span>EXP ${tcgProfile.tcg_exp} / ${expNeed}</span>
+                    <span>${nextMilestone ? `เป้าหมายถัดไป: Lv.${nextMilestone.level}` : 'พิชิตครบทุกขั้นแล้ว!'}</span>
+                  </div>
+                  <div class="lv-hero-exp-bar"><div style="width:${expPct}%;"></div></div>
+                </div>
+              </div>
+
+              <div class="lv-stepper-wrap">
+                <div class="lv-stepper-line"><span style="width:${trackPct}%;"></span></div>
+                <div class="lv-stepper-nodes">${stepperHtml}</div>
+              </div>
+            </div>
+
+            <!-- รายการ Milestone ทั้ง 7 ขั้น -->
+            <div class="lv-list-scroll">${rowsHtml}</div>
+          </div>
+        `,
         showConfirmButton: false,
         showCloseButton: true,
         didOpen: () => {
@@ -237,6 +312,8 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
               try {
                 const res = await claimTcgLevelReward(lv);
                 document.getElementById('global-loader').style.display = 'none';
+                playSfx('victory');
+                launchCheckinCelebration(true);
                 const fullCards = (res.awarded_cards || []).map((c) => {
                   if (!c) return null;
                   if (typeof c === 'string') return cardMap[c] || allCards.find((x) => x.card_code === c) || null;
@@ -247,7 +324,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
                 if (fullCards.length > 0) {
                   await Swal.fire({
                     icon: 'success',
-                    title: 'รับรางวัลสำเร็จ!',
+                    title: 'รับรางวัลเลเวลสำเร็จ!',
                     html: `${res.message}<div style="margin-top:8px; color:#fcd34d; font-size:0.84rem;">ได้รับการ์ดโบนัส <b>${fullCards.length} ใบ</b>!</div>`,
                     confirmButtonText: 'ดูหน้าการ์ดที่ได้รับ!',
                     confirmButtonColor: '#f59e0b'
@@ -257,7 +334,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
                     title: `การ์ดรางวัลเลเวล ${lv} (${fullCards.length} ใบ)`
                   });
                 } else {
-                  await Swal.fire({ icon: 'success', title: 'รับรางวัลสำเร็จ!', text: res.message, confirmButtonColor: '#2dd4bf' });
+                  await Swal.fire({ icon: 'success', title: 'รับรางวัลเลเวลสำเร็จ!', text: res.message, confirmButtonColor: '#2dd4bf' });
                   onReload();
                 }
               } catch (err) {
@@ -489,88 +566,134 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
           ` : ''}
 
           <div class="tavern-mw-hub-grid">
-            <!-- ฝั่งซ้าย: ตราประทับสถานะ 4 ด้าน + ปุ่มคลาส/ประวัติ -->
-            <div class="tcg-lobby-menu-col" style="gap:10px;">
-              <div class="tcg-lobby-logo-head" style="justify-content:flex-start;">
-                <span class="font-display tcg-logo-word" style="font-size:clamp(1.3rem, 2.5vw, 2rem);">MATH WORLD</span>
-                <span class="badge-arcane badge-gold font-num" style="font-size:0.66rem;">ARCANE REALM</span>
+            <!-- ฝั่งซ้าย: แผงสถานะนักผจญภัย (กระชับ ไม่ซ้ำซ้อน) -->
+            <div class="tcg-lobby-menu-col mw-status-panel">
+              <div class="mw-logo-bar">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span class="font-display tcg-logo-word" style="font-size:clamp(1.25rem, 2.3vw, 1.85rem);">MATH WORLD</span>
+                  <span class="badge-arcane badge-gold font-num" style="font-size:0.64rem;">ARCANE REALM</span>
+                </div>
+                <button type="button" class="mw-wl-pill font-num" id="btn-tcg-wl-card" title="คลิกเพื่อดูประวัติการต่อสู้">
+                  ${iconHtml('trophy', 13)}
+                  <span style="color:#34d399;">ชนะ ${tcgProfile.wins}</span>
+                  <span style="color:var(--text-muted);">&bull;</span>
+                  <span style="color:#f87171;">แพ้ ${tcgProfile.losses}</span>
+                </button>
               </div>
 
               <div class="tavern-mw-crest-list">
                 <button type="button" class="tavern-mw-crest-item" data-tcgtab="class">
-                  <div class="tavern-mw-crest-diamond" style="color:#fcd34d;">${iconHtml('shield', 18)}</div>
-                  <div style="flex:1; min-width:0;">
-                    <div style="font-size:0.7rem; color:#fcd34d; font-weight:700;">คลาสตัวละคร (แตะเพื่อเปลี่ยน/อัปขั้น)</div>
-                    <b style="font-size:0.88rem; color:#fff;">${tcgProfile.class_selected && playerClass ? `${playerClass.name} (Lv.${tcgProfile.tcg_level})` : 'ยังไม่ได้เลือกคลาส (ฟรี!)'}</b>
+                  <div class="tavern-mw-crest-diamond is-gold" style="color:#fcd34d;">
+                    <img src="/ui/mw-crest-class.png" alt="" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                    <span style="display:none; align-items:center;">${iconHtml('shield', 20)}</span>
                   </div>
-                  <span style="color:#fcd34d;">${iconHtml('chevron-right', 16)}</span>
+                  <div style="flex:1; min-width:0;">
+                    <div class="mw-crest-top">
+                      <span style="font-size:0.7rem; color:#fcd34d; font-weight:700;">คลาสตัวละคร (PvE Buffs)</span>
+                      <span class="mw-crest-action">เปลี่ยน / อัปขั้น &rsaquo;</span>
+                    </div>
+                    <b style="font-size:0.88rem; color:#fff;">${tcgProfile.class_selected && playerClass ? `${playerClass.name} (Tier ${playerClass.tier})` : 'ยังไม่ได้เลือกคลาส (เลือกฟรี!)'}</b>
+                    <div class="mw-crest-sub">
+                      ${tcgProfile.class_selected && playerClass ? `${escapeHtml(playerClass.pve_summary)} &bull; ${escapeHtml(playerClass.econ_summary)}` : 'เลือกคลาสเริ่มต้นเพื่อรับบัฟพลังในดันเจี้ยน'}
+                    </div>
+                  </div>
                 </button>
 
                 <button type="button" class="tavern-mw-crest-item" data-tcgtab="deck">
-                  <div class="tavern-mw-crest-diamond" style="color:#38bdf8; border-color:#38bdf8;">${iconHtml('layers', 18)}</div>
-                  <div style="flex:1; min-width:0;">
-                    <div style="font-size:0.7rem; color:#7dd3fc; font-weight:700;">เด็คที่ใช้งานอยู่ (40 ใบ + Domain)</div>
-                    <b style="font-size:0.86rem; color:#fff;">${activeDeck ? escapeHtml(activeDeck.deck_name) : 'ยังไม่มีเด็ค (กดจัดเด็ค)'}</b>
+                  <div class="tavern-mw-crest-diamond is-cyan" style="color:#38bdf8; border-color:#38bdf8;">
+                    <img src="/ui/mw-crest-deck.png" alt="" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                    <span style="display:none; align-items:center;">${iconHtml('layers', 20)}</span>
                   </div>
-                  <span style="color:#7dd3fc;">${iconHtml('chevron-right', 16)}</span>
-                </button>
-
-                <button type="button" class="tavern-mw-crest-item" data-tcgtab="dungeon">
-                  <div class="tavern-mw-crest-diamond" style="color:#fca5a5; border-color:#f87171;">${iconHtml('castle', 18)}</div>
                   <div style="flex:1; min-width:0;">
-                    <div style="font-size:0.7rem; color:#fca5a5; font-weight:700;">ความคืบหน้าดันเจี้ยน PvE</div>
-                    <b class="font-num" style="font-size:0.86rem; color:#fff;">ปลดล็อกถึงชั้นที่ ${tcgProfile.dungeon_floor} / 10</b>
+                    <div class="mw-crest-top">
+                      <span style="font-size:0.7rem; color:#7dd3fc; font-weight:700;">เด็คหลักที่ใช้งานอยู่</span>
+                      <span class="mw-crest-action" style="color:#7dd3fc;">จัดเด็ค &rsaquo;</span>
+                    </div>
+                    <b style="font-size:0.88rem; color:#fff;">${activeDeck ? escapeHtml(activeDeck.deck_name) : 'ยังไม่มีเด็ค (กดจัดเด็ค)'}</b>
+                    <div class="mw-crest-sub font-num">
+                      ${activeDeck ? `การ์ด ${Array.isArray(activeDeck.cards_json) ? activeDeck.cards_json.reduce((s, it) => s + Number(it.qty || 0), 0) : 0}/40 ใบ &bull; ${escapeHtml(activeDomain?.name || 'พร้อมต่อสู้')}` : 'ต้องจัดเด็คครบ 40 ใบก่อนลงดันเจี้ยน'}
+                    </div>
                   </div>
-                  <span style="color:#fca5a5;">${iconHtml('chevron-right', 16)}</span>
-                </button>
-
-                <button type="button" class="tavern-mw-crest-item" id="btn-tcg-wl-card">
-                  <div class="tavern-mw-crest-diamond" style="color:#34d399; border-color:#34d399;">${iconHtml('trophy', 18)}</div>
-                  <div style="flex:1; min-width:0;">
-                    <div style="font-size:0.7rem; color:#6ee7b7; font-weight:700;">สถิติการต่อสู้ (แตะดูประวัติ)</div>
-                    <b class="font-num" style="font-size:0.86rem;"><span style="color:#34d399;">ชนะ ${tcgProfile.wins}</span> &bull; <span style="color:#f87171;">แพ้ ${tcgProfile.losses}</span></b>
-                  </div>
-                  <span style="color:#6ee7b7;">${iconHtml('chevron-right', 16)}</span>
                 </button>
               </div>
 
-              <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button type="button" class="btn-arcane" id="btn-tcg-open-tour" style="flex:1; padding:7px 12px; font-size:0.78rem;">
-                  ${iconHtml('compass', 15)} สอนเล่นทีละขั้น
+              <!-- หลอดความคืบหน้าดันเจี้ยน (ไม่ซ้ำเป็นปุ่มกับ Story) -->
+              <div class="mw-dun-progress-card">
+                <div class="mw-dun-progress-head font-num">
+                  <span style="display:inline-flex; align-items:center; gap:5px; color:#fca5a5;">${iconHtml('castle', 14)} ความคืบหน้าดันเจี้ยน PvE</span>
+                  <b style="color:#fef08a;">ชั้น ${tcgProfile.dungeon_floor} / 10</b>
+                </div>
+                <div class="mw-dun-progress-track">
+                  <div style="width:${Math.min(100, Math.round((Number(tcgProfile.dungeon_floor || 1) / 10) * 100))}%;"></div>
+                </div>
+              </div>
+
+              <div class="mw-help-row">
+                <button type="button" class="btn-ghost mw-help-btn" id="btn-tcg-open-tour">
+                  ${iconHtml('compass', 14)} สอนเล่นทีละขั้น
                 </button>
-                <button type="button" class="btn-ghost" id="btn-tcg-open-guide" style="flex:1; padding:7px 12px; font-size:0.78rem;">
-                  ${iconHtml('book-open', 15)} คู่มือกติกา
+                <button type="button" class="btn-ghost mw-help-btn" id="btn-tcg-open-guide">
+                  ${iconHtml('book-open', 14)} คู่มือกติกา
                 </button>
               </div>
             </div>
 
-            <!-- ฝั่งขวา: ฮีโร่กรอบทอง + 3 โหมดการเล่นเด่นด้านล่าง -->
-            <div class="tcg-lobby-hero-col" style="gap:10px;">
-              <div class="tcg-hero-showcase ${activeDomain ? `tcg-color-${activeDomain.color}` : ''}" style="max-width:clamp(220px, 26vw, 390px); height:clamp(165px, 37vh, 330px);">
-                ${domArtUrl
-                  ? `<img src="${domArtUrl}" data-fb="${domArtFb}" referrerpolicy="no-referrer" alt="${activeDomain?.name || 'Domain'}" class="tcg-hero-art-img"
-                          onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />`
-                  : `<div class="tcg-hero-placeholder">${iconHtml('crown', 56)}<span>${tcgProfile.class_selected && playerClass ? playerClass.name : 'Math World Hero'}</span></div>`}
-                <div class="tcg-hero-title-tag">
-                  <span class="badge-arcane badge-gold" style="background:rgba(20,13,8,0.88);">${tcgProfile.class_selected && playerClass ? `${playerClass.name} (Tier ${playerClass.tier})` : tcgProfile.title_tcg}</span>
-                </div>
+            <!-- ฝั่งขวา (ขึ้นบนสุดในมือถือ/แท็บเล็ต): แท่นบูชาฮีโร่ + 3 โหมดเด่น -->
+            <div class="tcg-lobby-hero-col" style="gap:12px;">
+              <div class="mw-hero-stage">
+                <svg class="mw-arcane-ring-svg" viewBox="0 0 240 240" aria-hidden="true">
+                  <circle cx="120" cy="120" r="108" fill="none" stroke="rgba(252,211,77,0.28)" stroke-width="1.5" stroke-dasharray="10 7"/>
+                  <circle cx="120" cy="120" r="92" fill="none" stroke="rgba(45,212,191,0.34)" stroke-width="1.5" stroke-dasharray="4 6"/>
+                  <polygon points="120,16 210,172 30,172" fill="none" stroke="rgba(168,85,247,0.25)" stroke-width="1.2"/>
+                  <polygon points="120,224 30,68 210,68" fill="none" stroke="rgba(56,189,248,0.22)" stroke-width="1.2"/>
+                </svg>
+
+                <button type="button" class="tcg-hero-showcase mw-hero-framed ${activeDomain ? `tcg-color-${activeDomain.color}` : ''}" data-tcgtab="class" style="cursor:pointer; padding:0;" title="แตะเพื่อจัดการคลาสตัวละคร">
+                  <span class="mw-corner-gem is-tl" aria-hidden="true"></span>
+                  <span class="mw-corner-gem is-tr" aria-hidden="true"></span>
+                  ${domArtUrl
+                    ? `<img src="${domArtUrl}" data-fb="${domArtFb}" referrerpolicy="no-referrer" alt="${activeDomain?.name || 'Domain'}" class="tcg-hero-art-img"
+                            onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />`
+                    : `<div class="tcg-hero-placeholder">${iconHtml('crown', 56)}<span>${tcgProfile.class_selected && playerClass ? playerClass.name : 'Math World Hero'}</span></div>`}
+                  <div class="tcg-hero-title-tag">
+                    <span class="badge-arcane badge-gold" style="background:rgba(20,13,8,0.92);">${tcgProfile.class_selected && playerClass ? `${playerClass.name} &bull; Lv.${tcgProfile.tcg_level}` : tcgProfile.title_tcg}</span>
+                  </div>
+                </button>
+                <div class="mw-hero-pedestal" aria-hidden="true"></div>
               </div>
 
               <div class="tavern-mw-modes-3">
                 <button type="button" class="tavern-mw-mode-btn is-story" data-tcgtab="dungeon">
-                  <span style="color:#bae6fd;">${iconHtml('castle', 22)}</span>
-                  <b>Story</b>
-                  <span>ดันเจี้ยน PvE</span>
+                  <span class="mw-mode-badge font-num">ชั้น ${tcgProfile.dungeon_floor}/10</span>
+                  <div class="mw-mode-art">
+                    <img src="/ui/mw-story.png" alt="" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                    <span style="display:none; color:#bae6fd;">${iconHtml('castle', 28)}</span>
+                  </div>
+                  <div class="mw-mode-text">
+                    <b>Story</b>
+                    <span>ดันเจี้ยน PvE</span>
+                  </div>
                 </button>
                 <button type="button" class="tavern-mw-mode-btn is-arena" data-tcgtab="pvp">
-                  <span style="color:#fecaca;">${iconHtml('swords', 22)}</span>
-                  <b>Arena</b>
-                  <span>ประลอง PvP 1v1</span>
+                  <span class="mw-mode-badge is-pvp font-num">1v1</span>
+                  <div class="mw-mode-art">
+                    <img src="/ui/mw-arena.png" alt="" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                    <span style="display:none; color:#fecaca;">${iconHtml('swords', 28)}</span>
+                  </div>
+                  <div class="mw-mode-text">
+                    <b>Arena</b>
+                    <span>ประลอง PvP</span>
+                  </div>
                 </button>
                 <button type="button" class="tavern-mw-mode-btn is-hall" data-tcgtab="tcg_hall">
-                  <span style="color:#fef08a;">${iconHtml('package-open', 22)}</span>
-                  <b>Hall</b>
-                  <span>จัดเด็ค · ซอง · ตลาด</span>
+                  <div class="mw-mode-art">
+                    <img src="/ui/mw-hall.png" alt="" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                    <span style="display:none; color:#fef08a;">${iconHtml('package-open', 28)}</span>
+                  </div>
+                  <div class="mw-mode-text">
+                    <b>Hall</b>
+                    <span>ซอง · ตลาด · เด็ค</span>
+                  </div>
                 </button>
               </div>
             </div>
@@ -624,27 +747,65 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
             </div>
           ` : ''}
 
-          <div class="tcg-lobby-btn-grid" style="max-width:980px; width:100%; margin:auto;">
-            <button type="button" class="tcg-menu-card card-crimson" data-tcgtab="dungeon">
-              <div class="tcg-menu-icon">${iconHtml('castle', 24)}</div>
-              <div class="tcg-menu-text"><b>ดันเจี้ยน (Dungeon PvE)</b><span>ด่านปัจจุบัน: ชั้น ${tcgProfile.dungeon_floor}/10 (4 Stamina)</span></div>
-            </button>
-            <button type="button" class="tcg-menu-card card-violet" data-tcgtab="pvp">
-              <div class="tcg-menu-icon">${iconHtml('trophy', 24)}</div>
-              <div class="tcg-menu-text"><b>ห้องท้าดวล (PvP)</b><span>ใช้เด็คตีกันตรงๆ (ไม่มีผลคลาส)</span></div>
-            </button>
-            <button type="button" class="tcg-menu-card card-gold" data-tcgtab="market">
-              <div class="tcg-menu-icon">${iconHtml('store', 24)}</div>
-              <div class="tcg-menu-text"><b>ซื้อขายการ์ด (MTC)</b><span>ตั้งราคาขาย & ซื้อจากผู้เล่น</span></div>
-            </button>
-            <button type="button" class="tcg-menu-card card-emerald" data-tcgtab="gacha">
-              <div class="tcg-menu-icon">${iconHtml('package-open', 24)}</div>
-              <div class="tcg-menu-text"><b>สุ่มซองการ์ด (MTC)</b><span>เปิดแพ็ค Core Set 1.0</span></div>
-            </button>
-            <button type="button" class="tcg-menu-card card-azure" data-tcgtab="deck" style="grid-column:1 / -1;">
-              <div class="tcg-menu-icon">${iconHtml('layers', 24)}</div>
-              <div class="tcg-menu-text"><b>จัดเด็ค 40 ใบ & คลังการ์ด</b><span>จัดสำรับและตรวจสอบการ์ดทั้งหมดที่มี</span></div>
-            </button>
+          <div class="tcg-hall-panel">
+            <!-- แบนเนอร์โชว์ซองการ์ด + หลังการ์ดแบบ 3 มิติ -->
+            <div class="tcg-hall-showcase">
+              <div class="tcg-hall-fan-art" aria-hidden="true">
+                <img src="/card-back.png" alt="" class="hall-fan-card is-back" onerror="this.style.display='none';" />
+                <img src="/card-back.png" alt="" class="hall-fan-card is-pack" onerror="this.style.display='none';" />
+              </div>
+              <div class="tcg-hall-showcase-info">
+                <span class="badge-arcane badge-gold font-num" style="margin-bottom:4px;">CORE SET 1.0 &bull; CARD VAULT &amp; MARKET</span>
+                <h3>คลังการ์ด · ตลาดซื้อขาย · สุ่มซอง</h3>
+                <p>
+                  การ์ดในคลัง: <b class="font-num" style="color:#fcd34d;">${Object.values(bundle.ownedMap || {}).reduce((a, b) => a + Number(b || 0), 0).toLocaleString('en-US')} ใบ</b>
+                  &bull; เด็คหลัก: <b style="color:#5eead4;">${activeDeck ? escapeHtml(activeDeck.deck_name) : 'ยังไม่ได้จัดเด็ค'}</b>
+                </p>
+              </div>
+              <div class="tcg-hall-mtc-pill font-num">
+                <span>แมตคอยคงเหลือ</span>
+                <b>${fmt(tcgProfile.game_coins)} MTC</b>
+              </div>
+            </div>
+
+            <!-- 3 เสาหลักของโถงการ์ด: สุ่มซอง | ตลาดซื้อขาย | จัดเด็ค & คลังการ์ด -->
+            <div class="tcg-hall-grid is-3col">
+              <button type="button" class="tcg-hall-pillar is-gacha" data-tcgtab="gacha">
+                <div class="tcg-hall-pillar-halo">
+                  <img src="/ui/tcg-gacha.png" alt="" class="tcg-pillar-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                  <span style="display:none; align-items:center; color:#5eead4;">${iconHtml('package-open', 36)}</span>
+                </div>
+                <div class="tcg-hall-pillar-body">
+                  <b>สุ่มซองการ์ด (MTC)</b>
+                  <span>เปิดแพ็ค Core Set 1.0 ลุ้นการ์ดระดับ R / SR / UR</span>
+                </div>
+                <span class="tcg-hall-pillar-cta">เปิดซองการ์ด ${iconHtml('chevron-right', 14)}</span>
+              </button>
+
+              <button type="button" class="tcg-hall-pillar is-market" data-tcgtab="market">
+                <div class="tcg-hall-pillar-halo">
+                  <img src="/ui/tcg-market.png" alt="" class="tcg-pillar-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                  <span style="display:none; align-items:center; color:#fcd34d;">${iconHtml('store', 36)}</span>
+                </div>
+                <div class="tcg-hall-pillar-body">
+                  <b>ซื้อขายการ์ด (MTC)</b>
+                  <span>ตั้งราคาขายและเลือกซื้อการ์ดจากผู้เล่นอื่น</span>
+                </div>
+                <span class="tcg-hall-pillar-cta">เข้าตลาดการ์ด ${iconHtml('chevron-right', 14)}</span>
+              </button>
+
+              <button type="button" class="tcg-hall-pillar is-deck" data-tcgtab="deck">
+                <div class="tcg-hall-pillar-halo">
+                  <img src="/ui/tcg-deck.png" alt="" class="tcg-pillar-img" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                  <span style="display:none; align-items:center; color:#7dd3fc;">${iconHtml('layers', 36)}</span>
+                </div>
+                <div class="tcg-hall-pillar-body">
+                  <b>จัดเด็ค 40 ใบ &amp; คลังการ์ด</b>
+                  <span>จัดสำรับ ตรวจสอบสถิติ และอัปเกรดการ์ดทั้งหมดที่มี</span>
+                </div>
+                <span class="tcg-hall-pillar-cta">จัดการเด็ค ${iconHtml('chevron-right', 14)}</span>
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -720,6 +881,9 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
     };
 
     const switchSub = (t) => {
+      if (t === 'deck' && (activeTcgSubTab === 'hub' || activeTcgSubTab === 'tcg_hall')) {
+        deckBackTarget = activeTcgSubTab;
+      }
       activeTcgSubTab = t;
       if (t !== 'dungeon' && t !== 'pvp') {
         document.body.classList.remove('tcg-in-battle');
@@ -728,10 +892,10 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
       else if (t === 'tcg_hall') renderTcgHall();
       else if (t === 'class') renderSubModeShell('คลาสตัวละคร Math World', 'hub', (el) => renderMathWorldClassPane(el, { bundle, onReload }));
       else if (t === 'gacha') renderSubModeShell('สุ่มซองการ์ด Core Set 1.0', 'tcg_hall', (el) => renderTcgGachaPane(el, { rpg, tcgProfile, classInfo: playerClass, onReload }));
-      else if (t === 'deck') renderSubModeShell('จัดเด็ค 40 ใบ & คลังการ์ด', 'tcg_hall', (el) => renderTcgDeckAndVaultPane(el, { profile, bundle, onReload }));
+      else if (t === 'deck') renderSubModeShell('จัดเด็ค 40 ใบ & คลังการ์ด', deckBackTarget, (el) => renderTcgDeckAndVaultPane(el, { profile, bundle, onReload }));
       else if (t === 'market') renderSubModeShell('ตลาดซื้อขายการ์ด (MTC)', 'tcg_hall', (el) => renderTcgMarketPane(el, { profile, bundle, rpg, onReload }));
-      else if (t === 'dungeon') renderSubModeShell('ดันเจี้ยน (Dungeon) PVE', 'tcg_hall', (el) => renderTcgDungeonPane(el, { bundle, rpg, profile, onReload }));
-      else if (t === 'pvp') renderSubModeShell('ห้องท้าดวล PvP 1v1', 'tcg_hall', (el) => renderTcgPvpPane(el, { profile, bundle, onReload }));
+      else if (t === 'dungeon') renderSubModeShell('ดันเจี้ยน (Dungeon) PVE', 'hub', (el) => renderTcgDungeonPane(el, { bundle, rpg, profile, onReload }));
+      else if (t === 'pvp') renderSubModeShell('ห้องท้าดวล PvP 1v1', 'hub', (el) => renderTcgPvpPane(el, { profile, bundle, onReload }));
     };
 
     switchSub(activeTcgSubTab);

@@ -54,9 +54,13 @@ export function renderTcgGachaPane(containerEl, { rpg, tcgProfile = {}, classInf
   const p5Price = Math.round(4500 * (1 - discPct / 100));
 
   containerEl.innerHTML = `
-    <div class="dungeon-panel fade-in" style="text-align:center;">
-      <div style="width:68px; height:68px; margin:0 auto 12px; border-radius:18px; background:linear-gradient(135deg, rgba(245,158,11,0.25), rgba(139,92,246,0.28)); border:2px solid var(--border-gold); display:flex; align-items:center; justify-content:center; color:var(--arcane-gold-light);">
-        ${iconHtml('package-open', 34)}
+    <div class="dungeon-panel tavern-ornate fade-in" style="text-align:center;">
+      <div class="tcg-gacha-pack-stage">
+        <div class="tcg-gacha-aura" aria-hidden="true"></div>
+        <div class="tcg-gacha-pack-card">
+          <img src="/pack-cover.png" alt="Math TCG Booster Pack" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+          <div style="display:none; width:100%; height:100%; align-items:center; justify-content:center; color:var(--arcane-gold-light);">${iconHtml('package-open', 44)}</div>
+        </div>
       </div>
       <h3 style="color:#fff; font-size:1.25rem; margin-bottom:4px;">สุ่มซองการ์ด Core Set 1.0</h3>
       <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:14px;">

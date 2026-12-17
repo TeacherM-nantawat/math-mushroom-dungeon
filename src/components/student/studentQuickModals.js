@@ -83,48 +83,227 @@ export async function checkAndHealNegativeStats(onReload) {
   }
 }
 
-// 2. เช็คอินรายวัน 30 วัน (โฉมใหม่)
-export async function openCheckinModal(checkin, onReload) {
-  const curDay = checkin?.current_day || 0;
-  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
-  const canCheck = checkin?.last_checkin_date !== todayStr;
+export function launchCheckinCelebration(isMilestone = false) {
+  document.getElementById('checkin-celebration-canvas')?.remove();
+  const canvas = document.createElement('canvas');
+  canvas.id = 'checkin-celebration-canvas';
+  canvas.style.cssText = 'position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; z-index:999999;';
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  document.body.appendChild(canvas);
 
-  const getIcon = (d) => {
-    if (d === 30) return 'crown';
-    if (d % 5 === 0) return 'sparkles';
-    if ([1, 8, 12, 18, 24].includes(d)) return 'coins';
-    if ([2, 9, 16, 23].includes(d)) return 'zap';
-    if ([3, 11, 19, 26].includes(d)) return 'smile';
-    if ([4, 13, 21, 28].includes(d)) return 'brain';
-    if ([6, 14, 22, 29].includes(d)) return 'briefcase';
-    return 'clover';
+  const ctx = canvas.getContext('2d');
+  const colors = isMilestone
+    ? ['#fde047', '#f59e0b', '#10b981', '#2dd4bf', '#a78bfa', '#f472b6']
+    : ['#fde047', '#f59e0b', '#2dd4bf', '#34d399'];
+  const particles = [];
+
+  const spawnBurst = (cx, cy, count = 42) => {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.3;
+      const speed = 2.4 + Math.random() * (isMilestone ? 7.2 : 5.4);
+      particles.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 1.2,
+        alpha: 1,
+        decay: 0.013 + Math.random() * 0.012,
+        radius: 2.5 + Math.random() * 3.2,
+        isCoin: i % 3 === 0,
+        spin: Math.random() * Math.PI * 2,
+        spinSpeed: 0.14 + Math.random() * 0.16,
+        color: colors[Math.floor(Math.random() * colors.length)]
+      });
+    }
   };
 
-  let gridHtml = '<div style="display:grid; grid-template-columns: repeat(5, 1fr); gap:8px; max-height:46vh; overflow-y:auto; padding:4px;">';
-  for (let d = 1; d <= 30; d++) {
+  const w = canvas.width;
+  const h = canvas.height;
+  spawnBurst(w * 0.5, h * 0.38, isMilestone ? 68 : 44);
+  if (isMilestone) {
+    setTimeout(() => spawnBurst(w * 0.24, h * 0.3, 46), 220);
+    setTimeout(() => spawnBurst(w * 0.76, h * 0.3, 46), 440);
+    setTimeout(() => spawnBurst(w * 0.5, h * 0.24, 52), 700);
+  } else {
+    setTimeout(() => spawnBurst(w * 0.35, h * 0.32, 28), 200);
+    setTimeout(() => spawnBurst(w * 0.65, h * 0.32, 28), 320);
+  }
+
+  let rafId = null;
+  const tick = () => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.11;
+      p.vx *= 0.985;
+      p.spin += p.spinSpeed;
+      p.alpha -= p.decay;
+      if (p.alpha <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = p.alpha;
+      if (p.isCoin) {
+        const rx = Math.max(1.2, Math.abs(Math.cos(p.spin)) * (p.radius + 2.5));
+        const ry = p.radius + 2.5;
+        ctx.fillStyle = '#fbbf24';
+        ctx.strokeStyle = '#fef9c3';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (particles.length > 0) rafId = requestAnimationFrame(tick);
+    else canvas.remove();
+  };
+  rafId = requestAnimationFrame(tick);
+  setTimeout(() => { if (rafId) cancelAnimationFrame(rafId); canvas.remove(); }, 4200);
+}
+
+// 2. เช็คอินรายวัน 30 วัน (ธีมกรอบไม้ + กระดาษคัมภีร์)
+export async function openCheckinModal(checkin, onReload) {
+  const curDay = Number(checkin?.current_day || 0);
+  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+  const canCheck = checkin?.last_checkin_date !== todayStr;
+  const targetDay = curDay >= 30 ? 1 : curDay + 1;
+  const progressPct = Math.min(100, Math.round((curDay / 30) * 100));
+
+  const getRewardMeta = (d) => {
+    if (d === 30) return { icon: 'crown', short: '15K + โชค5 + 3PT', full: 'แจ็กพอต 15,000 MTB + โชค +5 + พอยต์ +3', color: '#b45309', bg: 'rgba(245,158,11,0.18)', kind: 'jackpot' };
+    if (d % 5 === 0) return { icon: 'sparkles', short: 'เงิน+พอยต์', full: 'หีบโบนัส: เงินสด + พอยต์สเตตัส', color: '#d97706', bg: 'rgba(245,158,11,0.16)', kind: 'milestone' };
+    if ([1, 8, 12, 18, 24].includes(d)) return { icon: 'coins', short: 'เงิน MTB', full: 'โบนัสเงินสด (MTB)', color: '#b45309', bg: 'rgba(245,158,11,0.14)', kind: 'normal' };
+    if ([2, 9, 16, 23].includes(d)) return { icon: 'zap', short: 'พลังงาน', full: 'ฟื้นฟูพลังงาน (Energy)', color: '#ea580c', bg: 'rgba(234,88,12,0.14)', kind: 'normal' };
+    if ([3, 11, 19, 26].includes(d)) return { icon: 'smile', short: 'ความสุข', full: 'เพิ่มความสุข (Happiness)', color: '#059669', bg: 'rgba(5,150,105,0.14)', kind: 'normal' };
+    if ([4, 13, 21, 28].includes(d)) return { icon: 'book-open', short: 'ความรู้', full: 'เพิ่มความรู้ (Knowledge)', color: '#0284c7', bg: 'rgba(2,132,199,0.14)', kind: 'normal' };
+    if ([6, 14, 22, 29].includes(d)) return { icon: 'briefcase', short: 'เครดิต', full: 'เพิ่มเครดิต (Credit)', color: '#7c3aed', bg: 'rgba(124,58,237,0.14)', kind: 'normal' };
+    return { icon: 'clover', short: 'โชค', full: 'เพิ่มค่าโชค (Luck)', color: '#0d9488', bg: 'rgba(13,148,136,0.14)', kind: 'normal' };
+  };
+
+  const todayMeta = getRewardMeta(targetDay);
+  const nextMeta = getRewardMeta(curDay >= 30 ? 1 : curDay + 1);
+
+  let cardsHtml = '';
+  for (let d = 1; d <= 29; d++) {
     const done = d <= curDay;
-    const active = canCheck && d === (curDay >= 30 ? 1 : curDay + 1);
-    gridHtml += `
-      <div style="padding:8px 4px; border-radius:10px; border:1px solid ${active ? '#f59e0b' : (done ? '#10b981' : 'var(--border-subtle)')}; background:${done ? 'rgba(16,185,129,0.12)' : (active ? 'rgba(245,158,11,0.16)' : 'rgba(7,10,16,0.65)')}; text-align:center;">
-        <div class="font-num" style="font-size:0.78rem; font-weight:700; color:${active ? '#fcd34d' : '#fff'};">${d}</div>
-        <div style="color:${done ? '#10b981' : (active ? '#fcd34d' : '#94a3b8')}; margin-top:3px;">${iconHtml(done ? 'check-circle-2' : getIcon(d), 16)}</div>
+    const active = canCheck && d === targetDay;
+    const m = getRewardMeta(d);
+    const isMilestone = m.kind === 'milestone';
+    const chestImg = done ? '/ui/chest-open.png' : '/ui/chest-closed.png';
+
+    cardsHtml += `
+      <div class="checkin-day-card ${done ? 'is-done' : ''} ${active ? 'is-active' : ''} ${isMilestone ? 'is-milestone' : ''}"
+           ${active ? 'data-checkin-card-claim="1"' : ''}
+           style="--ck-color:${m.color}; --ck-tint:${m.bg};">
+        ${active ? '<span class="checkin-today-ribbon">รับวันนี้!</span>' : (isMilestone && !done ? '<span class="checkin-bonus-tag">โบนัส</span>' : '')}
+        ${done ? `<span class="checkin-done-stamp">${iconHtml('check', 10)}</span>` : ''}
+        <div class="checkin-day-num font-num">วันที่ ${d}</div>
+        <div class="checkin-day-icon">
+          ${isMilestone
+            ? `<img src="${chestImg}" alt="Chest ${d}" class="checkin-mini-chest" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+               <span style="display:none; color:${m.color};">${iconHtml(m.icon, 20)}</span>`
+            : `<span style="color:${done ? '#059669' : m.color};">${iconHtml(done ? 'check-circle-2' : m.icon, 19)}</span>`}
+        </div>
+        <div class="checkin-day-label">${m.short}</div>
       </div>
     `;
   }
-  gridHtml += '</div>';
+
+  const d30Done = curDay >= 30;
+  const d30Active = canCheck && targetDay === 30;
+  const d30Chest = d30Done ? '/ui/chest-open.png' : '/ui/chest-closed.png';
 
   const r = await Swal.fire({
-    title: 'เช็คอินรายวัน 30 วัน',
+    title: 'คัมภีร์เช็คอินรายวัน 30 วัน',
+    width: 'min(95vw, 660px)',
+    customClass: { popup: 'checkin-wood-swal' },
     html: `
-      <p style="font-size:0.8rem; margin-bottom:10px;">วันที่ 5, 10, 15, 20, 25 แจกเงินสด + พอยต์สเตตัส! วันที่ 30 แจกแจ็กพอต 15,000 MTB + โชค +5 + พอยต์ +3</p>
-      ${gridHtml}
+      <div class="checkin-parchment-wrap">
+        <span class="acad-corner-orn is-tl" aria-hidden="true"></span>
+        <span class="acad-corner-orn is-tr" aria-hidden="true"></span>
+        <span class="acad-corner-orn is-bl" aria-hidden="true"></span>
+        <span class="acad-corner-orn is-br" aria-hidden="true"></span>
+
+        <!-- การ์ดไฮไลต์วันนี้ + Progress Bar -->
+        <div class="checkin-today-hero ${canCheck ? 'is-ready' : ''}">
+          <div class="checkin-today-left">
+            <div class="checkin-today-gem" style="color:${todayMeta.color}; background:${todayMeta.bg};">
+              ${todayMeta.kind !== 'normal'
+                ? `<img src="/ui/chest-closed.png" alt="" style="width:28px;height:28px;object-fit:contain;" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                   <span style="display:none;">${iconHtml(todayMeta.icon, 22)}</span>`
+                : iconHtml(canCheck ? todayMeta.icon : 'calendar-check', 22)}
+            </div>
+            <div style="min-width:0;">
+              <div class="checkin-today-kicker font-num">
+                ${canCheck ? `พร้อมรับรางวัล • วันที่ ${targetDay}` : `เช็คอินวันนี้แล้ว (${curDay}/30 วัน)`}
+              </div>
+              <b class="checkin-today-title">${canCheck ? todayMeta.full : `พรุ่งนี้: วันที่ ${curDay >= 30 ? 1 : curDay + 1} (${nextMeta.short})`}</b>
+            </div>
+          </div>
+          ${canCheck
+            ? `<button type="button" class="acad-go-btn is-claim" id="btn-checkin-hero-claim" style="padding:7px 14px; font-size:0.8rem;">รับเลย!</button>`
+            : `<span class="acad-claimed-tag">${iconHtml('check', 12)} ครบแล้ววันนี้</span>`}
+        </div>
+
+        <div class="checkin-progress-box">
+          <div class="checkin-progress-head font-num">
+            <span>ความคืบหน้าสะสม</span>
+            <b>${curDay} / 30 วัน (${progressPct}%)</b>
+          </div>
+          <div class="acad-ladder-track" style="margin:4px 0 2px;">
+            <div class="acad-ladder-fill" style="width:${progressPct}%;"></div>
+          </div>
+        </div>
+
+        <!-- ตารางเช็คอิน 1–29 + แบนเนอร์วัน 30 -->
+        <div class="checkin-grid-scroll">
+          <div class="checkin-grid-30">
+            ${cardsHtml}
+            <div class="checkin-day30-banner ${d30Done ? 'is-done' : ''} ${d30Active ? 'is-active' : ''}" ${d30Active ? 'data-checkin-card-claim="1"' : ''}>
+              ${d30Active ? '<span class="checkin-today-ribbon">รับแจ็กพอตวันนี้!</span>' : ''}
+              <div class="checkin-d30-art">
+                <img src="${d30Chest}" alt="Day 30 Jackpot" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                <span style="display:none; color:#b45309;">${iconHtml('crown', 28)}</span>
+              </div>
+              <div class="checkin-d30-info">
+                <div class="font-num" style="font-size:0.74rem; font-weight:800; color:#9a3412;">วันที่ 30 &bull; GRAND JACKPOT</div>
+                <b>15,000 MTB + โชค +5 + พอยต์ +3</b>
+              </div>
+              <div class="checkin-d30-badge">
+                ${d30Done
+                  ? `<span class="acad-status-circle is-pass">${iconHtml('check', 16)}</span>`
+                  : (d30Active
+                    ? `<button type="button" class="acad-go-btn is-claim">รับแจ็กพอต!</button>`
+                    : `<span class="badge-arcane badge-gold font-num" style="background:rgba(180,83,9,0.18); color:#78350f; border-color:#d97706;">วันสุดท้าย</span>`)}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     `,
     showCancelButton: true,
     showConfirmButton: canCheck,
-    confirmButtonText: `รับรางวัลวันที่ ${curDay >= 30 ? 1 : curDay + 1}`,
+    confirmButtonText: `รับรางวัลวันที่ ${targetDay}`,
     cancelButtonText: 'ปิด',
-    confirmButtonColor: '#8b5cf6',
-    didOpen: () => refreshIcons()
+    confirmButtonColor: '#d97706',
+    didOpen: () => {
+      refreshIcons();
+      document.getElementById('btn-checkin-hero-claim')?.addEventListener('click', () => Swal.clickConfirm());
+      document.querySelectorAll('[data-checkin-card-claim]').forEach((el) => {
+        el.onclick = () => Swal.clickConfirm();
+      });
+    }
   });
 
   if (!r.isConfirmed) return;
@@ -132,7 +311,10 @@ export async function openCheckinModal(checkin, onReload) {
   try {
     const res = await performDailyCheckin();
     document.getElementById('global-loader').style.display = 'none';
+    const isBonusDay = targetDay === 30 || targetDay % 5 === 0;
     playSfx('coin');
+    if (isBonusDay) setTimeout(() => playSfx('victory'), 140);
+    launchCheckinCelebration(isBonusDay);
     await Swal.fire('เช็คอินสำเร็จ', res.message, 'success');
     onReload();
   } catch (err) {
