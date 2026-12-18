@@ -7,7 +7,7 @@ import {
 } from '../../lib/driveUtils.js';
 import { getInvestBundle, doTradeStock, doTradeBusiness } from '../../services/financeService.js';
 import { onSessionReset } from '../../services/authService.js';
-import { escapeHtml } from '../../lib/sanitize.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 import { runActionWithFeedback } from '../../lib/uiHelpers.js';
 
 // หากครูวาดภาพแผนที่เมืองเอง สามารถนำลิงก์มาใส่ตรงนี้ได้ (รองรับ Google Drive; ถ้าปล่อยว่างจะแสดงแผนที่เมือง 4 โซนอัตโนมัติ)
@@ -54,23 +54,51 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
       return '<span class="badge-arcane badge-gold">กองทุน</span>';
     };
 
-    const stockRows = d.stocks.map((s) => {
+    let portTotalVal = 0;
+    let portTotalCost = 0;
+    d.stocks.forEach((s) => {
+      const h = d.holdings[s.symbol];
+      if (h && Number(h.shares) > 0.0001) {
+        portTotalVal += Number(h.shares) * Number(s.current_price);
+        portTotalCost += Number(h.principal || 0);
+      }
+    });
+    const portTotalPl = portTotalVal - portTotalCost;
+    const portTotalPlPct = portTotalCost > 0 ? (portTotalPl / portTotalCost) * 100 : 0;
+
+    const stockCardsHtml = d.stocks.map((s) => {
       const ch = Number(s.change_pct || 0);
       const up = ch >= 0;
+      const ownedShares = Number(d.holdings[s.symbol]?.shares || 0);
       return `
-        <tr>
-          <td>
-            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-              <b style="color:#fff;">${s.name}</b> ${marketBadge(s.market_type)}
+        <div class="inv-stock-card ${up ? 'is-up' : 'is-down'}" data-focus-sym="${escapeAttr(s.symbol)}" title="แตะเพื่อดูกราฟ ${escapeAttr(s.symbol)}">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+            <div style="min-width:0; flex:1;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <b style="color:#fef9c3; font-size:0.92rem;">${escapeHtml(s.name)}</b>
+                ${marketBadge(s.market_type)}
+              </div>
+              <div class="font-num" style="font-size:0.71rem; color:var(--text-secondary); margin-top:3px;">
+                <b style="color:#7dd3fc;">${escapeHtml(s.symbol)}</b> &bull; ${escapeHtml(s.sector)} &bull; เสี่ยง: ${escapeHtml(s.risk_level)}
+              </div>
             </div>
-            <div style="font-size:0.72rem; color:var(--text-secondary);">${s.symbol} &bull; ${s.sector} &bull; เสี่ยง: ${s.risk_level}</div>
-          </td>
-          <td class="font-num" style="font-weight:700; color:#fff;">${fmtDec(s.current_price)} MTB</td>
-          <td class="font-num" style="font-weight:600; color:${up ? '#10b981' : '#ef4444'};">${up ? '+' : ''}${ch}%</td>
-          <td style="text-align:right;">
-            <button class="btn-arcane" style="padding:6px 12px; font-size:0.78rem;" data-trade-sym="${s.symbol}">TRADE</button>
-          </td>
-        </tr>
+            <span class="badge-arcane ${up ? 'badge-cyan' : 'badge-danger'} font-num" style="flex-shrink:0; font-size:0.74rem;">
+              ${iconHtml(up ? 'trending-up' : 'trending-down', 12)} ${up ? '+' : ''}${ch}%
+            </span>
+          </div>
+
+          <div class="inv-stock-card-foot">
+            <div class="font-num">
+              <div style="font-size:1.12rem; font-weight:800; color:#fff;">${fmtDec(s.current_price)} <span style="font-size:0.74rem; color:#fcd34d;">MTB</span></div>
+              ${ownedShares > 0.0001
+                ? `<div style="font-size:0.68rem; color:#5eead4;">ถืออยู่ <b>${fmtDec(ownedShares)}</b> หน่วย</div>`
+                : `<div style="font-size:0.68rem; color:var(--text-muted);">แตะการ์ดเพื่อดูกราฟ</div>`}
+            </div>
+            <button type="button" class="btn-arcane" style="padding:7px 14px; font-size:0.78rem;" data-trade-sym="${escapeAttr(s.symbol)}">
+              ${iconHtml('arrow-left-right', 13)} TRADE
+            </button>
+          </div>
+        </div>
       `;
     }).join('');
 
@@ -78,31 +106,35 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
       .filter((s) => d.holdings[s.symbol] && Number(d.holdings[s.symbol].shares) > 0.0001)
       .map((s) => {
         const h = d.holdings[s.symbol];
-        const val = Number(h.shares) * Number(s.current_price);
-        const pl = val - Number(h.principal);
-        const plPct = Number(h.principal) > 0 ? ((pl / Number(h.principal)) * 100) : 0;
+        const shares = Number(h.shares);
+        const val = shares * Number(s.current_price);
+        const cost = Number(h.principal);
+        const avgPrice = shares > 0 ? cost / shares : 0;
+        const pl = val - cost;
+        const plPct = cost > 0 ? ((pl / cost) * 100) : 0;
+        const isProfit = pl >= 0;
         return `
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:12px;">
-            <div style="flex:1; min-width:190px;">
-              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                <b style="color:#fff;">${s.name}</b>
-                <span class="badge-arcane badge-cyan font-num" style="font-size:0.68rem;">${s.symbol}</span>
-              </div>
-              <div class="font-num" style="font-size:0.75rem; color:var(--text-secondary); margin-top:3px;">
-                ถือครอง: <b style="color:#fff;">${fmtDec(h.shares)}</b> หน่วย &bull; ทุน: ${fmt(h.principal)} MTB &bull; ราคาตลาด: ${fmtDec(s.current_price)} MTB
-              </div>
-            </div>
-            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-left:auto;">
-              <div class="font-num" style="text-align:right;">
-                <div style="font-weight:700; color:var(--arcane-gold-light);">${fmtDec(val)} MTB</div>
-                <div style="font-size:0.78rem; color:${pl >= 0 ? '#10b981' : '#ef4444'};">
-                  ${pl >= 0 ? '+' : ''}${fmtDec(pl)} MTB (${pl >= 0 ? '+' : ''}${plPct.toFixed(1)}%)
+          <div class="inv-holding-card ${isProfit ? 'is-profit' : 'is-loss'}">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <b style="color:#fff; font-size:0.94rem;">${escapeHtml(s.name)}</b>
+                  <span class="badge-arcane badge-cyan font-num" style="font-size:0.66rem;">${escapeHtml(s.symbol)}</span>
+                </div>
+                <div class="font-num" style="font-size:0.73rem; color:var(--text-secondary); margin-top:3px;">
+                  ถือ <b style="color:#fff;">${fmtDec(shares)}</b> หน่วย &bull; ทุนเฉลี่ย <b>${fmtDec(avgPrice)}</b> &bull; ตลาด <b>${fmtDec(s.current_price)}</b>
                 </div>
               </div>
-              <div style="display:flex; gap:6px;">
-                <button type="button" class="btn-arcane" style="padding:6px 11px; font-size:0.76rem;" data-port-buy="${s.symbol}">ซื้อเพิ่ม</button>
-                <button type="button" class="btn-danger-outline" style="padding:6px 11px; font-size:0.76rem;" data-port-sell="${s.symbol}">ขาย</button>
+              <div class="font-num" style="text-align:right;">
+                <div style="font-weight:800; font-size:1.02rem; color:var(--arcane-gold-light);">${fmtDec(val)} MTB</div>
+                <div style="font-size:0.76rem; font-weight:700; color:${isProfit ? '#34d399' : '#fca5a5'};">
+                  ${isProfit ? '+' : ''}${fmtDec(pl)} MTB (${isProfit ? '+' : ''}${plPct.toFixed(1)}%)
+                </div>
               </div>
+            </div>
+            <div class="inv-holding-actions">
+              <button type="button" class="btn-arcane" style="padding:6px 12px; font-size:0.76rem; flex:1;" data-port-buy="${escapeAttr(s.symbol)}">+ ซื้อเพิ่ม</button>
+              <button type="button" class="btn-danger-outline" style="padding:6px 12px; font-size:0.76rem; flex:1;" data-port-sell="${escapeAttr(s.symbol)}">ขายทำกำไร</button>
             </div>
           </div>
         `;
@@ -229,37 +261,46 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
 
     const bizCatalogHtml = placedBusinesses.map((b) => {
       const owned = d.myBusinesses[b.code] || 0;
-      const remBranches = Math.max(0, Number(b.max_branches) - owned);
+      const maxBr = Math.max(1, Number(b.max_branches || 1));
+      const remBranches = Math.max(0, maxBr - owned);
       const isMax = remBranches <= 0;
       const canBuy = !isMax && Number(rpg.cash) >= Number(b.price) && Number(rpg.energy) >= 3;
       const roi = Number(b.weekly_income) > 0 ? (Number(b.price) / Number(b.weekly_income)).toFixed(1) : '-';
+      const branchPct = Math.min(100, Math.round((owned / maxBr) * 100));
       const bizImg = normalizeBizPicUrl(b.pic_url);
       const bizFallback = getBizFallbackUrl(b.pic_url);
       return `
-        <div style="background:rgba(7,10,16,0.65); border:1px solid var(--border-subtle); border-radius:12px; padding:14px; display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap;">
-          ${renderBizThumb(b, bizImg, bizFallback, 74)}
-          <div style="flex:1; min-width:200px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-              <div>
-                <b style="color:#fff; font-size:0.95rem;">${b.name}</b>
-                <span class="badge-arcane badge-violet" style="margin-left:6px; font-size:0.66rem;">${b.zoneLabel}</span>
+        <div class="inv-biz-card tavern-ornate ${canBuy ? 'is-buyable' : ''}">
+          <div style="display:flex; gap:12px; align-items:flex-start;">
+            ${renderBizThumb(b, bizImg, bizFallback, 74)}
+            <div style="flex:1; min-width:0;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px; flex-wrap:wrap;">
+                <b style="color:#fef9c3; font-size:0.95rem; line-height:1.25;">${escapeHtml(b.name)}</b>
+                <span class="badge-arcane ${isMax ? 'badge-danger' : 'badge-cyan'} font-num" style="font-size:0.68rem;">${owned}/${maxBr} สาขา</span>
               </div>
-              <span class="badge-arcane ${isMax ? 'badge-danger' : 'badge-cyan'} font-num">สาขา ${owned}/${b.max_branches}</span>
+              <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:4px;">
+                <span class="badge-arcane badge-violet" style="font-size:0.64rem;">${escapeHtml(b.zoneLabel)}</span>
+                <span class="badge-arcane badge-gold font-num" style="font-size:0.64rem;">คืนทุน ~${roi} wk</span>
+              </div>
+              <p style="font-size:0.75rem; color:var(--text-secondary); margin:5px 0 0; line-height:1.35;">${escapeHtml(b.description || '-')}</p>
             </div>
-            <p style="font-size:0.78rem; color:var(--text-secondary); margin:4px 0 8px;">${b.description || '-'}</p>
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <div class="font-num" style="font-size:0.8rem;">
-                <span style="color:#10b981;">รับ +${fmt(b.weekly_income)} MTB/wk</span> &bull; <span style="color:#fcd34d;">คืนทุน ~${roi} wk</span>
-              </div>
-              <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="btn-ghost" style="padding:6px 11px; font-size:0.76rem;" ${isMax ? 'disabled' : ''} data-add-cart-biz="${b.code}">
-                  ${iconHtml('shopping-cart', 13)} + ตะกร้า
-                </button>
-                <button class="btn-gold" style="padding:6px 14px; font-size:0.78rem;" ${!canBuy ? 'disabled' : ''} data-buy-biz="${b.code}">
-                  ลงทุน ${fmt(b.price)} MTB (3${iconHtml('zap', 13)})
-                </button>
-              </div>
+          </div>
+
+          <div class="inv-biz-branch-bar font-num">
+            <div style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:4px;">
+              <span style="color:#34d399;">รายได้: <b>+${fmt(b.weekly_income)} MTB/wk</b></span>
+              <span style="color:#fcd34d;">ราคา <b>${fmt(b.price)}</b> MTB</span>
             </div>
+            <div class="inv-branch-track"><span style="width:${branchPct}%;"></span></div>
+          </div>
+
+          <div class="inv-biz-actions">
+            <button class="btn-ghost" style="padding:7px 12px; font-size:0.78rem;" ${isMax ? 'disabled' : ''} data-add-cart-biz="${escapeAttr(b.code)}">
+              ${iconHtml('shopping-cart', 14)} + ตะกร้า
+            </button>
+            <button class="${canBuy ? 'btn-tavern-gold' : 'btn-ghost'}" style="padding:7px 14px; font-size:0.8rem; flex:1;" ${!canBuy ? 'disabled' : ''} data-buy-biz="${escapeAttr(b.code)}">
+              ${isMax ? 'ครบโควต้าสาขา' : `ลงทุน (3${iconHtml('zap', 13)})`}
+            </button>
           </div>
         </div>
       `;
@@ -273,15 +314,20 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
         const bizImg = normalizeBizPicUrl(b.pic_url);
         const bizFallback = getBizFallbackUrl(b.pic_url);
         return `
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(7,10,16,0.65); border:1px solid var(--border-gold); border-radius:12px; padding:12px;">
+          <div class="inv-biz-card tavern-ornate is-owned">
             <div style="display:flex; align-items:center; gap:12px;">
-              ${renderBizThumb(b, bizImg, bizFallback, 60)}
-              <div>
-                <b style="color:#fff;">${b.name} (${cnt} สาขา)</b>
-                <div class="font-num" style="font-size:0.78rem; color:#10b981;">รายได้รวม +${fmt(cnt * Number(b.weekly_income))} MTB / สัปดาห์</div>
+              ${renderBizThumb(b, bizImg, bizFallback, 64)}
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <b style="color:#fef9c3;">${escapeHtml(b.name)}</b>
+                  <span class="badge-arcane badge-gold font-num">${cnt}/${b.max_branches} สาขา</span>
+                </div>
+                <div class="font-num" style="font-size:0.82rem; color:#34d399; font-weight:700; margin-top:3px;">
+                  +${fmt(cnt * Number(b.weekly_income))} MTB / สัปดาห์
+                </div>
               </div>
             </div>
-            <button class="btn-danger-outline" data-sell-biz="${b.code}">
+            <button class="btn-danger-outline" style="width:100%; margin-top:auto;" data-sell-biz="${escapeAttr(b.code)}">
               เซ้งกิจการ (+${fmt(sellVal)} MTB/สาขา | 1${iconHtml('zap', 13)})
             </button>
           </div>
@@ -295,30 +341,51 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
           <button class="portal-tab ${activeInvestSubTab === 'biz' ? 'active' : ''}" id="subtab-biz">${iconHtml('store', 15)} ธุรกิจส่วนตัว</button>
         </div>
 
-        <!-- ส่วนที่ 1: ตลาดหุ้น -->
+        <!-- ส่วนที่ 1: ตลาดหุ้น (Arcane Stock Terminal) -->
         <div id="invest-stock-pane" style="display:${activeInvestSubTab === 'stock' ? 'block' : 'none'};">
-          <div class="dungeon-panel" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <div>
-              <div style="font-size:0.78rem; color:var(--text-secondary);">เงินสดพร้อมลงทุน &bull; ราคาหุ้นปรับอัตโนมัติทุก <b>วันพุธ & วันอาทิตย์</b></div>
-              <div style="font-size:0.75rem; color:#fcd34d;">เทรดซื้อ/ขายใช้ 2 พลังงาน &bull; ขายมีกำไรหักภาษี 5% เข้ากองทุนห้อง</div>
+          <div class="inv-stock-hud font-num">
+            <div class="inv-hud-tile">
+              <span>${iconHtml('wallet', 14)} เงินสดพร้อมลงทุน</span>
+              <b style="color:#5eead4;">${fmt(rpg.cash)} MTB</b>
             </div>
-            <div class="font-num" style="font-size:1.35rem; font-weight:700; color:var(--spore-cyan);">${fmt(rpg.cash)} MTB</div>
+            <div class="inv-hud-tile">
+              <span>${iconHtml('pie-chart', 14)} มูลค่าพอร์ตหุ้นรวม</span>
+              <b style="color:#fcd34d;">${fmtDec(portTotalVal)} MTB</b>
+            </div>
+            <div class="inv-hud-tile">
+              <span>${iconHtml('trending-up', 14)} กำไร / ขาดทุนรวม</span>
+              <b style="color:${portTotalPl >= 0 ? '#34d399' : '#fca5a5'};">
+                ${portTotalPl >= 0 ? '+' : ''}${fmtDec(portTotalPl)} (${portTotalPl >= 0 ? '+' : ''}${portTotalPlPct.toFixed(1)}%)
+              </b>
+            </div>
+            <div class="inv-hud-tile">
+              <span>${iconHtml('zap', 14)} พลังงานคงเหลือ</span>
+              <b style="color:#f59e0b;">${Number(rpg.energy || 0)} ⚡</b>
+            </div>
           </div>
 
-          <div class="dungeon-panel" style="margin-bottom:16px;">
+          <div class="inv-schedule-note">
+            ${iconHtml('calendar-clock', 14)}
+            <span>ราคาหุ้นปรับอัตโนมัติทุก <b>วันพุธ &amp; วันอาทิตย์</b> &bull; เทรดซื้อ/ขายใช้ <b>2 พลังงาน</b> &bull; ขายมีกำไรหักภาษี 5% เข้ากองทุนห้อง</span>
+          </div>
+
+          <div class="dungeon-panel tavern-ornate" style="margin-bottom:16px;">
             <div id="stu-pro-stock-board" style="margin-bottom:16px;"></div>
-            <div class="table-scroll-wrap" style="margin-top:12px;">
-              <table class="dungeon-table">
-                <thead><tr><th>หลักทรัพย์</th><th>ราคา</th><th>เปลี่ยนแปลง</th><th></th></tr></thead>
-                <tbody>${stockRows}</tbody>
-              </table>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin:4px 0 10px;">
+              <h4 style="font-size:0.95rem; color:#fef08a; display:flex; align-items:center; gap:6px; margin:0;">
+                ${iconHtml('bar-chart-3', 17)} กระดานหลักทรัพย์ 8 สินทรัพย์
+              </h4>
+              <span style="font-size:0.72rem; color:var(--text-secondary);">แตะการ์ดเพื่อเปลี่ยนกราฟ หรือกด TRADE เพื่อซื้อขาย</span>
             </div>
+            <div class="inv-stock-grid">${stockCardsHtml}</div>
           </div>
 
-          <div class="dungeon-panel">
-            <h4 style="font-size:0.95rem; color:var(--arcane-gold-light); margin-bottom:10px;">พอร์ตการลงทุนของฉัน</h4>
-            <div style="display:grid; gap:10px;">
-              ${holdingsHtml || '<div style="text-align:center; padding:16px; color:var(--text-muted); border:1px dashed var(--border-subtle); border-radius:10px;">ยังไม่มีสินทรัพย์ในพอร์ต</div>'}
+          <div class="dungeon-panel tavern-ornate">
+            <h4 style="font-size:0.95rem; color:var(--arcane-gold-light); margin-bottom:10px; display:flex; align-items:center; gap:6px;">
+              ${iconHtml('briefcase', 17)} พอร์ตการลงทุนของฉัน
+            </h4>
+            <div class="inv-holdings-grid">
+              ${holdingsHtml || '<div style="grid-column:1/-1; text-align:center; padding:18px; color:var(--text-muted); border:1px dashed var(--border-subtle); border-radius:10px;">ยังไม่มีสินทรัพย์ในพอร์ต</div>'}
             </div>
           </div>
         </div>
@@ -336,8 +403,8 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
                     <div style="font-size:0.78rem; color:#d6c3a5;">รายได้ธุรกิจของคุณ (รับทุกศุกร์ 17:00 น.)</div>
                     <div class="tavern-networth-amount font-num" style="font-size:1.6rem;">+${fmt(totalPassive)} MTB / สัปดาห์</div>
                   </div>
-                  <div class="font-num" style="text-align:right; background:rgba(7,10,16,0.75); padding:6px 12px; border-radius:12px; border:1px solid rgba(45,212,191,0.4);">
-                    <div style="font-size:0.7rem; color:#cbd5e1;">พร้อมลงทุน &bull; พลังงาน ${rpg.energy}</div>
+                  <div class="font-num" style="text-align:right; background:rgba(7,10,16,0.78); padding:6px 12px; border-radius:12px; border:1px solid rgba(45,212,191,0.45);">
+                    <div style="font-size:0.7rem; color:#cbd5e1;">พร้อมลงทุน &bull; พลังงาน ${rpg.energy} ⚡</div>
                     <b style="color:#5eead4; font-size:1rem;">${fmt(rpg.cash)} MTB</b>
                   </div>
                 </div>
@@ -355,7 +422,7 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
           <div id="biz-cart-panel" class="dungeon-panel" style="margin-bottom:16px; display:none; border-color:var(--border-gold);"></div>
 
           <!-- แถบสลับโหมดมุมมอง -->
-          <div class="dungeon-panel" style="margin-bottom:16px;">
+          <div class="dungeon-panel tavern-ornate" style="margin-bottom:16px;">
             <div class="town-map-toolbar">
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button class="${bizViewMode === 'map' ? 'btn-arcane' : 'btn-ghost'}" style="padding:7px 14px; font-size:0.8rem;" id="btn-biz-view-map">
@@ -375,6 +442,15 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
 
             <!-- มุมมอง 1: แผนที่เมืองเห็ด Click-to-Walk -->
             <div id="biz-map-view-wrap" style="display:${bizViewMode === 'map' ? 'block' : 'none'};">
+              <!-- ปุ่มวาร์ปข้ามโซน (ช่วยให้เล่นง่ายบนจอมือถือ) -->
+              <div class="town-zone-jump-bar">
+                <button type="button" class="town-zone-pill" data-jump-x="24" data-jump-y="25">${iconHtml('store', 12)} ตลาดเริ่มต้น</button>
+                <button type="button" class="town-zone-pill" data-jump-x="75" data-jump-y="25">${iconHtml('building-2', 12)} ย่านการค้า</button>
+                <button type="button" class="town-zone-pill" data-jump-x="50" data-jump-y="50">${iconHtml('compass', 12)} วงเวียนกลาง</button>
+                <button type="button" class="town-zone-pill" data-jump-x="24" data-jump-y="75">${iconHtml('cpu', 12)} ย่านนวัตกรรม</button>
+                <button type="button" class="town-zone-pill" data-jump-x="75" data-jump-y="75">${iconHtml('crown', 12)} อสังหาฯ ทองคำ</button>
+              </div>
+
               <div class="town-map-legend">
                 <span><i class="town-legend-dot" style="background:#f59e0b;"></i>กรอบทอง: ซื้อได้ทันที</span>
                 <span><i class="town-legend-dot" style="background:#10b981;"></i>กรอบเขียว + ธง: เป็นเจ้าของแล้ว</span>
@@ -386,15 +462,26 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
                 <div class="town-map-canvas" id="town-map-canvas" style="width:${Math.round(1160 * mapZoom)}px; height:${Math.round(780 * mapZoom)}px;">
                   ${townBgUrl ? `<img src="${townBgUrl}" data-fallback="${townBgFallback}" referrerpolicy="no-referrer" class="town-map-custom-bg" onerror="if(!this.dataset.fb && this.dataset.fallback){this.dataset.fb='1';this.src=this.dataset.fallback;}else{this.style.display='none';}" />` : ''}
 
-                  <!-- ถนนเชื่อม 4 โซนและวงเวียนเห็ดกลางเมือง -->
+                  <!-- ถนนเชื่อม 4 โซน, กลุ่มเห็ดเรืองแสง และวงเวียนน้ำพุกลางเมือง -->
                   <svg class="town-roads-svg" viewBox="0 0 1160 780" preserveAspectRatio="none">
                     <rect x="24" y="24" width="1112" height="732" rx="28" stroke="#1e293b" stroke-width="22" fill="none"/>
-                    <line x1="580" y1="24" x2="580" y2="756" stroke="#334155" stroke-width="36" stroke-linecap="round"/>
-                    <line x1="24" y1="390" x2="1136" y2="390" stroke="#334155" stroke-width="36" stroke-linecap="round"/>
-                    <line x1="580" y1="24" x2="580" y2="756" stroke="rgba(45,212,191,0.4)" stroke-width="2" stroke-dasharray="12 12"/>
-                    <line x1="24" y1="390" x2="1136" y2="390" stroke="rgba(245,158,11,0.4)" stroke-width="2" stroke-dasharray="12 12"/>
+                    <rect x="24" y="24" width="1112" height="732" rx="28" stroke="rgba(245,158,11,0.18)" stroke-width="2" fill="none"/>
+                    <line x1="580" y1="24" x2="580" y2="756" stroke="#1e293b" stroke-width="44" stroke-linecap="round"/>
+                    <line x1="24" y1="390" x2="1136" y2="390" stroke="#1e293b" stroke-width="44" stroke-linecap="round"/>
+                    <line x1="580" y1="24" x2="580" y2="756" stroke="#334155" stroke-width="34" stroke-linecap="round"/>
+                    <line x1="24" y1="390" x2="1136" y2="390" stroke="#334155" stroke-width="34" stroke-linecap="round"/>
+                    <line x1="580" y1="24" x2="580" y2="756" stroke="rgba(45,212,191,0.45)" stroke-width="2" stroke-dasharray="12 12"/>
+                    <line x1="24" y1="390" x2="1136" y2="390" stroke="rgba(245,158,11,0.45)" stroke-width="2" stroke-dasharray="12 12"/>
+                    <!-- กลุ่มเห็ดเรืองแสงประดับสวน 4 มุม -->
+                    <circle cx="52" cy="52" r="14" fill="rgba(45,212,191,0.18)"/><circle cx="52" cy="52" r="7" fill="#2dd4bf" opacity="0.5"/>
+                    <circle cx="1108" cy="52" r="14" fill="rgba(56,189,248,0.18)"/><circle cx="1108" cy="52" r="7" fill="#38bdf8" opacity="0.5"/>
+                    <circle cx="52" cy="728" r="14" fill="rgba(167,139,250,0.18)"/><circle cx="52" cy="728" r="7" fill="#a78bfa" opacity="0.5"/>
+                    <circle cx="1108" cy="728" r="14" fill="rgba(252,211,77,0.18)"/><circle cx="1108" cy="728" r="7" fill="#fcd34d" opacity="0.5"/>
+                    <!-- ลานน้ำพุวงเวียนกลางเมือง -->
+                    <circle cx="580" cy="390" r="62" fill="rgba(15,23,42,0.9)" stroke="#b67e28" stroke-width="3"/>
                     <circle cx="580" cy="390" r="46" fill="#0f172a" stroke="#2dd4bf" stroke-width="3"/>
-                    <circle cx="580" cy="390" r="24" fill="rgba(45,212,191,0.18)" stroke="#f59e0b" stroke-width="2"/>
+                    <circle cx="580" cy="390" r="26" fill="rgba(45,212,191,0.22)" stroke="#fcd34d" stroke-width="2"/>
+                    <circle cx="580" cy="390" r="10" fill="#5eead4" opacity="0.75"/>
                   </svg>
 
                   <!-- โซนทั้ง 4 -->
@@ -424,13 +511,15 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
 
             <!-- มุมมอง 2: โหมดรายการเปรียบเทียบ ROI -->
             <div id="biz-list-view-wrap" style="display:${bizViewMode === 'list' ? 'block' : 'none'};">
-              <div style="display:grid; gap:10px;">${bizCatalogHtml || '<p style="color:var(--text-muted);">ยังไม่มีธุรกิจเปิดขาย</p>'}</div>
+              <div class="inv-biz-grid">${bizCatalogHtml || '<p style="color:var(--text-muted);">ยังไม่มีธุรกิจเปิดขาย</p>'}</div>
             </div>
           </div>
 
-          <div class="dungeon-panel">
-            <h4 style="font-size:0.95rem; color:var(--arcane-gold-light); margin-bottom:10px;">ธุรกิจที่คุณเป็นเจ้าของ</h4>
-            <div style="display:grid; gap:10px;">${ownedBizHtml || '<div style="text-align:center; padding:16px; color:var(--text-muted); border:1px dashed var(--border-subtle); border-radius:10px;">ยังไม่มีธุรกิจส่วนตัว</div>'}</div>
+          <div class="dungeon-panel tavern-ornate">
+            <h4 style="font-size:0.95rem; color:var(--arcane-gold-light); margin-bottom:10px; display:flex; align-items:center; gap:6px;">
+              ${iconHtml('building-2', 17)} ธุรกิจที่คุณเป็นเจ้าของ
+            </h4>
+            <div class="inv-biz-grid">${ownedBizHtml || '<div style="grid-column:1/-1; text-align:center; padding:18px; color:var(--text-muted); border:1px dashed var(--border-subtle); border-radius:10px;">ยังไม่มีธุรกิจส่วนตัว</div>'}</div>
           </div>
         </div>
       </div>
@@ -821,9 +910,34 @@ export async function renderStudentInvestTab(containerEl, { profile, rpg, onRelo
       }
     });
 
-    // ปุ่ม TRADE ในตาราง + ปุ่ม ซื้อเพิ่ม / ขาย ในพอร์ต
-    containerEl.querySelectorAll('[data-trade-sym]').forEach((btn) => {
+    // ปุ่มวาร์ปข้ามโซนบนแผนที่เมือง
+    containerEl.querySelectorAll('[data-jump-x]').forEach((btn) => {
       btn.onclick = () => {
+        const vp = document.getElementById('town-map-viewport');
+        const cv = document.getElementById('town-map-canvas');
+        if (!vp || !cv) return;
+        const tx = (Number(btn.dataset.jumpX) / 100) * cv.offsetWidth - vp.clientWidth / 2;
+        const ty = (Number(btn.dataset.jumpY) / 100) * cv.offsetHeight - vp.clientHeight / 2;
+        vp.scrollTo({ left: Math.max(0, tx), top: Math.max(0, ty), behavior: 'smooth' });
+        containerEl.querySelectorAll('[data-jump-x]').forEach((b) => b.classList.toggle('active', b === btn));
+      };
+    });
+
+    // แตะการ์ดหุ้นเพื่อเปลี่ยนกราฟด้านบนทันที
+    containerEl.querySelectorAll('[data-focus-sym]').forEach((card) => {
+      card.onclick = (e) => {
+        if (e.target.closest('[data-trade-sym]')) return;
+        const sym = card.dataset.focusSym;
+        const board = document.getElementById('stu-pro-stock-board');
+        board?.querySelector(`[data-pick-sym="${sym}"]`)?.click();
+        board?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+    });
+
+    // ปุ่ม TRADE ในการ์ดหุ้น + ปุ่ม ซื้อเพิ่ม / ขาย ในพอร์ต
+    containerEl.querySelectorAll('[data-trade-sym]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
         const stk = d.stocks.find((x) => x.symbol === btn.dataset.tradeSym);
         const hold = d.holdings[stk.symbol] || { shares: 0, principal: 0 };
         openStockTradeModal(stk, hold, rpg.cash, onReload, 'buy');

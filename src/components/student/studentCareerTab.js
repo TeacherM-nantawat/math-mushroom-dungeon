@@ -684,9 +684,9 @@ function openCareerFlowchartModal(careers, rpg = {}) {
   const html = roots.length === 0
     ? '<p style="color:var(--text-muted); padding:20px;">ยังไม่มีข้อมูลสายอาชีพ</p>'
     : `
-      <div style="text-align:left;">
+      <div class="career-flow-modal-body">
         <div class="career-flow-toolbar">
-          <div class="deck-pill-group" id="career-flow-filters">
+          <div class="career-flow-filters" id="career-flow-filters">
             ${categories.map((cat, idx) => `
               <button type="button" class="deck-filter-pill ${idx === 0 ? 'active' : ''}" data-flow-cat="${escapeAttr(cat)}">${escapeHtml(cat)}</button>
             `).join('')}
@@ -716,11 +716,22 @@ function openCareerFlowchartModal(careers, rpg = {}) {
   Swal.fire({
     title: 'ผังเส้นทางสายอาชีพ (Career Flowchart)',
     width: 'min(96vw, 1180px)',
+    customClass: { popup: 'swal-flowchart-modal' },
     html,
     showConfirmButton: false,
     showCloseButton: true,
     didOpen: () => {
       refreshIcons();
+      const filtersEl = document.getElementById('career-flow-filters');
+      if (filtersEl) {
+        filtersEl.scrollLeft = 0;
+        filtersEl.addEventListener('wheel', (e) => {
+          if (filtersEl.scrollWidth > filtersEl.clientWidth && Math.abs(e.deltaY) > 0) {
+            e.preventDefault();
+            filtersEl.scrollLeft += e.deltaY;
+          }
+        }, { passive: false });
+      }
       document.querySelectorAll('#career-flow-filters [data-flow-cat]').forEach((btn) => {
         btn.onclick = () => {
           const picked = btn.dataset.flowCat;
@@ -728,9 +739,16 @@ function openCareerFlowchartModal(careers, rpg = {}) {
           document.querySelectorAll('#career-flow-list [data-flow-lane]').forEach((lane) => {
             lane.style.display = (picked === 'ทั้งหมด' || lane.dataset.flowLane === picked) ? 'block' : 'none';
           });
+          btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
         };
       });
-      document.querySelector('.career-flow-node.is-current')?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      const curNode = document.querySelector('.career-flow-node.is-current');
+      const curScroll = curNode?.closest('.career-flow-scroll');
+      if (curNode && curScroll) {
+        const nRect = curNode.getBoundingClientRect();
+        const sRect = curScroll.getBoundingClientRect();
+        curScroll.scrollLeft += (nRect.left - sRect.left) - (curScroll.clientWidth - nRect.width) / 2;
+      }
     }
   });
 }

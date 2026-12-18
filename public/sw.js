@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'wcmath-static-v1';
+const STATIC_CACHE = 'wcmath-static-v2';
 const PRECACHE_URLS = [
   '/logo.png',
   '/card-back.png',
@@ -41,7 +41,8 @@ self.addEventListener('fetch', (event) => {
     caches.match(req).then((cached) => {
       if (cached) return cached;
       return fetch(req).then((res) => {
-        if (res && res.status === 200 && res.type === 'basic') {
+        const cType = res.headers.get('content-type') || '';
+        if (res && res.status === 200 && res.type === 'basic' && !cType.includes('text/html')) {
           const copy = res.clone();
           caches.open(STATIC_CACHE).then((cache) => cache.put(req, copy));
         }

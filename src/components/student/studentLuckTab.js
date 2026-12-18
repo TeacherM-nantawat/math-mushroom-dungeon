@@ -6,6 +6,7 @@ import {
 } from '../../lib/driveUtils.js';
 import { getFateCardsList, drawWeeklyFateCard, getLottoBundle, buyLottoCart } from '../../services/financeService.js';
 import { onSessionReset } from '../../services/authService.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 
 let lottoCart = [];
 onSessionReset(() => { lottoCart = []; });
@@ -38,26 +39,61 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
         <button class="portal-tab" id="subtab-lotto">${iconHtml('ticket', 15)} กองสลากห้องเรียน</button>
       </div>
 
-      <!-- ไพ่โชคชะตา -->
-      <div id="luck-fate-pane" class="dungeon-panel" style="text-align:center;">
-        <h3 style="color:var(--arcane-gold-light); margin-bottom:6px;">ไพ่โชคชะตารายสัปดาห์</h3>
-        <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:18px;">
-          เลือกเปิดไพ่ 1 ใบต่อสัปดาห์ (รีเซ็ตสิทธิ์ใหม่ทุกวันศุกร์ 17:00 น.)
+      <!-- ไพ่โชคชะตา (Arcane Destiny Altar) -->
+      <div id="luck-fate-pane" class="dungeon-panel tavern-ornate fate-altar-panel" style="text-align:center;">
+        <div class="fate-status-strip font-num">
+          <span class="badge-arcane badge-cyan">${iconHtml('clover', 13)} ค่าโชคของคุณ: <b>${Number(rpg.luck || 0)}</b></span>
+          <span class="badge-arcane ${fateUsed ? 'badge-danger' : 'badge-gold'}">${fateUsed ? 'ใช้สิทธิ์สัปดาห์นี้แล้ว' : 'พร้อมเปิด 1 ใบฟรี!'}</span>
+        </div>
+
+        <h3 style="color:#fef08a; font-size:1.22rem; margin-bottom:4px;">ไพ่โชคชะตารายสัปดาห์</h3>
+        <p style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:16px;">
+          เลือกเปิดไพ่ทำนายดวง 1 ใบต่อสัปดาห์ (รีเซ็ตสิทธิ์ใหม่ทุกวันศุกร์ 17:00 น.)
         </p>
+
         ${fateUsed ? `
-          <div style="padding:18px; border:1px dashed rgba(239,68,68,0.4); border-radius:14px; color:#fca5a5;">
-            คุณได้เปิดการ์ดโชคชะตาของสัปดาห์นี้ไปแล้ว! รอรอบใหม่วันศุกร์หลัง 17:00 น. นะครับ
+          <div class="fate-sealed-box">
+            <div class="fate-sealed-crest">${iconHtml('lock', 28)}</div>
+            <b style="color:#fecaca; font-size:0.96rem;">ผนึกคำทำนายประจำสัปดาห์นี้แล้ว</b>
+            <p style="font-size:0.78rem; color:#cbd5e1; margin:4px 0 12px;">
+              คุณได้เปิดการ์ดโชคชะตาไปแล้ว รอบใหม่จะเปิดให้สุ่มอีกครั้งวันศุกร์หลัง 17:00 น.
+            </p>
+            <button type="button" class="btn-tavern-gold" id="btn-fate-go-lotto" style="padding:9px 20px; font-size:0.84rem;">
+              ${iconHtml('ticket', 16)} ไปลุ้นกองสลากห้องเรียนต่อ &raquo;
+            </button>
           </div>
         ` : `
-          <button class="btn-gold" id="btn-load-fate-cards" style="padding:14px 28px; font-size:1rem;">
-            ${iconHtml('wand-sparkles', 18)} สับไพ่และเลือกเปิด 1 ใบ!
-          </button>
+          <div id="fate-altar-intro">
+            <div class="fate-fan-stage">
+              <div class="fate-fan-aura" aria-hidden="true"></div>
+              <img src="/ui/fate-altar.png" alt="Destiny Cards" class="fate-altar-custom-img"
+                   onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+              <div class="fate-fan-cards" style="display:none;" aria-hidden="true">
+                <div class="fate-fan-card is-left">
+                  <img src="/card-back.png" alt="" onerror="this.style.display='none';" />
+                  <span>${iconHtml('moon', 22)}</span>
+                </div>
+                <div class="fate-fan-card is-center">
+                  <img src="/card-back.png" alt="" onerror="this.style.display='none';" />
+                  <span>${iconHtml('sparkles', 28)}</span>
+                </div>
+                <div class="fate-fan-card is-right">
+                  <img src="/card-back.png" alt="" onerror="this.style.display='none';" />
+                  <span>${iconHtml('sun', 22)}</span>
+                </div>
+              </div>
+            </div>
+
+            <button class="btn-tavern-gold" id="btn-load-fate-cards" style="padding:12px 28px; font-size:0.98rem;">
+              ${iconHtml('wand-sparkles', 18)} สับไพ่และเลือกเปิด 1 ใบ!
+            </button>
+          </div>
           <div id="fate-cards-board" class="fate-cards-board" style="display:none;"></div>
         `}
       </div>
 
       <!-- กองสลากกินแบ่ง -->
-      <div id="luck-lotto-pane" class="dungeon-panel" style="display:none;">
+      <div id="luck-lotto-pane" class="dungeon-panel tavern-ornate" style="display:none;">
         <p style="color:var(--text-secondary);">กำลังโหลดงวดสลาก...</p>
       </div>
     </div>
@@ -82,6 +118,8 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
     loadLottoUI(document.getElementById('luck-lotto-pane'), profile, rpg, onReload);
   };
 
+  document.getElementById('btn-fate-go-lotto')?.addEventListener('click', () => btnLotto.click());
+
   const btnStartFate = document.getElementById('btn-load-fate-cards');
   if (btnStartFate) {
     btnStartFate.onclick = async () => {
@@ -91,7 +129,8 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
         document.getElementById('global-loader').style.display = 'none';
         if (cards.length === 0) return Swal.fire('ยังไม่มีไพ่', 'ครูยังไม่ได้นำเข้าข้อมูลไพ่โชคชะตา', 'info');
 
-        btnStartFate.style.display = 'none';
+        const introEl = document.getElementById('fate-altar-intro');
+        if (introEl) introEl.style.display = 'none';
         const board = document.getElementById('fate-cards-board');
         const defaultBackRaw = cards.find((c) => c.pic_back)?.pic_back || '';
         board.style.display = 'grid';
@@ -100,7 +139,7 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
           const backUrl = normalizeFatePicUrl(rawBack);
           const backFb = getFateFallbackUrl(rawBack);
           return `
-            <button class="fate-card-btn" data-fate-pick="${idx}">
+            <button class="fate-card-btn" style="animation-delay:${Math.min(idx * 35, 420)}ms;" data-fate-pick="${idx}">
               ${backUrl
                 ? `<img src="${backUrl}" data-fallback="${backFb}" alt="หลังการ์ดโชคชะตา" referrerpolicy="no-referrer" loading="lazy"
                         style="width:100%; height:100%; object-fit:cover; display:block;"
@@ -166,56 +205,107 @@ async function loadLottoUI(paneEl, profile, rpg, onReload) {
     );
 
     const buySection = openPeriods.length === 0
-      ? `<div style="padding:18px; border:1px dashed rgba(239,68,68,0.4); border-radius:12px; color:#fca5a5; text-align:center;">ขณะนี้ปิดรับการซื้อสลากกินแบ่ง</div>`
+      ? `<div class="lotto-closed-box">${iconHtml('lock', 24)}<b>ขณะนี้ปิดรับการซื้อสลากกินแบ่ง</b><span>กรุณารอคุณครูเปิดงวดใหม่</span></div>`
       : `
-        <div style="max-width:360px; margin:0 auto;">
+        <div class="lotto-slip-card">
+          <div class="lotto-slip-head">
+            <b style="color:#fef08a; font-size:0.94rem;">${iconHtml('ticket', 16)} ซุ้มเลือกเลขสลาก</b>
+            <span class="badge-arcane badge-gold font-num">ใบละ 80 MTB</span>
+          </div>
+
+          <label style="font-size:0.74rem; color:#cbd5e1; display:block; margin-bottom:4px;">เลือกงวดที่เปิดขาย</label>
           <select id="lt-period" class="dungeon-input font-num" style="margin-bottom:10px;">
-            ${openPeriods.map((p) => `<option value="${p.period_code}">งวดที่: ${p.period_code}${p.close_at ? ` (ปิด ${new Date(p.close_at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })})` : ''}</option>`).join('')}
+            ${openPeriods.map((p) => `<option value="${escapeAttr(p.period_code)}">งวดที่: ${escapeHtml(p.period_code)}${p.close_at ? ` (ปิด ${new Date(p.close_at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })})` : ''}</option>`).join('')}
           </select>
-          <input type="text" id="lt-num" class="dungeon-input font-num" maxlength="6" placeholder="000000" style="text-align:center; font-size:1.7rem; letter-spacing:8px; margin-bottom:10px;" />
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <span style="font-size:0.85rem; color:var(--text-secondary);">จำนวน (ใบละ 80 MTB):</span>
-            <input type="number" id="lt-qty" class="dungeon-input font-num" value="1" min="1" style="width:90px; text-align:center;" />
+
+          <label style="font-size:0.74rem; color:#cbd5e1; display:block; margin-bottom:4px;">กรอกเลข 6 หลัก หรือกดสุ่มเลข</label>
+          <input type="text" inputmode="numeric" id="lt-num" class="dungeon-input font-num lotto-digit-input" maxlength="6" placeholder="000000" />
+
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin:10px 0 6px;">
+            <span style="font-size:0.8rem; color:#cbd5e1;">จำนวนสลาก (ใบ):</span>
+            <input type="number" id="lt-qty" class="dungeon-input font-num" value="1" min="1" style="width:120px; text-align:center;" />
           </div>
-          <div style="display:flex; gap:10px;">
+
+          <div class="lotto-qty-chips font-num">
+            ${[1, 2, 5, 10].map((q) => `<button type="button" class="lotto-qty-chip" data-lt-qchip="${q}">${q} ใบ</button>`).join('')}
+          </div>
+
+          <div id="lt-slip-preview" class="lotto-slip-preview font-num"></div>
+
+          <div style="display:flex; gap:8px; margin-top:10px;">
             <button class="btn-ghost" id="btn-lt-rand" style="flex:1;">${iconHtml('shuffle', 15)} สุ่มเลข</button>
-            <button class="btn-arcane" id="btn-lt-add" style="flex:1;">${iconHtml('plus-circle', 15)} เพิ่มลงตะกร้า</button>
+            <button class="btn-arcane" id="btn-lt-add" style="flex:1.3;">${iconHtml('plus-circle', 15)} ใส่ตะกร้า</button>
           </div>
-          <div id="lt-cart-box" style="margin-top:16px;"></div>
         </div>
       `;
 
     const histHtml = data.tickets.length === 0
-      ? '<p style="text-align:center; color:var(--text-muted); font-size:0.82rem;">ยังไม่มีประวัติการซื้อสลาก</p>'
-      : data.tickets.map((t) => `
-          <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.6); border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px; margin-bottom:6px;">
-            <div class="font-num">
-              <b style="font-size:1.1rem; letter-spacing:2px; color:#fff;">${t.ticket_number}</b>
-              <div style="font-size:0.72rem; color:var(--text-secondary);">งวด: ${t.period_code}</div>
+      ? '<div style="text-align:center; color:var(--text-muted); font-size:0.82rem; padding:18px; border:1px dashed var(--border-subtle); border-radius:12px;">ยังไม่มีประวัติการซื้อสลาก</div>'
+      : data.tickets.map((t) => {
+          const isWin = String(t.status || '').startsWith('ถูก');
+          const isWait = t.status === 'รอประกาศผล';
+          return `
+            <div class="lotto-ticket-stub ${isWin ? 'is-win' : (isWait ? 'is-wait' : 'is-miss')}">
+              <div class="lotto-stub-left font-num">
+                <b class="lotto-stub-num">${escapeHtml(t.ticket_number)}</b>
+                <div style="font-size:0.7rem; color:var(--text-secondary);">งวด: ${escapeHtml(t.period_code)}</div>
+              </div>
+              <span class="badge-arcane ${isWin ? 'badge-cyan' : (isWait ? 'badge-gold' : 'badge-danger')}" style="flex-shrink:0;">${escapeHtml(t.status)}</span>
             </div>
-            <span class="badge-arcane ${t.status.startsWith('ถูก') ? 'badge-cyan' : (t.status === 'รอประกาศผล' ? 'badge-gold' : 'badge-danger')}">${t.status}</span>
-          </div>
-        `).join('');
+          `;
+        }).join('');
 
     paneEl.innerHTML = `
       <div class="tavern-lotto-hero tavern-ornate">
-        <div style="text-align:left; flex:1; min-width:200px;">
-          <span class="badge-arcane badge-gold" style="margin-bottom:4px;">${iconHtml('ticket', 13)} LUCKY LOTTERY</span>
-          <h3 style="color:#fef08a; font-size:1.12rem; margin:2px 0;">สลากกาชาโชคดีห้องเรียน</h3>
-          <div style="font-size:0.78rem; color:#e9d5ff;">ลุ้นรางวัลใหญ่สูงสุด 6,000,000 MTB! (หักภาษีรางวัล 0.5%)</div>
+        <div style="display:flex; align-items:center; gap:12px; flex:1; min-width:210px; text-align:left;">
+          <div class="lotto-hero-emblem">
+            <img src="/ui/lotto-ticket.png" alt="Lottery"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+            <span style="display:none; color:#fef08a;">${iconHtml('ticket', 28)}</span>
+          </div>
+          <div>
+            <span class="badge-arcane badge-gold" style="margin-bottom:3px;">${iconHtml('sparkles', 12)} LUCKY LOTTERY</span>
+            <h3 style="color:#fef08a; font-size:1.14rem; margin:1px 0;">สลากกาชาโชคดีห้องเรียน</h3>
+            <div style="font-size:0.76rem; color:#e9d5ff;">ลุ้นรางวัลสูงสุด 6,000,000 MTB! (หักภาษี 0.5%)</div>
+          </div>
         </div>
-        <div class="btn-tavern-gold font-num" style="padding:8px 16px; border-radius:14px; font-weight:800; pointer-events:none;">
-          ใบละ ฿80 MTB
+        <div class="lotto-hero-stats font-num">
+          <span>เงินสด: <b style="color:#5eead4;">${Number(rpg.cash || 0).toLocaleString()} MTB</b></span>
+          <span>พลังงาน: <b style="color:#fcd34d;">${Number(rpg.energy || 0)} ⚡</b></span>
         </div>
       </div>
-      <div id="lt-prizes-board" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap:8px; margin-bottom:16px;"></div>
-      ${buySection}
-      <div style="margin-top:22px; border-top:1px solid var(--border-subtle); padding-top:14px;">
-        <h4 style="font-size:0.88rem; color:var(--text-secondary); margin-bottom:10px;">สลากล่าสุดของคุณ</h4>
-        ${histHtml}
+
+      <!-- กระดานเงินรางวัล (รางวัลที่ 1 เต็มแถว + 4 รางวัลรองสมมาตร) -->
+      <div id="lt-prizes-board" class="lotto-prizes-board"></div>
+
+      <!-- แถว 2 คอลัมน์บนคอมพ์: ซุ้มซื้อสลาก + ตะกร้า & ประวัติสลาก -->
+      <div class="lotto-main-grid">
+        <div>${buySection}</div>
+        <div class="lotto-right-col">
+          ${openPeriods.length > 0 ? '<div id="lt-cart-box" style="margin-bottom:14px;"></div>' : ''}
+          <div class="lotto-history-box">
+            <h4 style="font-size:0.9rem; color:#fcd34d; margin-bottom:10px; display:flex; align-items:center; gap:6px;">
+              ${iconHtml('history', 16)} สลากล่าสุดของคุณ (${data.tickets.length})
+            </h4>
+            <div class="lotto-stubs-list">${histHtml}</div>
+          </div>
+        </div>
       </div>
     `;
     refreshIcons();
+
+    const updateSlipPreview = () => {
+      const prevEl = document.getElementById('lt-slip-preview');
+      if (!prevEl) return;
+      const qty = Math.max(1, Math.floor(Number(document.getElementById('lt-qty')?.value) || 1));
+      const cost = qty * 80;
+      const eCost = qty > 3 ? 3 : 1;
+      const okCash = Number(rpg.cash || 0) >= cost;
+      prevEl.innerHTML = `
+        <span>รวม ${qty} ใบ = <b style="color:${okCash ? '#5eead4' : '#fca5a5'};">${cost.toLocaleString()} MTB</b></span>
+        <span>ใช้ <b style="color:#fcd34d;">${eCost} ⚡</b></span>
+      `;
+    };
 
     const renderPrizesBoard = () => {
       const boardEl = document.getElementById('lt-prizes-board');
@@ -224,45 +314,53 @@ async function loadLottoUI(paneEl, profile, rpg, onReload) {
       const selPeriodCode = document.getElementById('lt-period')?.value;
       const activePeriodObj = openPeriods.find((p) => p.period_code === selPeriodCode) || openPeriods[0] || {};
 
-      boardEl.innerHTML = LOTTO_PRIZES.map((p) => {
+      boardEl.innerHTML = LOTTO_PRIZES.map((p, idx) => {
         const unitFull = Math.round(Number(activePeriodObj[p.dbCol] ?? p.amount ?? 0));
         const unitNet = Math.round(unitFull * 0.995);
         const totalFull = unitFull * qty;
         const totalNet = unitNet * qty;
+        const isJackpot = idx === 0 || p.highlight;
 
         return `
-          <div style="background:rgba(7,10,16,0.74); border:1px solid ${p.highlight ? 'var(--border-gold)' : 'var(--border-subtle)'}; border-radius:12px; padding:10px 12px; text-align:center;">
-            <div style="display:flex; justify-content:center; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
-              <span style="font-size:0.74rem; color:var(--text-secondary);">${p.label}</span>
-              <span class="badge-arcane ${p.highlight ? 'badge-gold' : 'badge-cyan'} font-num" style="font-size:0.66rem; padding:2px 7px;">
+          <div class="lotto-prize-card ${isJackpot ? 'is-jackpot' : ''}">
+            <div style="display:flex; justify-content:${isJackpot ? 'center' : 'space-between'}; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+              <span style="font-size:0.74rem; color:${isJackpot ? '#fde68a' : 'var(--text-secondary)'}; font-weight:${isJackpot ? '700' : '500'};">${p.label}</span>
+              <span class="badge-arcane ${isJackpot ? 'badge-gold' : 'badge-cyan'} font-num" style="font-size:0.65rem; padding:2px 7px;">
                 ${formatShortPrize(totalFull)}
               </span>
             </div>
-            <div class="font-num" style="font-size:0.7rem; color:#94a3b8;">
-              หากถูกจะได้รับสุทธิ${qty > 1 ? ` (${qty} ใบ)` : ' (หักภาษี 0.5%)'}
-            </div>
-            <div class="font-num" style="font-size:1.12rem; font-weight:700; color:${p.accent}; margin:2px 0;">
+            <div class="font-num" style="font-size:${isJackpot ? '1.48rem' : '1.08rem'}; font-weight:800; color:${p.accent}; line-height:1.2;">
               ${totalNet.toLocaleString('en-US')} MTB
             </div>
-            <div class="font-num" style="font-size:0.72rem; color:#cbd5e1;">
-              มูลค่ารางวัลเต็ม: <b style="color:#fff;">${totalFull.toLocaleString('en-US')} MTB</b>
+            <div class="font-num" style="font-size:0.7rem; color:#cbd5e1; margin-top:2px;">
+              สุทธิ${qty > 1 ? ` (${qty} ใบ)` : ' (หักภาษี 0.5%)'} &bull; เต็ม <b>${totalFull.toLocaleString('en-US')}</b>
             </div>
-            ${qty > 1 ? `
-              <div class="font-num" style="font-size:0.65rem; color:var(--text-muted); margin-top:3px;">
-                ต่อ 1 ใบ: เต็ม ${unitFull.toLocaleString('en-US')} / รับ ${unitNet.toLocaleString('en-US')} MTB
-              </div>
-            ` : ''}
           </div>
         `;
       }).join('');
     };
 
     renderPrizesBoard();
+    updateSlipPreview();
 
     if (openPeriods.length > 0) {
-      document.getElementById('lt-qty')?.addEventListener('input', renderPrizesBoard);
-      document.getElementById('lt-qty')?.addEventListener('change', renderPrizesBoard);
+      const qtyInp = document.getElementById('lt-qty');
+      const syncQty = () => {
+        renderPrizesBoard();
+        updateSlipPreview();
+      };
+      qtyInp?.addEventListener('input', syncQty);
+      qtyInp?.addEventListener('change', syncQty);
       document.getElementById('lt-period')?.addEventListener('change', renderPrizesBoard);
+
+      paneEl.querySelectorAll('[data-lt-qchip]').forEach((b) => {
+        b.onclick = () => {
+          if (!qtyInp) return;
+          qtyInp.value = b.dataset.ltQchip;
+          qtyInp.dispatchEvent(new Event('input', { bubbles: true }));
+          paneEl.querySelectorAll('[data-lt-qchip]').forEach((x) => x.classList.toggle('active', x === b));
+        };
+      });
 
       document.getElementById('btn-lt-rand').onclick = () => {
         document.getElementById('lt-num').value = String(Math.floor(Math.random() * 1000000)).padStart(6, '0');
@@ -279,23 +377,27 @@ async function loadLottoUI(paneEl, profile, rpg, onReload) {
 
       const renderCart = () => {
         const box = document.getElementById('lt-cart-box');
+        if (!box) return;
         if (lottoCart.length === 0) { box.innerHTML = ''; return; }
         let totalQty = 0;
         const rows = lottoCart.map((c, idx) => {
           totalQty += c.qty;
           return `
-            <div style="display:flex; justify-content:space-between; align-items:center; padding:8px; background:rgba(7,10,16,0.7); border-radius:8px; margin-bottom:6px; font-size:0.84rem;" class="font-num">
-              <span><b>${c.number}</b> (${c.qty} ใบ)</span>
-              <button class="btn-danger-outline" style="padding:4px 8px;" data-rm-lt="${idx}">ลบ</button>
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; background:rgba(7,10,16,0.72); border:1px solid rgba(252,211,77,0.3); border-radius:9px; margin-bottom:6px; font-size:0.84rem;" class="font-num">
+              <span><b style="letter-spacing:1.5px; color:#fff;">${escapeHtml(c.number)}</b> <span style="color:#fcd34d;">(${c.qty} ใบ)</span></span>
+              <button class="btn-danger-outline" style="padding:4px 9px;" data-rm-lt="${idx}">ลบ</button>
             </div>
           `;
         }).join('');
         const cost = totalQty * 80;
         const eCost = totalQty > 3 ? 3 : 1;
         box.innerHTML = `
-          ${rows}
-          <div style="margin:10px 0; font-size:0.88rem;">รวม ${totalQty} ใบ = <b class="font-num" style="color:var(--arcane-gold-light);">${cost.toLocaleString()} MTB</b> (ใช้ ${eCost} พลังงาน)</div>
-          <button class="btn-gold" id="btn-lt-checkout" style="width:100%;">ยืนยันซื้อสลากทั้งหมด</button>
+          <div class="lotto-cart-panel">
+            <div style="font-size:0.86rem; font-weight:700; color:#fef08a; margin-bottom:8px;">ตะกร้าสลากพร้อมจ่าย (${totalQty} ใบ)</div>
+            ${rows}
+            <div style="margin:10px 0; font-size:0.86rem;">รวมจ่าย <b class="font-num" style="color:var(--arcane-gold-light);">${cost.toLocaleString()} MTB</b> (ใช้ ${eCost} พลังงาน)</div>
+            <button class="btn-tavern-gold" id="btn-lt-checkout" style="width:100%;">ยืนยันซื้อสลากทั้งหมด</button>
+          </div>
         `;
         box.querySelectorAll('[data-rm-lt]').forEach((b) => {
           b.onclick = () => { lottoCart.splice(Number(b.dataset.rmLt), 1); renderCart(); };
