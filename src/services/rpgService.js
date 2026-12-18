@@ -394,10 +394,17 @@ export async function getActivityLogs(userId) {
   return enriched;
 }
 
-// --- กระดานจัดอันดับ Top 5 + กราฟอันดับส่วนตัว (คำนวณฝั่ง Server ป้องกันการดึงข้อมูลเพื่อน) ---
-export async function getLeaderboardBundle() {
-  const { data, error } = await supabase.rpc('rpc_get_leaderboard');
-  if (error) throw new Error(error.message);
+// --- กระดานจัดอันดับ Top 5 + กราฟอันดับส่วนตัว (รองรับดูรวม & แยกตามระดับชั้น) ---
+export async function getLeaderboardBundle(className = 'all') {
+  const cleanClass = String(className || 'all').trim() || 'all';
+  const { data, error } = await supabase.rpc('rpc_get_leaderboard', { p_class_name: cleanClass });
+  if (error) {
+    if (cleanClass === 'all') {
+      const fb = await supabase.rpc('rpc_get_leaderboard');
+      if (!fb.error && fb.data?.status === 'success') return fb.data;
+    }
+    throw new Error(error.message);
+  }
   if (data?.status !== 'success') throw new Error(data?.message || 'โหลดอันดับไม่สำเร็จ');
   return data;
 }
