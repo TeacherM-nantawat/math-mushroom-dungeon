@@ -182,7 +182,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
               &bull; <b>เริ่มเกม:</b> ทอยเหรียญหาคนเริ่มก่อน &rarr; Mulligan เปลี่ยนมือ (คนที่เริ่มก่อนห้ามตีในรอบที่ 1)<br>
               &bull; <b>แต่ละเทิร์น:</b> Draw Phase (<u>แตะกองเด็คซ้ายเพื่อจั่ว</u>) &rarr; Main Phase (ลง Unit/Spell/Field) &rarr; Battle Phase (แตะการ์ดขอบทองแล้วจิ้มเป้าหมาย) &rarr; จบเทิร์น (มือเกิน 7 ใบต้องทิ้ง)<br>
               &bull; <b>เวท Instant:</b> หากเหลือ Mana พอ สามารถร่ายสวนกลับในช่วงเทิร์นคู่ต่อสู้ได้<br>
-              &bull; <b>วิธีชนะ:</b> ลด HP คู่แข่งเหลือ 0 (<b>Combat Victory</b>) หรือสะสมครบ <b>6 Domain Marks</b> (<b>Domain Victory</b>)
+              &bull; <b>วิธีชนะ:</b> ลด HP คู่แข่งเหลือ 0 (<b>Combat Victory</b>) หรือสะสมครบ <b>10 Domain Marks</b> (<b>Domain Victory</b>)
             </div>
             <div style="background:rgba(7,10,16,0.72); border-left:3px solid #10b981; padding:9px 12px; border-radius:10px;">
               <b style="color:#10b981;">5. Stamina, PvP &amp; รางวัลความสุขโลกจริง:</b><br>

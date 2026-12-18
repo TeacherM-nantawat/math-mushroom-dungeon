@@ -191,7 +191,7 @@ export async function openTcgTourModal() {
       bodyHtml: `
         <ul style="padding-left:18px; color:#cbd5e1; font-size:0.8rem;">
           <li><b>Combat Victory:</b> ลด HP ของบอสหรือ Domain คู่แข่งให้เหลือ 0</li>
-          <li><b>Domain Victory:</b> ทำตามเงื่อนไขเฉพาะตัวละคร Domain จนสะสมครบ <b>6 Domain Marks</b> ชนะทันที!</li>
+          <li><b>Domain Victory:</b> ทำตามเงื่อนไขเฉพาะตัวละคร Domain จนสะสมครบ <b>10 Domain Marks</b> ชนะทันที!</li>
           <li>ลงดันเจี้ยนใช้ <b>4 Stamina</b> (รีเซ็ต 20/20 ทุกวัน) — เล่นชนะได้ MTC, EXP, การ์ดดรอป และ <b>+1 ความสุขโลกจริง</b>!</li>
         </ul>
       `

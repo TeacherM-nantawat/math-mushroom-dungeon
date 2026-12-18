@@ -166,7 +166,7 @@ export async function renderDungeonTowerScreen(containerEl, { bundle, activeDeck
                 ${iconHtml('rotate-ccw', 16)} พบการต่อสู้ดันเจี้ยนค้างอยู่! (ชั้นที่ ${Number(savedDun.floor)}: ${escapeHtml(savedDun.boss_name)})
               </b>
               <div class="font-num" style="font-size:0.76rem; color:#cbd5e1; margin-top:2px;">
-                รอบที่ ${savedRun.game_state?.turn || 1} &bull; HP เรา ${savedRun.game_state?.p?.hp ?? '-'} / บอส ${savedRun.game_state?.b?.hp ?? '-'} &bull; Mark ${savedRun.game_state?.p?.marks ?? 0}/6
+                รอบที่ ${savedRun.game_state?.turn || 1} &bull; HP เรา ${savedRun.game_state?.p?.hp ?? '-'} / บอส ${savedRun.game_state?.b?.hp ?? '-'} &bull; Mark ${savedRun.game_state?.p?.marks ?? 0}/10
               </div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
