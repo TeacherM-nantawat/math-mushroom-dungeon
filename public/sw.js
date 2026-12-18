@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'wcmath-static-v2';
+const STATIC_CACHE = 'wcmath-static-v3';
 const PRECACHE_URLS = [
   '/logo.png',
   '/card-back.png',
@@ -33,7 +33,8 @@ self.addEventListener('fetch', (event) => {
   const isStaticAsset =
     url.pathname.startsWith('/assets/') ||
     url.pathname.startsWith('/ui/') ||
-    /\.(png|jpg|jpeg|webp|svg|woff2)$/i.test(url.pathname);
+    url.pathname.startsWith('/audio/') ||
+    /\.(png|jpg|jpeg|webp|svg|woff2|mp3|ogg|wav)$/i.test(url.pathname);
 
   if (!isStaticAsset) return;
 

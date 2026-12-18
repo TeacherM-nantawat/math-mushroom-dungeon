@@ -9,7 +9,7 @@ import { renderTcgMarketPane } from './tcgMarketView.js';
 import { renderMathWorldClassPane } from './mathWorldClassView.js';
 import { openInteractivePackModal, normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
 import { escapeHtml } from '../../lib/sanitize.js';
-import { playSfx, isSfxMuted, toggleSfxMuted, syncAllSfxButtons } from '../../lib/soundFx.js';
+import { playSfx, isSfxMuted, toggleSfxMuted, syncAllSfxButtons, isBgmMuted, toggleBgmMuted, syncAllBgmButtons, setBgmTrack } from '../../lib/soundFx.js';
 import { maybeShowTcgOnboarding, openTcgTourModal } from '../student/onboardingGuide.js';
 import { launchCheckinCelebration } from '../student/studentQuickModals.js';
 
@@ -182,7 +182,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
               &bull; <b>เริ่มเกม:</b> ทอยเหรียญหาคนเริ่มก่อน &rarr; Mulligan เปลี่ยนมือ (คนที่เริ่มก่อนห้ามตีในรอบที่ 1)<br>
               &bull; <b>แต่ละเทิร์น:</b> Draw Phase (<u>แตะกองเด็คซ้ายเพื่อจั่ว</u>) &rarr; Main Phase (ลง Unit/Spell/Field) &rarr; Battle Phase (แตะการ์ดขอบทองแล้วจิ้มเป้าหมาย) &rarr; จบเทิร์น (มือเกิน 7 ใบต้องทิ้ง)<br>
               &bull; <b>เวท Instant:</b> หากเหลือ Mana พอ สามารถร่ายสวนกลับในช่วงเทิร์นคู่ต่อสู้ได้<br>
-              &bull; <b>วิธีชนะ:</b> ลด HP คู่แข่งเหลือ 0 (<b>Combat Victory</b>) หรือสะสมครบ <b>10 Domain Marks</b> (<b>Domain Victory</b>)
+              &bull; <b>วิธีชนะ:</b> ลด HP คู่แข่งเหลือ 0 (<b>Combat Victory</b>) หรือสะสมครบ <b>8 Domain Marks</b> (<b>Domain Victory</b>)
             </div>
             <div style="background:rgba(7,10,16,0.72); border-left:3px solid #10b981; padding:9px 12px; border-radius:10px;">
               <b style="color:#10b981;">5. Stamina, PvP &amp; รางวัลความสุขโลกจริง:</b><br>
@@ -489,6 +489,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
             ${iconHtml('history', 14)} <span>ประวัติ</span>
           </button>
           <button type="button" class="btn-ghost tcg-top-icon-btn" id="btn-tcg-sfx" data-sfx-toggle="1" title="เปิด/ปิดเสียงเอฟเฟกต์" style="padding:5px 9px;">${iconHtml(isSfxMuted() ? 'volume-x' : 'volume-2', 14)}</button>
+          <button type="button" class="btn-ghost tcg-top-icon-btn" id="btn-tcg-bgm" data-bgm-toggle="1" data-bgm-size="14" title="เปิด/ปิดเพลงคลอ" style="padding:5px 9px;">${iconHtml(isBgmMuted() ? 'volume-x' : 'music', 14)}</button>
           <button type="button" class="btn-ghost tcg-top-icon-btn" id="btn-tcg-fullscreen" title="เต็มจอ">${iconHtml('maximize-2', 14)}</button>
           <button type="button" class="btn-danger-outline tcg-top-icon-btn" id="btn-tcg-exit-home" style="padding:5px 11px;">
             ${iconHtml('log-out', 14)} <span>กลับโลกจริง</span>
@@ -535,8 +536,17 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
         };
         syncAllSfxButtons();
       }
+      const tcgBgmBtn = document.getElementById('btn-tcg-bgm');
+      if (tcgBgmBtn) {
+        tcgBgmBtn.onclick = () => {
+          toggleBgmMuted();
+          syncAllBgmButtons();
+        };
+        syncAllBgmButtons();
+      }
       document.getElementById('btn-tcg-fullscreen').onclick = requestLandscapeFullscreen;
       document.getElementById('btn-tcg-exit-home').onclick = () => {
+        setBgmTrack('real');
         exitLandscapeFullscreen();
         if (onExitTcg) onExitTcg();
       };
@@ -853,6 +863,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
             <b style="color:var(--arcane-gold-light); font-size:0.9rem;">${title}</b>
             <div style="display:flex; gap:6px;">
               <button type="button" class="btn-ghost" id="btn-sub-sfx" data-sfx-toggle="1" style="padding:6px 10px;" title="เปิด/ปิดเสียง">${iconHtml(isSfxMuted() ? 'volume-x' : 'volume-2', 14)}</button>
+              <button type="button" class="btn-ghost" id="btn-sub-bgm" data-bgm-toggle="1" data-bgm-size="14" style="padding:6px 10px;" title="เปิด/ปิดเพลงคลอ">${iconHtml(isBgmMuted() ? 'volume-x' : 'music', 14)}</button>
               <button type="button" class="btn-ghost" id="btn-sub-fullscreen" style="padding:6px 10px;" title="เต็มจอ">${iconHtml('maximize-2', 14)}</button>
               <button type="button" class="btn-danger-outline" id="btn-sub-exit-home" style="padding:6px 10px; font-size:0.75rem;">กลับโลกจริง</button>
             </div>
@@ -872,8 +883,17 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
         };
         syncAllSfxButtons();
       }
+      const subBgmBtn = document.getElementById('btn-sub-bgm');
+      if (subBgmBtn) {
+        subBgmBtn.onclick = () => {
+          toggleBgmMuted();
+          syncAllBgmButtons();
+        };
+        syncAllBgmButtons();
+      }
       document.getElementById('btn-sub-fullscreen').onclick = requestLandscapeFullscreen;
       document.getElementById('btn-sub-exit-home').onclick = () => {
+        setBgmTrack('real');
         exitLandscapeFullscreen();
         if (onExitTcg) onExitTcg();
       };
@@ -887,6 +907,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
       activeTcgSubTab = t;
       if (t !== 'dungeon' && t !== 'pvp') {
         document.body.classList.remove('tcg-in-battle');
+        setBgmTrack('mathworld');
       }
       if (t === 'hub') renderLobbyHub();
       else if (t === 'tcg_hall') renderTcgHall();

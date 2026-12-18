@@ -53,32 +53,40 @@ export function renderAdminWeeklyTab(containerEl, bundle, reloadAdmin) {
         </div>
       </div>
 
-      <div class="dungeon-panel">
+      <div class="dungeon-panel tavern-ornate">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
           <div>
             <h3 style="color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">
-              ${iconHtml('calendar-clock', 19)} ระบบโอนเงิน & สรุปประจำสัปดาห์ที่ ${Number(bundle.settings.current_week)}
+              <span class="adm-ico-badge is-cyan">${iconHtml('calendar-clock', 18)}</span>
+              <span>ระบบโอนเงิน &amp; สรุปประจำสัปดาห์ที่ ${Number(bundle.settings.current_week)}</span>
             </h3>
             <p style="font-size:0.8rem; color:var(--text-secondary); margin-top:4px;">
-              ระบบตั้งเวลาทำงาน <b>อัตโนมัติทุกวันศุกร์ เวลา 17:00 น.</b> &bull; รันล่าสุด: <b style="color:#fcd34d;">${lastRun}</b>
+              ทำงาน <b>อัตโนมัติทุกวันศุกร์ 17:00 น.</b> &bull; รันล่าสุด: <b style="color:#fcd34d;">${lastRun}</b>
             </p>
           </div>
-          <button class="btn-gold" id="btn-force-weekly">${iconHtml('play-circle', 16)} กดรันสรุปสัปดาห์ด้วยตนเองทันที</button>
+          <button class="btn-tavern-gold" id="btn-force-weekly">${iconHtml('play-circle', 16)} กดรันสรุปสัปดาห์ทันที</button>
+        </div>
+
+        <div class="adm-weekly-summary-strip font-num">
+          <div><span>เงินสดรวมทั้งห้อง</span><b style="color:#5eead4;">${fmt(bundle.students.reduce((a, s) => a + Number(s.rpg.cash || 0), 0))} MTB</b></div>
+          <div><span>เงินฝากธนาคารรวม</span><b style="color:#38bdf8;">${fmt(bundle.students.reduce((a, s) => a + Number(s.rpg.bank_saving || 0) + Number(s.rpg.bank_fixed || 0), 0))} MTB</b></div>
+          <div><span>หนี้สินรวมทั้งห้อง</span><b style="color:#fca5a5;">${fmt(bundle.students.reduce((a, s) => a + Number(s.rpg.debt || 0), 0))} MTB</b></div>
         </div>
 
         <div style="overflow-x:auto;">
-          <table class="dungeon-table">
+          <table class="dungeon-table adm-rtable">
             <thead><tr><th>ชื่อ-สกุล</th><th>อาชีพ</th><th>เงินเดือนสุทธิ</th><th>เงินสด</th><th>ธนาคาร</th><th>หนี้</th><th>Net Worth</th><th>อันดับ</th></tr></thead>
             <tbody>
               ${bundle.students.map((s) => `
                 <tr>
-                  <td>${escapeHtml(s.full_name)}</td><td>${escapeHtml(s.rpg.career_name || '-')}</td>
-                  <td class="font-num" style="color:#10b981;">${fmt(Number(s.rpg.salary || 0) + Number(s.rpg.expenses || 0))} MTB</td>
-                  <td class="font-num">${fmt(s.rpg.cash)} MTB</td>
-                  <td class="font-num">${fmt(Number(s.rpg.bank_saving || 0) + Number(s.rpg.bank_fixed || 0))} MTB</td>
-                  <td class="font-num" style="color:#ef4444;">${fmt(s.rpg.debt)} MTB</td>
-                  <td class="font-num" style="color:var(--arcane-gold-light); font-weight:700;">${fmt(s.rpg.net_worth)} MTB</td>
-                  <td class="font-num">#${s.rpg.weekly_rank || '-'}</td>
+                  <td data-label="นักเรียน">${escapeHtml(s.full_name)}</td>
+                  <td data-label="อาชีพ">${escapeHtml(s.rpg.career_name || '-')}</td>
+                  <td data-label="เงินเดือนสุทธิ" class="font-num" style="color:#10b981;">${fmt(Number(s.rpg.salary || 0) + Number(s.rpg.expenses || 0))} MTB</td>
+                  <td data-label="เงินสด" class="font-num">${fmt(s.rpg.cash)} MTB</td>
+                  <td data-label="ธนาคาร" class="font-num">${fmt(Number(s.rpg.bank_saving || 0) + Number(s.rpg.bank_fixed || 0))} MTB</td>
+                  <td data-label="หนี้สิน" class="font-num" style="color:#ef4444;">${fmt(s.rpg.debt)} MTB</td>
+                  <td data-label="Net Worth" class="font-num" style="color:var(--arcane-gold-light); font-weight:700;">${fmt(s.rpg.net_worth)} MTB</td>
+                  <td data-label="อันดับ" class="font-num">#${s.rpg.weekly_rank || '-'}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -221,11 +229,15 @@ export async function renderAdminProgressTab(containerEl, bundle) {
   }
 
   containerEl.innerHTML = `
-    <div class="dungeon-panel fade-in">
-      <h3 style="color:var(--spore-cyan); margin-bottom:14px; display:flex; align-items:center; gap:8px;">
-        ${iconHtml('line-chart', 19)} กราฟพัฒนาการรายสัปดาห์ (รายบุคคล vs ค่าเฉลี่ย)
-      </h3>
-      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-bottom:18px;">
+    <div class="dungeon-panel tavern-ornate fade-in">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <h3 style="color:var(--spore-cyan); margin:0; display:flex; align-items:center; gap:8px;">
+          <span class="adm-ico-badge is-cyan">${iconHtml('line-chart', 18)}</span>
+          <span>กราฟพัฒนาการรายสัปดาห์ (รายบุคคล vs ค่าเฉลี่ย)</span>
+        </h3>
+      </div>
+
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-bottom:16px;">
         <select id="prg-cls" class="dungeon-input">
           <option value="all">ทุกชั้น</option>
           ${classes.map((c) => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join('')}
@@ -236,17 +248,24 @@ export async function renderAdminProgressTab(containerEl, bundle) {
         </select>
       </div>
 
-      <h4 style="color:#10b981; margin-bottom:6px;">พัฒนาการด้านการเงิน (Net Worth & Cash)</h4>
-      <div style="height:240px; margin-bottom:18px;"><canvas id="admPrgFin"></canvas></div>
-
-      <h4 style="color:#38bdf8; margin-bottom:6px;">พัฒนาการด้านสถานะ RPG</h4>
-      <div style="height:240px; margin-bottom:18px;"><canvas id="admPrgRpg"></canvas></div>
-
-      <h4 style="color:#f59e0b; margin-bottom:6px;">อันดับประจำสัปดาห์ (อันดับ 1 อยู่ด้านบน)</h4>
-      <div style="height:220px; margin-bottom:18px;"><canvas id="admPrgRank"></canvas></div>
-
-      <h4 style="color:#a78bfa; margin-bottom:6px;">อาชีพยอดนิยมปัจจุบัน</h4>
-      <div style="height:220px;"><canvas id="admPrgCareer"></canvas></div>
+      <div class="adm-progress-2x2">
+        <div class="adm-chart-card">
+          <h4 style="color:#34d399;">${iconHtml('wallet', 15)} พัฒนาการด้านการเงิน (Net Worth &amp; Cash)</h4>
+          <div style="height:240px;"><canvas id="admPrgFin"></canvas></div>
+        </div>
+        <div class="adm-chart-card">
+          <h4 style="color:#38bdf8;">${iconHtml('zap', 15)} พัฒนาการด้านสถานะ RPG</h4>
+          <div style="height:240px;"><canvas id="admPrgRpg"></canvas></div>
+        </div>
+        <div class="adm-chart-card">
+          <h4 style="color:#fcd34d;">${iconHtml('trophy', 15)} อันดับประจำสัปดาห์ (อันดับ 1 อยู่ด้านบน)</h4>
+          <div style="height:230px;"><canvas id="admPrgRank"></canvas></div>
+        </div>
+        <div class="adm-chart-card">
+          <h4 style="color:#c4b5fd;">${iconHtml('briefcase', 15)} อาชีพยอดนิยมปัจจุบัน</h4>
+          <div style="height:230px;"><canvas id="admPrgCareer"></canvas></div>
+        </div>
+      </div>
     </div>
   `;
   refreshIcons();

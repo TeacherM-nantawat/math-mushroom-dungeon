@@ -5,7 +5,7 @@ import {
   logoutUser, onSessionReset, fetchPendingRegistrations, approveRegistrationRequest, rejectRegistrationRequest,
   fetchPendingPasswordResets, adminResetStudentPassword, adminResolvePasswordReset
 } from '../services/authService.js';
-import { checkAutoSchedules } from '../services/rpgService.js';
+import { checkAutoSchedules, getUserNotifications, markNotificationsRead } from '../services/rpgService.js';
 import { getAdminFullBundle, adminSetUseAcademic, adminUpdateStudentProfile, adminSetUserStatus, adminGetAuditLogs } from '../services/adminService.js';
 import { renderAdminCsvPanel } from './adminCsvPanel.js';
 import {
@@ -16,9 +16,23 @@ import {
 import { renderAdminTcgTab } from './admin/adminTcgTab.js';
 import { escapeHtml, escapeAttr } from '../lib/sanitize.js';
 import { withLoader } from '../lib/uiHelpers.js';
+import { showArcaneToast } from '../lib/toastUtils.js';
+import { getScreenNotificationStatus, enableScreenNotifications, syncPushSubscriptionIfGranted } from '../lib/pushNotifications.js';
 
 let activeAdminTab = 'dashboard';
-onSessionReset(() => { activeAdminTab = 'dashboard'; });
+let adminRealtimeChannel = null;
+
+function cleanupAdminRealtime() {
+  if (adminRealtimeChannel) {
+    supabase.removeChannel(adminRealtimeChannel);
+    adminRealtimeChannel = null;
+  }
+}
+
+onSessionReset(() => {
+  activeAdminTab = 'dashboard';
+  cleanupAdminRealtime();
+});
 
 const ADMIN_MENU_GROUPS = [
   {
@@ -51,6 +65,7 @@ const ADMIN_MENU_GROUPS = [
 ];
 
 export async function renderAdminShell(rootEl, profile, onLogout) {
+  cleanupAdminRealtime();
   await checkAutoSchedules();
   const [bundle, regCountRes, pwrCountRes] = await Promise.all([
     getAdminFullBundle(),
@@ -86,7 +101,7 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
       ${g.items.map((it) => `
         <button type="button" class="adm-side-btn ${it.gold ? 'is-gold' : ''}" data-tab="${it.id}">
           <span class="adm-side-btn-left">
-            ${iconHtml(it.icon, 17)}
+            <span class="adm-side-ico">${iconHtml(it.icon, 15)}</span>
             <span>${it.label}</span>
           </span>
           ${it.badgeKey ? renderBadge(it.badgeKey) : ''}
@@ -95,47 +110,66 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
     </div>
   `).join('');
 
+  const wfFund = Number(bundle.settings.welfare_fund || 0);
+  const wfGoal = Math.max(1, Number(bundle.settings.welfare_goal || 500000));
+  const wfPct = Math.min(100, Math.round((wfFund / wfGoal) * 100));
+
   rootEl.innerHTML = `
     <div class="app-container admin-app-container" id="admin-app-root">
       <div id="admin-drawer-backdrop" class="admin-drawer-backdrop"></div>
 
-      <header class="dungeon-panel dungeon-panel-gold tavern-topbar top-bar">
-        <div style="display:flex; align-items:center; gap:12px;">
-          <div style="width:46px; height:46px; border-radius:14px; background:linear-gradient(135deg, rgba(245,158,11,0.25), rgba(139,92,246,0.25)); border:1px solid var(--border-gold); display:flex; align-items:center; justify-content:center; color:var(--arcane-gold-light); flex-shrink:0;">
-            ${iconHtml('crown', 24)}
+      <header class="dungeon-panel dungeon-panel-gold tavern-topbar tavern-ornate top-bar adm-dm-topbar">
+        <div style="display:flex; align-items:center; gap:12px; min-width:0;">
+          <div class="adm-dm-crest" style="width:50px; height:50px; flex-shrink:0; overflow:hidden; display:flex; align-items:center; justify-content:center;">
+            <img src="/ui/admin-crest.png" alt="Dungeon Master"
+                 style="width:100%; height:100%; max-width:44px; max-height:44px; object-fit:contain; display:block;"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+            <span style="display:none; align-items:center; justify-content:center; color:var(--arcane-gold-light);">${iconHtml('crown', 26)}</span>
           </div>
           <div style="min-width:0;">
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <h2 style="font-size:1.1rem; font-family:var(--font-display); color:#fff;">DUNGEON MASTER CONSOLE</h2>
+              <h2 style="font-size:clamp(0.98rem, 2.2vw, 1.18rem); font-family:var(--font-display); color:#fef9c3; letter-spacing:0.6px;">DUNGEON MASTER CONSOLE</h2>
               <span class="badge-arcane badge-gold">ADMIN</span>
             </div>
-            <p style="font-size:0.8rem; color:var(--text-secondary);">
-              ${escapeHtml(profile.full_name)} &bull; <span class="font-num">${escapeHtml(profile.member_id)}</span> &bull; Week ${Number(bundle.settings.current_week)}
+            <p style="font-size:0.78rem; color:#d6c3a5; margin-top:2px;">
+              ${escapeHtml(profile.full_name)} &bull; <span class="font-num">${escapeHtml(profile.member_id)}</span> &bull; <b style="color:#fcd34d;" class="font-num">Week ${Number(bundle.settings.current_week)}</b>
             </p>
           </div>
         </div>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <button class="btn-ghost" id="btn-adm-refresh" title="รีเฟรชข้อมูล">${iconHtml('refresh-cw', 15)}</button>
-          <button class="btn-danger-outline" id="btn-admin-logout">${iconHtml('log-out', 15)} ออกจากระบบ</button>
+
+        <div class="adm-top-right">
+          <div class="adm-top-alerts font-num">
+            ${counts.sub > 0 ? `<button type="button" class="adm-top-alert-chip is-gold" data-adm-jump="tracking" title="ไปตรวจงาน">${iconHtml('inbox', 13)} งาน <b>${counts.sub}</b></button>` : ''}
+            ${counts.loan > 0 ? `<button type="button" class="adm-top-alert-chip is-cyan" data-adm-jump="bank" title="ไปอนุมัติเงินกู้">${iconHtml('landmark', 13)} กู้ <b>${counts.loan}</b></button>` : ''}
+            ${counts.reg > 0 ? `<button type="button" class="adm-top-alert-chip is-red" data-adm-jump="registrations" title="ไปดูคำขอบัญชี">${iconHtml('user-plus', 13)} บัญชี <b>${counts.reg}</b></button>` : ''}
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button class="btn-ghost" id="btn-adm-notifs" title="การแจ้งเตือนฝั่งครู" style="position:relative;">
+              ${iconHtml('bell', 15)}
+              <span id="adm-notif-badge" class="font-num" style="display:none; position:absolute; top:-5px; right:-5px; min-width:18px; height:18px; padding:0 4px; border-radius:999px; background:#ef4444; color:#fff; font-size:0.66rem; font-weight:700; align-items:center; justify-content:center;">0</span>
+            </button>
+            <button class="btn-ghost" id="btn-adm-refresh" title="รีเฟรชข้อมูล">${iconHtml('refresh-cw', 15)}</button>
+            <button class="btn-danger-outline" id="btn-admin-logout">${iconHtml('log-out', 15)} ออกจากระบบ</button>
+          </div>
         </div>
       </header>
 
       <!-- แถบเปิดเมนูด้านข้างสำหรับมือถือ / แท็บเล็ต -->
-      <div class="admin-mobile-bar">
-        <button type="button" class="btn-arcane admin-drawer-toggle-btn" id="btn-open-adm-drawer">
+      <div class="admin-mobile-bar tavern-ornate">
+        <button type="button" class="btn-tavern-gold admin-drawer-toggle-btn" id="btn-open-adm-drawer">
           ${iconHtml('menu', 18)}
           <span>เมนูผู้ดูแล</span>
-          ${totalAlerts > 0 ? `<span class="adm-side-badge badge-danger font-num" style="background:#ef4444; color:#fff; border:none;">${totalAlerts}</span>` : ''}
+          ${totalAlerts > 0 ? `<span class="adm-side-badge badge-danger font-num" style="background:#dc2626; color:#fff; border:1px solid #fecaca;">${totalAlerts}</span>` : ''}
         </button>
         <div class="admin-current-tab-pill">
-          <span style="color:var(--text-muted); font-size:0.72rem;">หน้าปัจจุบัน:</span>
-          <b id="adm-current-tab-label" style="color:var(--spore-cyan); font-size:0.84rem;">${findLabel(activeAdminTab)}</b>
+          <span style="color:var(--text-muted); font-size:0.72rem;">หน้า:</span>
+          <b id="adm-current-tab-label" style="color:#fcd34d; font-size:0.82rem;">${findLabel(activeAdminTab)}</b>
         </div>
       </div>
 
       <div class="admin-layout-grid">
         <!-- แถบเมนูด้านข้าง (PC = เต็มกรอบซ้ายมือ / มือถือ = เลื่อนเปิดจากด้านข้าง) -->
-        <aside id="admin-sidebar" class="dungeon-panel tavern-admin-sidebar admin-sidebar">
+        <aside id="admin-sidebar" class="dungeon-panel tavern-admin-sidebar tavern-ornate admin-sidebar">
           <div class="admin-sidebar-inner">
             <div class="admin-sidebar-head">
               <span style="font-weight:700; color:var(--arcane-gold-light); display:flex; align-items:center; gap:6px; font-size:0.9rem;">
@@ -145,6 +179,22 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
                 ${iconHtml('x', 16)}
               </button>
             </div>
+
+            <!-- ป้ายสถานะห้องเรียนจิ๋วบน Sidebar -->
+            <div class="adm-side-status-plaque font-num">
+              <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.72rem;">
+                <span style="color:#fde68a; font-weight:700;">WEEK ${Number(bundle.settings.current_week)}</span>
+                <span style="color:#5eead4;">นักเรียน ${bundle.students.length} คน</span>
+              </div>
+              <div class="adm-side-wf-bar" title="กองทุนสวัสดิการ ${wfPct}%">
+                <span style="width:${wfPct}%;"></span>
+              </div>
+              <div style="font-size:0.65rem; color:#94a3b8; display:flex; justify-content:space-between;">
+                <span>กองทุนสวัสดิการ</span>
+                <b style="color:#fcd34d;">${wfPct}%</b>
+              </div>
+            </div>
+
             ${sidebarGroupsHtml}
           </div>
         </aside>
@@ -159,8 +209,88 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
   refreshIcons();
 
   const reloadAdmin = () => renderAdminShell(rootEl, profile, onLogout);
+
+  let admNotifList = await getUserNotifications(profile.id);
+  const syncAdmNotifBadge = () => {
+    const badgeEl = document.getElementById('adm-notif-badge');
+    if (!badgeEl) return;
+    const unread = admNotifList.filter((n) => !n.is_read).length;
+    badgeEl.style.display = unread > 0 ? 'inline-flex' : 'none';
+    badgeEl.textContent = unread > 99 ? '99+' : String(unread);
+  };
+  syncAdmNotifBadge();
+  syncPushSubscriptionIfGranted();
+
+  document.getElementById('btn-adm-notifs').onclick = async () => {
+    const unreadIds = admNotifList.filter((n) => !n.is_read).map((n) => n.id);
+    const htmlList = admNotifList.length === 0
+      ? '<p style="color:var(--text-muted); padding:20px; text-align:center;">ยังไม่มีการแจ้งเตือนในขณะนี้</p>'
+      : admNotifList.map((n) => `
+          <div style="text-align:left; padding:10px 12px; border-radius:10px; background:rgba(7,10,16,0.72); border:1px solid ${n.is_read ? 'var(--border-subtle)' : 'var(--border-gold)'}; margin-bottom:7px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+              <b style="color:${n.category === 'error' ? '#fca5a5' : (n.category === 'warning' ? '#fcd34d' : '#2dd4bf')}; font-size:0.84rem;">${escapeHtml(n.title)}</b>
+              <span class="font-num" style="font-size:0.68rem; color:var(--text-muted);">${new Date(n.created_at).toLocaleString('th-TH', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+            </div>
+            <div style="font-size:0.78rem; color:#cbd5e1; margin-top:3px;">${escapeHtml(n.body)}</div>
+          </div>
+        `).join('');
+
+    if (unreadIds.length > 0) {
+      admNotifList = admNotifList.map((n) => ({ ...n, is_read: true }));
+      syncAdmNotifBadge();
+      markNotificationsRead(unreadIds);
+    }
+
+    const pushSt = getScreenNotificationStatus();
+    const pushBannerHtml = pushSt === 'granted'
+      ? `<div style="margin-bottom:10px; padding:8px 12px; border-radius:10px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.4); color:#6ee7b7; font-size:0.78rem; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+           <span>เปิดแจ้งเตือนขึ้นหน้าจอเรียบร้อยแล้ว ✓</span>
+           <button type="button" class="btn-ghost" id="btn-adm-enable-push" style="padding:4px 10px; font-size:0.72rem;">ซิงก์เครื่องใหม่</button>
+         </div>`
+      : `<div style="margin-bottom:10px; padding:8px 12px; border-radius:10px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+           <span style="font-size:0.76rem; color:#fde047;">รับแจ้งเตือนเด้งขึ้นหน้าจอเมื่อนักเรียนส่งงาน ขอกู้ หรือสมัครใหม่</span>
+           <button type="button" class="btn-gold" id="btn-adm-enable-push" style="padding:5px 11px; font-size:0.74rem;">เปิดแจ้งเตือนขึ้นหน้าจอ</button>
+         </div>`;
+
+    await Swal.fire({
+      title: 'ศูนย์แจ้งเตือนผู้ดูแล (Admin Notifications)',
+      html: `${pushBannerHtml}<div style="max-height:50vh; overflow-y:auto; padding-right:4px;">${htmlList}</div>`,
+      confirmButtonText: 'ปิด',
+      confirmButtonColor: '#2dd4bf',
+      didOpen: () => {
+        document.getElementById('btn-adm-enable-push')?.addEventListener('click', async () => {
+          try {
+            await enableScreenNotifications();
+            Swal.close();
+          } catch (err) {
+            Swal.showValidationMessage(err.message);
+          }
+        });
+      }
+    });
+  };
+
+  adminRealtimeChannel = supabase
+    .channel(`adm_rt_${profile.id}_${Date.now()}`)
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'user_notifications', filter: `user_id=eq.${profile.id}` },
+      (payload) => {
+        if (!payload.new) return;
+        admNotifList.unshift(payload.new);
+        syncAdmNotifBadge();
+        showArcaneToast({
+          title: payload.new.title,
+          text: payload.new.body,
+          icon: payload.new.category || 'info'
+        });
+      }
+    )
+    .subscribe();
+
   document.getElementById('btn-adm-refresh').onclick = reloadAdmin;
   document.getElementById('btn-admin-logout').onclick = async () => {
+    cleanupAdminRealtime();
     await logoutUser();
     onLogout();
   };
@@ -211,6 +341,9 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
   };
 
   navBtns.forEach((btn) => { btn.onclick = () => switchTab(btn.dataset.tab); });
+  rootEl.querySelectorAll('[data-adm-jump]').forEach((btn) => {
+    btn.onclick = () => switchTab(btn.dataset.admJump);
+  });
   switchTab(activeAdminTab);
 }
 

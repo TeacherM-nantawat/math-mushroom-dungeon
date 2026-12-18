@@ -18,7 +18,7 @@ import {
 import { applyPlayerDomainEvent, grantPlayerMarksCapped, TARGET_DOMAIN_MARKS } from './tcgCardEffects.js';
 import { renderBossPortraitHtml, openBossInspectModal, renderDungeonTowerScreen } from './tcgDungeonSelect.js';
 import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
-import { playSfx } from '../../lib/soundFx.js';
+import { playSfx, setBgmTrack } from '../../lib/soundFx.js';
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
@@ -43,6 +43,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
   const launchPveBattle = async (runId, dungeon, resumedState = null) => {
     document.body.classList.add('tcg-in-battle');
+    setBgmTrack('battle');
     const shuffle = (arr) => {
       const a = [...arr];
       for (let i = a.length - 1; i > 0; i--) {
@@ -145,7 +146,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
     preloadTcgDeckImages(
       [pDomain, ...pDeck, ...G.p.hand, ...G.p.field, ...bDeck, ...G.b.hand, ...G.b.field],
-      [dungeon.boss_art_url]
+      [dungeon.boss_art_url, '/ui/slime-token.png']
     );
 
     const persistPveState = () => {
@@ -233,6 +234,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             const tailsFace = disc.querySelector('.coin-face-tails');
             statusEl.innerHTML = `<span style="color:#38bdf8;">คุณเลือก "${picked === 'heads' ? 'หัว' : 'ก้อย'}" — กำลังทอยเหรียญ...</span>`;
             disc.classList.add('is-spinning');
+            playSfx('coinToss');
 
             let showHeads = true;
             const flipTimer = setInterval(() => {
@@ -243,6 +245,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
             await sleep(1100);
             clearInterval(flipTimer);
+            playSfx('coinLand');
             const outcome = Math.random() < 0.5 ? 'heads' : 'tails';
             const playerWonToss = picked === outcome;
             G.firstPlayer = playerWonToss ? 'player' : 'boss';
@@ -318,6 +321,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
     });
 
     if (mRes.isDenied && pickedMulligan.size > 0) {
+        playSfx('shuffle');
         const idxs = [...pickedMulligan].sort((a, b) => b - a);
         idxs.forEach((i) => { G.p.deck.push(G.p.hand.splice(i, 1)[0]); });
         G.p.deck = shuffle(G.p.deck);
@@ -335,6 +339,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       }
       G.ended = true;
       document.body.classList.remove('tcg-in-battle');
+      setBgmTrack('mathworld');
       if (G.anim.reactionResolve) G.anim.reactionResolve('pass');
       document.getElementById('global-loader').style.display = 'flex';
       try {
@@ -654,6 +659,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             hp: 2,
             curAtk: 2,
             curHp: 2,
+            art_url: '/ui/slime-token.png',
             summonedThisTurn: true,
             attacked: false,
             description: 'ลูกสไลม์ที่แยกตัวออกมาจากสกิลบอส',
@@ -739,6 +745,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           (pipLayouts[v] || [4]).includes(i) ? '<span class="dice-pip"></span>' : '<span></span>'
         ).join('');
 
+        playSfx('dice');
         G.anim.diceOverlay = { rolling: true, value: 1, tone: '', title: `${G.b.name} กำลังทอยลูกเต๋า...`, sub: 'ลุ้นผลพยากรณ์ 1 - 6' };
         renderBoard();
         const rollTimer = setInterval(() => {
@@ -1123,6 +1130,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
       G.p.mana -= card.mana_cost;
       G.p.hand.splice(handIdx, 1);
+      playSfx(isUnitSummon ? 'cardPlay' : 'spell');
 
       if (isUnitSummon) {
         const clsUnitAtk = tcgProfile.class_selected ? Number(playerClass?.bonus_unit_atk || 0) : 0;
@@ -1217,6 +1225,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           return;
         }
 
+        playSfx('spell');
         G.p.mana -= card.mana_cost;
         G.p.hand.splice(handIdx, 1);
         G.p.graveyard.push(card);
@@ -1289,6 +1298,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           renderBoard();
           return;
         }
+        playSfx('cardPlay');
         G.p.mana -= card.mana_cost;
         G.p.hand.splice(handIdx, 1);
         const clsUnitAtk = tcgProfile.class_selected ? Number(playerClass?.bonus_unit_atk || 0) : 0;
@@ -1324,6 +1334,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         addLog(`ลง Unit: ${card.name} (${unit.curAtk}/${unit.curHp})`);
         triggerPlayerDomainEvent('summon_unit', { cost: card.mana_cost });
       } else if (card.card_type === 'Field') {
+        playSfx('cardPlay');
         const prevFieldName = G.p.fieldCard?.name || '';
         G.p.mana -= card.mana_cost;
         G.p.hand.splice(handIdx, 1);
@@ -1349,6 +1360,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           return;
         }
 
+        playSfx('spell');
         G.p.mana -= card.mana_cost;
         G.p.hand.splice(handIdx, 1);
         G.p.graveyard.push(card);

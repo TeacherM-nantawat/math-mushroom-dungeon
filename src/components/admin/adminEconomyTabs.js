@@ -19,25 +19,32 @@ import { fmt, runAdminCall } from './adminShared.js';
 
 export function renderAdminBankTab(containerEl, bundle, reloadAdmin) {
   containerEl.innerHTML = `
-    <div class="dungeon-panel fade-in">
+    <div class="dungeon-panel tavern-ornate fade-in">
       <h3 style="color:var(--spore-cyan); margin-bottom:14px; display:flex; align-items:center; gap:8px;">
-        ${iconHtml('landmark', 19)} คำขอกู้เงินที่ผู้ค้ำอนุมัติแล้ว (${bundle.pendingLoans.length})
+        <span class="adm-ico-badge is-cyan">${iconHtml('landmark', 18)}</span>
+        <span>คำขอกู้เงินที่ผู้ค้ำอนุมัติแล้ว (${bundle.pendingLoans.length})</span>
       </h3>
       <div style="overflow-x:auto;">
-        <table class="dungeon-table">
+        <table class="dungeon-table adm-rtable">
           <thead><tr><th>Ref</th><th>ผู้กู้</th><th>ผู้ค้ำประกัน</th><th>ยอดกู้ / ผ่อน</th><th>พิจารณา</th></tr></thead>
           <tbody>
-            ${bundle.pendingLoans.length === 0 ? '<tr><td colspan="5" style="text-align:center; padding:18px; color:var(--text-muted);">ไม่มีรายการรออนุมัติ</td></tr>' :
+            ${bundle.pendingLoans.length === 0 ? '<tr><td colspan="5" class="adm-td-empty" style="text-align:center; padding:18px; color:var(--text-muted);">ไม่มีรายการรออนุมัติ</td></tr>' :
               bundle.pendingLoans.map((l) => `
                 <tr>
-                  <td class="font-num">${escapeHtml(l.ref_code)}</td><td>${escapeHtml(l.borrowerName)}</td><td>${escapeHtml(l.guarantorName)}</td>
-                  <td class="font-num">
-                    <b style="color:#fca5a5;">${fmt(l.amount)} MTB</b>
-                    <div style="font-size:0.74rem; color:#cbd5e1;">${Number(l.term_weeks || 4)} สัปดาห์ · ${fmt(l.weekly_payment || 0)} MTB/wk</div>
+                  <td data-label="Ref" class="font-num">${escapeHtml(l.ref_code)}</td>
+                  <td data-label="ผู้กู้">${escapeHtml(l.borrowerName)}</td>
+                  <td data-label="ผู้ค้ำประกัน">${escapeHtml(l.guarantorName)}</td>
+                  <td data-label="ยอดกู้/ผ่อน" class="font-num">
+                    <div>
+                      <b style="color:#fca5a5;">${fmt(l.amount)} MTB</b>
+                      <div style="font-size:0.74rem; color:#cbd5e1;">${Number(l.term_weeks || 4)} สัปดาห์ · ${fmt(l.weekly_payment || 0)} MTB/wk</div>
+                    </div>
                   </td>
-                  <td>
-                    <button class="btn-arcane" style="padding:5px 10px; font-size:0.75rem;" data-ln-ok="${escapeAttr(l.id)}">อนุมัติ</button>
-                    <button class="btn-danger-outline" style="padding:5px 10px; font-size:0.75rem;" data-ln-no="${escapeAttr(l.id)}">ปฏิเสธ</button>
+                  <td data-label="พิจารณา">
+                    <div style="display:flex; gap:6px; justify-content:flex-end;">
+                      <button class="btn-arcane" style="padding:5px 10px; font-size:0.75rem;" data-ln-ok="${escapeAttr(l.id)}">อนุมัติ</button>
+                      <button class="btn-danger-outline" style="padding:5px 10px; font-size:0.75rem;" data-ln-no="${escapeAttr(l.id)}">ปฏิเสธ</button>
+                    </div>
                   </td>
                 </tr>
               `).join('')}
@@ -54,23 +61,26 @@ export function renderAdminBankTab(containerEl, bundle, reloadAdmin) {
 export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
   containerEl.innerHTML = `
     <div class="fade-in">
-      <div class="dungeon-panel" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-        <div>
-          <h3 style="color:#fff;">สัปดาห์ปัจจุบัน: <span class="font-num" style="color:var(--arcane-gold-light);">Week ${Number(bundle.settings.current_week)}</span></h3>
-          <div style="font-size:0.78rem; color:var(--text-secondary);">การสุ่มหุ้นอัตโนมัติทำงานทุก <b>วันพุธ & วันอาทิตย์</b> (หรือกดสุ่มเองด้านล่าง)</div>
+      <div class="dungeon-panel dungeon-panel-gold tavern-ornate" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <span class="adm-ico-badge is-gold" style="width:44px;height:44px;">${iconHtml('globe', 22)}</span>
+          <div>
+            <h3 style="color:#fef9c3; margin:0;">สัปดาห์ปัจจุบัน: <span class="font-num" style="color:var(--arcane-gold-light);">Week ${Number(bundle.settings.current_week)}</span></h3>
+            <div style="font-size:0.78rem; color:var(--text-secondary);">การสุ่มหุ้นอัตโนมัติทำงานทุก <b>วันพุธ &amp; วันอาทิตย์</b> (หรือกดสุ่มเองด้านล่าง)</div>
+          </div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div class="admin-ctrl-row" style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn-arcane" id="btn-adm-catalog-mgr">${iconHtml('sliders', 15)} จัดการอาชีพ / ธุรกิจ / สินค้า</button>
-          <button class="btn-gold" id="btn-adm-fate-ev-mgr">${iconHtml('sparkles', 15)} จัดการไพ่โชคชะตา & เหตุการณ์โลก</button>
+          <button class="btn-gold" id="btn-adm-fate-ev-mgr">${iconHtml('sparkles', 15)} จัดการไพ่โชคชะตา &amp; เหตุการณ์โลก</button>
           <button class="btn-ghost" id="btn-adm-edit-wk">แก้ไขเลขสัปดาห์</button>
           <button class="btn-violet" id="btn-adm-global-ev">${iconHtml('globe', 16)} สุ่มเหตุการณ์โลก (เหลือ ${bundle.availableEvents.length})</button>
         </div>
       </div>
 
       <!-- จัดการข่าวสาร News Ticker -->
-      <div class="dungeon-panel" style="margin-bottom:16px;">
+      <div class="dungeon-panel tavern-ornate" style="margin-bottom:16px;">
         <h4 style="color:var(--arcane-gold-light); margin-bottom:10px; display:flex; align-items:center; gap:8px;">
-          ${iconHtml('megaphone', 18)} ประกาศข่าวสารขึ้นแถบวิ่งหน้าแรกของนักเรียน (News Ticker)
+          <span class="adm-ico-badge is-gold">${iconHtml('megaphone', 16)}</span> ประกาศข่าวสารขึ้นแถบวิ่งหน้าแรกของนักเรียน (News Ticker)
         </h4>
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:8px; margin-bottom:10px;">
           <input type="text" id="nw-title" class="dungeon-input" placeholder="1. หัวข้อ (เช่น ค่าครองชีพ)" />
@@ -81,33 +91,35 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
         <button class="btn-arcane" id="btn-post-news" style="width:100%;">ส่งประกาศขึ้นหน้าเว็บนักเรียน</button>
         <div style="margin-top:12px; display:grid; gap:6px;">
           ${bundle.news.map((n) => `
-            <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(7,10,16,0.6); padding:8px 12px; border-radius:8px; font-size:0.82rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:rgba(7,10,16,0.6); padding:8px 12px; border-radius:8px; font-size:0.82rem;">
               <span><b>${escapeHtml(n.title)}</b> ${escapeHtml(n.amount_display)} ${escapeHtml(n.unit)} ${escapeHtml(n.detail)}</span>
-              <button class="btn-danger-outline" style="padding:3px 8px;" data-del-news="${escapeAttr(n.id)}">ลบ</button>
+              <button class="btn-danger-outline" style="padding:3px 8px; flex-shrink:0;" data-del-news="${escapeAttr(n.id)}">ลบ</button>
             </div>
           `).join('')}
         </div>
       </div>
 
       <!-- กระดานควบคุมตลาดหุ้น 8 ตัว -->
-      <div class="dungeon-panel">
+      <div class="dungeon-panel tavern-ornate">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-          <h4 style="color:var(--spore-cyan);">กระดานควบคุมตลาดหุ้น 8 ตัว (ในประเทศ & ต่างประเทศ)</h4>
+          <h4 style="color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">
+            <span class="adm-ico-badge is-cyan">${iconHtml('trending-up', 16)}</span> กระดานควบคุมตลาดหุ้น 8 ตัว (ในประเทศ &amp; ต่างประเทศ)
+          </h4>
           <button class="btn-gold" id="btn-rand-stocks-now">${iconHtml('shuffle', 15)} กดสุ่มปรับราคาหุ้น 8 ตัวทันที</button>
         </div>
         <div id="adm-pro-stock-board" style="margin-bottom:16px;"></div>
         <div style="overflow-x:auto;">
-          <table class="dungeon-table">
-            <thead><tr><th>รหัส</th><th>ชื่อหลักทรัพย์</th><th>ตลาด / ความเสี่ยง</th><th>ราคาปัจจุบัน</th><th>เปลี่ยน%</th><th></th></tr></thead>
+          <table class="dungeon-table adm-rtable">
+            <thead><tr><th>รหัส</th><th>ชื่อหลักทรัพย์</th><th>ตลาด / ความเสี่ยง</th><th>ราคาปัจจุบัน</th><th>เปลี่ยน%</th><th>จัดการ</th></tr></thead>
             <tbody>
               ${bundle.stocks.map((s) => `
                 <tr>
-                  <td class="font-num" style="color:var(--spore-cyan);">${escapeHtml(s.symbol)}</td>
-                  <td>${escapeHtml(s.name)}</td>
-                  <td>${escapeHtml(s.market_type)} (${escapeHtml(s.risk_level)})</td>
-                  <td class="font-num"><b>${Number(s.current_price).toLocaleString()} MTB</b></td>
-                  <td class="font-num" style="color:${Number(s.change_pct) >= 0 ? '#10b981' : '#ef4444'};">${Number(s.change_pct || 0)}%</td>
-                  <td><button class="btn-ghost" style="padding:4px 10px; font-size:0.75rem;" data-edit-stk="${escapeAttr(s.symbol)}" data-price="${Number(s.current_price)}">ตั้งราคาเอง</button></td>
+                  <td data-label="รหัส" class="font-num" style="color:var(--spore-cyan);">${escapeHtml(s.symbol)}</td>
+                  <td data-label="หลักทรัพย์">${escapeHtml(s.name)}</td>
+                  <td data-label="ตลาด/เสี่ยง">${escapeHtml(s.market_type)} (${escapeHtml(s.risk_level)})</td>
+                  <td data-label="ราคา" class="font-num"><b>${Number(s.current_price).toLocaleString()} MTB</b></td>
+                  <td data-label="เปลี่ยน%" class="font-num" style="color:${Number(s.change_pct) >= 0 ? '#10b981' : '#ef4444'};">${Number(s.change_pct || 0)}%</td>
+                  <td data-label="จัดการ"><button class="btn-ghost" style="padding:4px 10px; font-size:0.75rem;" data-edit-stk="${escapeAttr(s.symbol)}" data-price="${Number(s.current_price)}">ตั้งราคาเอง</button></td>
                 </tr>
               `).join('')}
             </tbody>
@@ -668,10 +680,21 @@ export function renderAdminLottoTab(containerEl, bundle, reloadAdmin) {
   const closedOrOpen = bundle.lottoPeriods.filter((p) => p.status !== 'ประกาศผลแล้ว');
 
   containerEl.innerHTML = `
-    <div class="dungeon-panel fade-in">
-      <h3 style="color:var(--arcane-gold-light); margin-bottom:14px; display:flex; align-items:center; gap:8px;">
-        ${iconHtml('ticket', 20)} กองสลากกินแบ่งห้องเรียน
-      </h3>
+    <div class="dungeon-panel tavern-ornate fade-in">
+      <div class="tavern-lotto-hero tavern-ornate" style="margin-bottom:16px;">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div class="lotto-hero-emblem">
+            <img src="/ui/lotto-ticket.png" alt="Lottery"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+            <span style="display:none; color:#fef08a;">${iconHtml('ticket', 26)}</span>
+          </div>
+          <div>
+            <h3 style="color:#fef08a; margin:0;">กองสลากกินแบ่งห้องเรียน</h3>
+            <div style="font-size:0.76rem; color:#e9d5ff;">เปิดงวดใหม่, ตั้งเวลาปิดขายอัตโนมัติ และประกาศผลรางวัล</div>
+          </div>
+        </div>
+        <span class="badge-arcane badge-gold font-num">งวดรอผล ${closedOrOpen.length} งวด</span>
+      </div>
 
       <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-bottom:18px;">
         <div style="background:rgba(7,10,16,0.65); padding:14px; border-radius:12px; border:1px solid var(--border-arcane);">
@@ -742,20 +765,45 @@ export function renderAdminLottoTab(containerEl, bundle, reloadAdmin) {
         </div>
       </div>
 
-      <div style="background:rgba(7,10,16,0.65); padding:16px; border-radius:12px; border:1px solid var(--border-gold);">
-        <b style="color:var(--arcane-gold-light);">3. ออกรางวัล & โอนเงินรางวัลอัตโนมัติ (หักภาษี 0.5%)</b>
-        <select id="lt-ann-period" class="dungeon-input font-num" style="margin:10px 0;">
+      <div class="adm-lotto-draw-board">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <b style="color:var(--arcane-gold-light); display:inline-flex; align-items:center; gap:6px;">
+            ${iconHtml('sparkles', 16)} 3. ออกรางวัล &amp; โอนเงินรางวัลอัตโนมัติ (หักภาษี 0.5%)
+          </b>
+          <span class="badge-arcane badge-cyan font-num">โอนตรงเข้าเงินสดผู้ถูกรางวัล</span>
+        </div>
+        <select id="lt-ann-period" class="dungeon-input font-num" style="margin:6px 0 12px;">
           ${closedOrOpen.map((p) => `<option value="${escapeAttr(p.period_code)}">${escapeHtml(p.period_code)} (${escapeHtml(p.status)})</option>`).join('') || '<option value="">ไม่มีงวดที่รอประกาศผล</option>'}
         </select>
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:12px;">
-          <input type="text" id="lt-p1" class="dungeon-input font-num" maxlength="6" placeholder="รางวัลที่ 1 (6 หลัก)" />
-          <input type="text" id="lt-p2" class="dungeon-input font-num" maxlength="2" placeholder="ท้าย 2 ตัว (2 หลัก)" />
-          <input type="text" id="lt-f1" class="dungeon-input font-num" maxlength="3" placeholder="หน้า 3 ตัว (1)" />
-          <input type="text" id="lt-f2" class="dungeon-input font-num" maxlength="3" placeholder="หน้า 3 ตัว (2)" />
-          <input type="text" id="lt-b1" class="dungeon-input font-num" maxlength="3" placeholder="ท้าย 3 ตัว (1)" />
-          <input type="text" id="lt-b2" class="dungeon-input font-num" maxlength="3" placeholder="ท้าย 3 ตัว (2)" />
+        <div class="adm-lotto-inputs-grid">
+          <div class="adm-lotto-slot is-p1">
+            <label>รางวัลที่ 1 (6 หลัก)</label>
+            <input type="text" id="lt-p1" class="dungeon-input font-num" maxlength="6" placeholder="000000" />
+          </div>
+          <div class="adm-lotto-slot is-p2">
+            <label>เลขท้าย 2 ตัว</label>
+            <input type="text" id="lt-p2" class="dungeon-input font-num" maxlength="2" placeholder="00" />
+          </div>
+          <div class="adm-lotto-slot">
+            <label>เลขหน้า 3 ตัว (1)</label>
+            <input type="text" id="lt-f1" class="dungeon-input font-num" maxlength="3" placeholder="000" />
+          </div>
+          <div class="adm-lotto-slot">
+            <label>เลขหน้า 3 ตัว (2)</label>
+            <input type="text" id="lt-f2" class="dungeon-input font-num" maxlength="3" placeholder="000" />
+          </div>
+          <div class="adm-lotto-slot">
+            <label>เลขท้าย 3 ตัว (1)</label>
+            <input type="text" id="lt-b1" class="dungeon-input font-num" maxlength="3" placeholder="000" />
+          </div>
+          <div class="adm-lotto-slot">
+            <label>เลขท้าย 3 ตัว (2)</label>
+            <input type="text" id="lt-b2" class="dungeon-input font-num" maxlength="3" placeholder="000" />
+          </div>
         </div>
-        <button class="btn-gold" id="btn-lt-announce" style="width:100%;">ประกาศผลและจ่ายรางวัลเลย!</button>
+        <button class="btn-tavern-gold" id="btn-lt-announce" style="width:100%; margin-top:12px;">
+          ${iconHtml('award', 17)} ประกาศผลและจ่ายรางวัลเลย!
+        </button>
       </div>
     </div>
   `;

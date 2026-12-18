@@ -479,6 +479,10 @@ function bindCareerButtons(scopeEl, onReload) {
               void discEl.offsetWidth;
               discEl.style.transform = `rotate(${totalSpinDeg}deg)`;
 
+              [80, 170, 270, 380, 500, 640, 800, 980, 1180, 1410, 1680, 1990, 2350, 2760, 3230, 3760].forEach((ms) => {
+                setTimeout(() => { if (document.body.contains(discEl)) playSfx('wheelTick'); }, ms);
+              });
+
               statusEl.innerHTML = '<span style="color:#38bdf8;">ลุ้นระทึก! วงล้อกำลังชะลอความเร็ว...</span>';
 
               setTimeout(() => {
@@ -714,7 +718,7 @@ function openCareerFlowchartModal(careers, rpg = {}) {
     `;
 
   Swal.fire({
-    title: 'ผังเส้นทางสายอาชีพ (Career Flowchart)',
+    title: 'ผังเส้นทางสายอาชีพ<br><span style="font-size:0.82rem; font-weight:500; color:#cbd5e1;">(Career Flowchart)</span>',
     width: 'min(96vw, 1180px)',
     customClass: { popup: 'swal-flowchart-modal' },
     html,

@@ -264,6 +264,7 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
 
       const autoAnimateSlice = () => {
         if (stage !== 'sealed') return;
+        playSfx('packRip');
         let p = 0;
         const timer = setInterval(() => {
           p += 6;
@@ -278,6 +279,7 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
       track.addEventListener('pointerdown', (e) => {
         if (stage !== 'sealed') return;
         draggingCut = true;
+        playSfx('packRip');
         track.setPointerCapture(e.pointerId);
         const rect = track.getBoundingClientRect();
         updateCutProgress(((e.clientX - rect.left) / rect.width) * 100);

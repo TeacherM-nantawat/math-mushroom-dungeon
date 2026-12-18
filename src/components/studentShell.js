@@ -17,7 +17,7 @@ import { renderStudentLuckTab } from './student/studentLuckTab.js';
 import { renderStudentRankTab } from './student/studentRankTab.js';
 import { mountQuickActionFab, checkAndHealNegativeStats } from './student/studentQuickModals.js';
 import { renderMathTcgModule } from './tcg/tcgHubView.js';
-import { isSfxMuted, toggleSfxMuted, syncAllSfxButtons } from '../lib/soundFx.js';
+import { isSfxMuted, toggleSfxMuted, syncAllSfxButtons, isBgmMuted, toggleBgmMuted, syncAllBgmButtons, setBgmTrack } from '../lib/soundFx.js';
 import { maybeShowRealWorldOnboarding } from './student/onboardingGuide.js';
 
 let activeStudentTab = 'home';
@@ -76,6 +76,9 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
           </span>
           <button class="btn-ghost" id="btn-stu-sfx" data-sfx-toggle="1" title="เปิด/ปิดเสียงเอฟเฟกต์" style="padding:8px 11px;">
             ${iconHtml(isSfxMuted() ? 'volume-x' : 'volume-2', 15)}
+          </button>
+          <button class="btn-ghost" id="btn-stu-bgm" data-bgm-toggle="1" data-bgm-size="15" title="เปิด/ปิดเพลงคลอ" style="padding:8px 11px;">
+            ${iconHtml(isBgmMuted() ? 'volume-x' : 'music', 15)}
           </button>
           <button class="btn-ghost" id="btn-stu-notifs" title="การแจ้งเตือน" style="position:relative;">
             ${iconHtml('bell', 15)}
@@ -254,10 +257,20 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
     syncAllSfxButtons();
   }
 
+  const bgmBtn = document.getElementById('btn-stu-bgm');
+  if (bgmBtn) {
+    bgmBtn.onclick = () => {
+      toggleBgmMuted();
+      syncAllBgmButtons();
+    };
+    syncAllBgmButtons();
+  }
+
   document.getElementById('btn-stu-refresh').onclick = reloadAll;
   document.getElementById('btn-student-logout').onclick = async () => {
     document.body.classList.remove('tcg-immersive-mode');
     setAmbientWorldMode('real');
+    setBgmTrack('none');
     document.getElementById('quick-fab-root')?.remove();
     await logoutUser();
     onLogout();
@@ -270,6 +283,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
     document.body.classList.toggle('tcg-immersive-mode', tabName === 'tcg');
     if (tabName !== 'tcg') document.body.classList.remove('tcg-in-battle');
     setAmbientWorldMode(tabName === 'tcg' ? 'mathworld' : 'real');
+    if (tabName !== 'tcg') setBgmTrack('real');
     document.querySelectorAll('[data-stutab]').forEach((b) => b.classList.toggle('active', b.dataset.stutab === tabName));
     window.scrollTo({ top: 0, behavior: 'smooth' });
 

@@ -216,7 +216,9 @@ body.tcg-in-battle #spore-layer { display: none !important; }
     radial-gradient(circle at 18% 18%, rgba(139, 92, 246, 0.18), transparent 40%),
     radial-gradient(circle at 82% 20%, rgba(45, 212, 191, 0.16), transparent 42%),
     radial-gradient(circle at 50% 88%, rgba(245, 158, 11, 0.1), transparent 48%);
-  overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden;
+  display: flex; flex-direction: column;
 }
 .tcg-lobby-bg-decor {
   position: absolute; inset: 0; pointer-events: none; overflow: hidden;
@@ -232,8 +234,10 @@ body.tcg-in-battle #spore-layer { display: none !important; }
 @keyframes mwCircleSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
 .tcg-shell-inner {
-  position: relative; z-index: 2; width: 100%; height: 100%; min-height: 100%;
-  padding: calc(max(12px, env(safe-area-inset-top)) + 8px) calc(10px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+  position: relative; z-index: 2; width: 100%; flex: 1; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 12px 18px;
   display: flex; flex-direction: column;
 }
 
@@ -710,7 +714,7 @@ body.tcg-in-battle #spore-layer { display: none !important; }
 
 /* Tablet & Small Desktop (max-width: 900px) */
 @media (max-width: 900px) {
-  .tcg-shell-inner { padding: 6px 10px; }
+  .tcg-shell-inner { padding: 8px 10px 14px; }
   .tcg-hero-showcase { height: 140px; max-width: 210px; }
   .tcg-menu-card { padding: 8px 10px; }
   .tcg-menu-icon { width: 34px; height: 34px; }
@@ -733,7 +737,7 @@ body.tcg-in-battle #spore-layer { display: none !important; }
 
 /* Mobile Portrait (max-width: 767px) */
 @media (max-width: 767px) {
-  .tcg-shell-inner { height: auto; min-height: 100%; padding: calc(max(10px, env(safe-area-inset-top)) + 6px) 10px calc(24px + env(safe-area-inset-bottom)); }
+  .tcg-shell-inner { flex: 1; min-height: 0; padding: 8px 10px 22px; }
   .tcg-lobby-topbar { padding: 8px 10px; gap: 8px; }
   .tcg-lobby-player-pill { width: 100%; }
   .tcg-lobby-res-group { width: 100%; gap: 6px; }
@@ -794,7 +798,8 @@ body.tcg-in-battle #spore-layer { display: none !important; }
   .tavern-endturn-orb { width: 72px; height: 72px; font-size: 0.72rem; }
   .arena-bottom-hud { flex-wrap: wrap; gap: 8px; }
   .arena-bottom-left-col { width: 100%; max-width: none; min-width: 0; flex-direction: row; align-items: stretch; gap: 6px; }
-  .arena-mana-widget { flex: 0 0 112px; display: flex; flex-direction: column; justify-content: center; }
+  .arena-mana-widget { flex: 0 0 126px; display: flex; flex-direction: column; justify-content: center; }
+  .mana-widget-top { gap: 4px; }
   .arena-hud-box.is-player-bottom { flex: 1; min-width: 0; max-width: none; }
   .arena-hand-fan-wrap { width: 100%; order: 2; overflow: hidden; }
   .battle-hand-fan.is-compact { width: 100%; justify-content: flex-start; min-height: 118px; padding: 8px 4px 6px; gap: 6px; }
@@ -817,9 +822,17 @@ body.tcg-in-battle #spore-layer { display: none !important; }
 
 /* Mobile Landscape (max-height: 540px and min-width: 520px) */
 @media (max-height: 540px) and (min-width: 520px) {
-  .tcg-immersive-shell { overflow-y: auto !important; -webkit-overflow-scrolling: touch; }
-  .tcg-shell-inner { padding: 5px 10px; }
-  .tcg-shell-inner, .tcg-submode-wrap, #tcg-submode-body,
+  .tcg-immersive-shell { overflow: hidden !important; }
+  .tcg-shell-inner {
+    flex: 1 1 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    padding: 4px 10px 10px !important;
+  }
+  .tcg-submode-wrap, #tcg-submode-body,
   #tcg-submode-body > .fade-in:has(.arena-landscape-board),
   #tcg-submode-body > .arena-board-host { height: auto !important; min-height: 100% !important; flex: 1 0 auto !important; }
 
@@ -872,9 +885,10 @@ body.tcg-in-battle #spore-layer { display: none !important; }
   .pile-card-stack-real { width: 24px; height: 34px; }
   .arena-left-log-btn { padding: 4px 5px; font-size: 0.64rem; }
   .arena-mat-row { grid-template-columns: 1fr 48px; padding: 4px; gap: 4px; }
-  .arena-slot-empty, .arena-unit-card, .arena-field-slot { height: 66px !important; padding: 3px !important; }
-  .arena-unit-art { height: 26px !important; }
-  .arena-unit-name { font-size: 0.58rem !important; }
+  .arena-slot-empty, .arena-unit-card, .arena-field-slot { height: 62px !important; padding: 3px !important; }
+  .arena-unit-art { height: 24px !important; }
+  .arena-unit-name { font-size: 0.56rem !important; padding-right: 15px; text-align: left; }
+  .unit-skill-pip { bottom: 16px; right: 2px; width: 13px; height: 13px; }
   .arena-unit-stats { font-size: 0.6rem !important; }
   .card-inspect-btn { width: 17px !important; height: 17px !important; }
   .tavern-endturn-orb { width: 66px; height: 66px; font-size: 0.66rem; border-width: 2px; }

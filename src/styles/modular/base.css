@@ -31,8 +31,8 @@ body:not(.tcg-immersive-mode) {
     linear-gradient(180deg, #0a101d 0%, #111b2e 52%, #090d16 100%);
 }
 
-/* แถบกันขอบบนสำหรับ iPhone / มือถือที่มี Notch ไม่ให้เนื้อหาไหลไปซ้อนใต้เวลาและสัญญาณ */
-body:not(.tcg-immersive-mode)::before {
+/* แถบกันขอบบนสำหรับ iPhone / มือถือที่มี Notch/Dynamic Island ไม่ให้เนื้อหาไหลไปซ้อนใต้เวลาและสัญญาณ */
+body::before {
   content: '';
   position: fixed;
   top: 0;
@@ -594,6 +594,10 @@ button,
 }
 
 /* SweetAlert2 Theme */
+.swal2-container {
+  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)) !important;
+}
+
 .swal2-popup {
   background: linear-gradient(168deg, #172136 0%, #0b111e 100%) !important;
   color: var(--text-primary) !important;

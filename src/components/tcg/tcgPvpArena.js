@@ -29,7 +29,7 @@ import { claimPvpMatchReward } from '../../services/tcgService.js';
 import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 import { copyTextSafe } from '../../lib/clipboardUtils.js';
 import { withLoader } from '../../lib/uiHelpers.js';
-import { playSfx } from '../../lib/soundFx.js';
+import { playSfx, setBgmTrack } from '../../lib/soundFx.js';
 
 let activeRoomUnsub = null;
 let activeLobbyUnsub = null;
@@ -84,6 +84,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
   // ==========================================================================
   async function renderLobby() {
     document.body.classList.remove('tcg-in-battle');
+    setBgmTrack('mathworld');
     currentMode = 'lobby';
     const myNonce = ++sessionNonce;
     cleanupSubscriptions();
@@ -344,6 +345,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       if (coinWaitTimer) { clearTimeout(coinWaitTimer); coinWaitTimer = null; }
       if (coinFlipTimer) { clearInterval(coinFlipTimer); coinFlipTimer = null; }
 
+      playSfx('coinToss');
       coinState = {
         status: 'spinning',
         picked: payload.picked,
@@ -369,6 +371,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       setTimeout(() => {
         if (coinFlipTimer) { clearInterval(coinFlipTimer); coinFlipTimer = null; }
         if (isSessionStale()) return;
+        playSfx('coinLand');
         coinState.status = 'landed';
         renderRoomState(currentRoom);
 
@@ -398,6 +401,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       onDiceStart: (payload) => {
         if (!payload || isRollingPvpDice) return;
         isRollingPvpDice = true;
+        playSfx('dice');
         pendingFinishedRoom = null;
         if (oppDiceRollTimer) clearInterval(oppDiceRollTimer);
         pvpDiceOverlay = {
@@ -498,6 +502,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           return;
         }
         document.body.classList.remove('tcg-in-battle');
+        setBgmTrack('mathworld');
         cleanupSubscriptions();
         const iWon = room.winner_id === profile.id;
         playSfx(iWon ? 'victory' : 'defeat');
@@ -722,6 +727,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
 
       // 3B. สนามต่อสู้จริง (Landscape Game Board)
       document.body.classList.add('tcg-in-battle');
+      setBgmTrack('battle');
       const prevHandScroll = document.getElementById('pvp-hand-scroll')?.scrollLeft || 0;
       const prevLogScroll = document.querySelector('#pvp-left-log-drawer .left-log-body')?.scrollTop || 0;
       const isMyTurn = st.activeSide === myRole;
@@ -834,7 +840,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                   <span class="font-num">${Math.max(0, me.hp)} / ${me.maxHp}</span>
                 </div>
                 <div class="arena-mark-line font-num">
-                  ${iconHtml('sparkles', 12)} Mark <b>${me.marks}/10</b> &bull; รอบ ${st.turn} &bull;
+                  ${iconHtml('sparkles', 12)} Mark <b>${me.marks}/8</b> &bull; รอบ ${st.turn} &bull;
                   <span id="pvp-turn-timer-badge" style="color:${remTurnSec <= 15 ? '#ef4444' : '#fcd34d'}; font-weight:700;">⏱ <b id="pvp-turn-timer-val">${remTurnSec}</b>s</span>
                 </div>
               </div>
@@ -854,7 +860,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                     <span class="font-num">${Math.max(0, opp.hp)} / ${opp.maxHp}</span>
                   </div>
                   <div class="arena-mark-line font-num" style="justify-content:flex-end; color:#fca5a5;">
-                    <span>Mark <b>${opp.marks}/10</b> &bull; ATK <b>${opp.atk}</b></span> <button type="button" class="arena-grave-chip" id="btn-pvp-opp-grave">${iconHtml('skull', 10)} สุสาน ${(opp.graveyard || []).length}</button>
+                    <span>Mark <b>${opp.marks}/8</b> &bull; ATK <b>${opp.atk}</b></span> <button type="button" class="arena-grave-chip" id="btn-pvp-opp-grave">${iconHtml('skull', 10)} สุสาน ${(opp.graveyard || []).length}</button>
                   </div>
                 </div>
                 <div class="arena-avatar-ring tcg-color-${opp.domain.color}" data-pvp-inspect-opp-dom="1" style="cursor:pointer;">
@@ -1356,6 +1362,9 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
         if (action === 'draw_card') playSfx('draw');
         else if (action === 'attack') playSfx('attack');
         else if (action === 'roll_dice') playSfx('dice');
+        else if (action === 'mulligan' && payload?.indices?.length > 0) playSfx('shuffle');
+        else if (action === 'play_card') playSfx('cardPlay');
+        else if (action === 'react_cast') playSfx('spell');
         const beforeUpdated = currentRoom.updated_at;
         await sendPvpAction(currentRoom.id, action, payload);
         if (currentMode === 'room' && document.body.contains(containerEl) && currentRoom.updated_at === beforeUpdated) {

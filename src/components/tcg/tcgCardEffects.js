@@ -1,4 +1,4 @@
-export const TARGET_DOMAIN_MARKS = 10;
+export const TARGET_DOMAIN_MARKS = 8;
 
 export function getTurnMarkCap(turnNum = 1) {
   return Number(turnNum || 1) <= 3 ? 1 : 2;

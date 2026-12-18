@@ -7,6 +7,7 @@ import {
 import { getFateCardsList, drawWeeklyFateCard, getLottoBundle, buyLottoCart } from '../../services/financeService.js';
 import { onSessionReset } from '../../services/authService.js';
 import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
+import { playSfx } from '../../lib/soundFx.js';
 
 let lottoCart = [];
 onSessionReset(() => { lottoCart = []; });
@@ -373,6 +374,7 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
         const cards = await getFateCardsList();
         document.getElementById('global-loader').style.display = 'none';
         if (cards.length === 0) return Swal.fire('ยังไม่มีไพ่', 'ครูยังไม่ได้นำเข้าข้อมูลไพ่โชคชะตา', 'info');
+        playSfx('shuffle');
 
         const introEl = document.getElementById('fate-altar-intro');
         if (introEl) introEl.style.display = 'none';
@@ -402,6 +404,7 @@ export async function renderStudentLuckTab(containerEl, { profile, rpg, onReload
             try {
               const card = await drawWeeklyFateCard();
               document.getElementById('global-loader').style.display = 'none';
+              playSfx('reveal', 'R');
 
               const frontUrl = normalizeFatePicUrl(card.pic_front);
               const frontFb = getFateFallbackUrl(card.pic_front);

@@ -13,9 +13,12 @@ export function renderAdminTrackingTab(containerEl, bundle, reloadAdmin) {
   const classes = getMergedClasses(bundle.students);
 
   containerEl.innerHTML = `
-    <div class="dungeon-panel fade-in" style="margin-bottom:18px;">
+    <div class="dungeon-panel tavern-ornate fade-in" style="margin-bottom:18px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-        <h3 style="color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">${iconHtml('clipboard-check', 19)} ติดตามงานค้าง & สั่งงานใหม่</h3>
+        <h3 style="color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">
+          <span class="adm-ico-badge is-cyan">${iconHtml('clipboard-check', 18)}</span>
+          <span>ติดตามงานค้าง &amp; สั่งงานใหม่</span>
+        </h3>
         <div class="admin-ctrl-row" style="display:flex; gap:8px; flex-wrap:wrap;">
           <select id="trk-class" class="dungeon-input" style="width:auto; padding:8px 12px;">
             ${classes.map((c) => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join('') || '<option value="ม.5">ม.5</option>'}
@@ -28,17 +31,18 @@ export function renderAdminTrackingTab(containerEl, bundle, reloadAdmin) {
       <div id="trk-missing-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:12px;"></div>
     </div>
 
-    <div class="dungeon-panel fade-in">
+    <div class="dungeon-panel tavern-ornate fade-in">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <h3 style="color:var(--arcane-gold-light); display:flex; align-items:center; gap:8px;">
-          ${iconHtml('inbox', 19)} กล่องตรวจงานที่รอตรวจสอบ (${bundle.pendingSubmissions.length})
+          <span class="adm-ico-badge is-gold">${iconHtml('inbox', 18)}</span>
+          <span>กล่องตรวจงานที่รอตรวจสอบ (${bundle.pendingSubmissions.length})</span>
         </h3>
         <button class="btn-arcane" style="padding:7px 14px; font-size:0.8rem;" id="btn-bulk-grade">
           ${iconHtml('check-check', 15)} ตรวจผ่านรายการที่ติ๊ก
         </button>
       </div>
       <div style="overflow-x:auto;">
-        <table class="dungeon-table">
+        <table class="dungeon-table adm-rtable">
           <thead>
             <tr>
               <th><input type="checkbox" id="chk-all-subs" /></th>
@@ -46,16 +50,16 @@ export function renderAdminTrackingTab(containerEl, bundle, reloadAdmin) {
             </tr>
           </thead>
           <tbody>
-            ${bundle.pendingSubmissions.length === 0 ? '<tr><td colspan="6" style="text-align:center; padding:18px; color:var(--text-muted);">ไม่มีงานรอตรวจ</td></tr>' :
+            ${bundle.pendingSubmissions.length === 0 ? '<tr><td colspan="6" class="adm-td-empty" style="text-align:center; padding:18px; color:var(--text-muted);">ไม่มีงานรอตรวจ</td></tr>' :
               bundle.pendingSubmissions.map((s) => `
                 <tr>
-                  <td><input type="checkbox" class="chk-sub" value="${escapeAttr(s.id)}" data-special="${Boolean(s.is_special)}" /></td>
-                  <td class="font-num" style="font-size:0.75rem;">${new Date(s.submitted_at).toLocaleDateString('th-TH')}</td>
-                  <td><b>${escapeHtml(s.studentName)}</b><br><span style="font-size:0.72rem; color:var(--text-secondary);">${escapeHtml(s.studentSid)} (${escapeHtml(s.className)})</span></td>
-                  <td><b>${escapeHtml(s.assignmentTitle)}</b><br><span class="badge-arcane ${s.is_special ? 'badge-gold' : 'badge-violet'} font-num">${escapeHtml(s.assignmentCode)}</span></td>
-                  <td><a href="${safeHref(s.file_url)}" target="_blank" rel="noopener noreferrer" class="btn-ghost" style="padding:5px 10px; font-size:0.75rem; text-decoration:none;">เปิดดูไฟล์</a></td>
-                  <td>
-                    <div style="display:flex; gap:6px;">
+                  <td data-label="เลือก" class="adm-td-check"><input type="checkbox" class="chk-sub" value="${escapeAttr(s.id)}" data-special="${Boolean(s.is_special)}" /></td>
+                  <td data-label="วันที่ส่ง" class="font-num" style="font-size:0.75rem;">${new Date(s.submitted_at).toLocaleDateString('th-TH')}</td>
+                  <td data-label="นักเรียน"><div><b>${escapeHtml(s.studentName)}</b><br><span style="font-size:0.72rem; color:var(--text-secondary);">${escapeHtml(s.studentSid)} (${escapeHtml(s.className)})</span></div></td>
+                  <td data-label="รายการงาน"><div><b>${escapeHtml(s.assignmentTitle)}</b><br><span class="badge-arcane ${s.is_special ? 'badge-gold' : 'badge-violet'} font-num">${escapeHtml(s.assignmentCode)}</span></div></td>
+                  <td data-label="ไฟล์ส่ง"><a href="${safeHref(s.file_url)}" target="_blank" rel="noopener noreferrer" class="btn-ghost" style="padding:5px 10px; font-size:0.75rem; text-decoration:none;">เปิดดูไฟล์</a></td>
+                  <td data-label="จัดการ">
+                    <div style="display:flex; gap:6px; justify-content:flex-end;">
                       <button class="btn-arcane" style="padding:5px 10px; font-size:0.75rem;" data-pass-sub="${escapeAttr(s.id)}" data-special="${Boolean(s.is_special)}">ผ่าน</button>
                       <button class="btn-danger-outline" style="padding:5px 10px; font-size:0.75rem;" data-reject-sub="${escapeAttr(s.id)}">ส่งใหม่</button>
                     </div>
@@ -194,9 +198,12 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
   const classes = getMergedClasses(bundle.students);
 
   containerEl.innerHTML = `
-    <div class="dungeon-panel fade-in">
+    <div class="dungeon-panel tavern-ornate fade-in">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-        <h3 style="color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">${iconHtml('users', 19)} จัดการนักเรียน (${bundle.students.length} คน)</h3>
+        <h3 style="color:var(--spore-cyan); display:flex; align-items:center; gap:8px;">
+          <span class="adm-ico-badge is-cyan">${iconHtml('users', 18)}</span>
+          <span>จัดการนักเรียน (${bundle.students.length} คน)</span>
+        </h3>
         <div class="admin-ctrl-row" style="display:flex; gap:8px; flex-wrap:wrap;">
           <input type="text" id="adm-stu-search" class="dungeon-input" style="width:180px; padding:7px 12px;" placeholder="ค้นหาชื่อ / รหัส..." />
           <select id="adm-stu-cls" class="dungeon-input" style="width:auto; padding:7px 12px;">
@@ -208,11 +215,11 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
       </div>
 
       <div style="overflow-x:auto;">
-        <table class="dungeon-table">
+        <table class="dungeon-table adm-rtable">
           <thead>
             <tr>
               <th><input type="checkbox" id="chk-all-stu" /></th>
-              <th>Member ID / ชื่อ</th><th>ชั้น</th><th>เกรด</th><th>Net Worth</th><th><span style="display:inline-flex;align-items:center;gap:4px;"><span style="color:#f59e0b;">${iconHtml('zap', 14)}</span>/<span style="color:#38bdf8;">${iconHtml('book-open', 14)}</span>/<span style="color:#10b981;">${iconHtml('smile', 14)}</span>/<span style="color:#a78bfa;">${iconHtml('briefcase', 14)}</span>/<span style="color:#2dd4bf;">${iconHtml('clover', 14)}</span></span></th><th>จัดการ</th>
+              <th>Member ID / ชื่อ</th><th>ชั้น</th><th>เกรด</th><th>Net Worth</th><th>สถานะ RPG (⚡/📖/😊/💼/🍀)</th><th>จัดการ</th>
             </tr>
           </thead>
           <tbody id="adm-stu-tbody"></tbody>
@@ -233,14 +240,22 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
     const tbody = document.getElementById('adm-stu-tbody');
     tbody.innerHTML = list.map((s) => `
       <tr>
-        <td><input type="checkbox" class="chk-stu" value="${escapeAttr(s.id)}" /></td>
-        <td><b>${escapeHtml(s.full_name)}</b><br><span class="font-num" style="font-size:0.72rem; color:var(--spore-cyan);">${escapeHtml(s.member_id)}</span></td>
-        <td>${escapeHtml(s.class_name)} ${escapeHtml(s.room || '')}</td>
-        <td class="font-num">${escapeHtml(s.academic.grade || '-')}<div style="font-size:0.68rem; color:var(--text-secondary);">${Number(s.academic.total_score || 0)}</div></td>
-        <td class="font-num" style="color:#10b981; font-weight:600;">${fmt(s.rpg.net_worth)} MTB</td>
-        <td class="font-num" style="font-size:0.78rem;">${Number(s.rpg.energy || 0)} / ${Number(s.rpg.knowledge || 0)} / ${Number(s.rpg.happiness || 0)} / ${Number(s.rpg.credit || 0)} / ${Number(s.rpg.luck || 0)}</td>
-        <td>
-          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+        <td data-label="เลือก" class="adm-td-check"><input type="checkbox" class="chk-stu" value="${escapeAttr(s.id)}" /></td>
+        <td data-label="นักเรียน"><div><b>${escapeHtml(s.full_name)}</b><br><span class="font-num" style="font-size:0.72rem; color:var(--spore-cyan);">${escapeHtml(s.member_id)}</span></div></td>
+        <td data-label="ชั้น/ห้อง">${escapeHtml(s.class_name)} ${escapeHtml(s.room || '')}</td>
+        <td data-label="ผลการเรียน" class="font-num"><div><b>${escapeHtml(s.academic.grade || '-')}</b> <span style="font-size:0.68rem; color:var(--text-secondary);">(${Number(s.academic.total_score || 0)})</span></div></td>
+        <td data-label="Net Worth" class="font-num" style="color:#10b981; font-weight:700;">${fmt(s.rpg.net_worth)} MTB</td>
+        <td data-label="สถานะ RPG">
+          <div class="adm-stat-chips font-num">
+            <span class="is-e" title="พลังงาน">⚡${Number(s.rpg.energy || 0)}</span>
+            <span class="is-k" title="ความรู้">📖${Number(s.rpg.knowledge || 0)}</span>
+            <span class="is-h" title="ความสุข">😊${Number(s.rpg.happiness || 0)}</span>
+            <span class="is-c" title="เครดิต">💼${Number(s.rpg.credit || 0)}</span>
+            <span class="is-l" title="โชค">🍀${Number(s.rpg.luck || 0)}</span>
+          </div>
+        </td>
+        <td data-label="จัดการ">
+          <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
             <button class="btn-arcane" style="padding:4px 8px; font-size:0.72rem;" data-score-one="${escapeAttr(s.id)}">คะแนน</button>
             <button class="btn-gold" style="padding:4px 8px; font-size:0.72rem;" data-god-one="${escapeAttr(s.id)}" data-name="${escapeAttr(s.full_name)}">เสก</button>
             <button class="btn-violet" style="padding:4px 8px; font-size:0.72rem;" data-title-one="${escapeAttr(s.id)}" data-name="${escapeAttr(s.full_name)}">ฉายา</button>

@@ -3,7 +3,7 @@ import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { adminDistributeWelfare } from '../../services/adminService.js';
 import { exportDataToCsv } from '../../services/csvService.js';
-import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
+import { escapeHtml, escapeAttr, safeHref } from '../../lib/sanitize.js';
 import { copyTextSafe } from '../../lib/clipboardUtils.js';
 import { withLoader } from '../../lib/uiHelpers.js';
 import { fmt, getMergedClasses, runAdminCall } from './adminShared.js';
@@ -14,53 +14,102 @@ let dashGradeDonut = null;
 export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
   const classes = getMergedClasses(bundle.students);
   const latestSubs = (bundle.pendingSubmissions || []).slice(0, 5);
+  const wfFund = Number(bundle.settings.welfare_fund || 0);
+  const wfGoal = Math.max(1, Number(bundle.settings.welfare_goal || 500000));
+  const wfPct = Math.min(100, Math.round((wfFund / wfGoal) * 100));
 
   containerEl.innerHTML = `
     <div class="dungeon-panel tavern-ornate fade-in">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
-        <h3 style="color:#fef08a; display:flex; align-items:center; gap:8px;">
-          ${iconHtml('bar-chart-3', 20)} Mission Control — ชีพจรห้องเรียน (สัปดาห์ที่ ${Number(bundle.settings.current_week)})
-        </h3>
-        <div class="admin-ctrl-row" style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="btn-gold" style="padding:7px 14px; font-size:0.8rem;" id="btn-adm-welfare">
-            ${iconHtml('gift', 15)} กองทุนสวัสดิการ: ${fmt(bundle.settings.welfare_fund)} / ${fmt(bundle.settings.welfare_goal)} MTB
-          </button>
-          <button class="btn-ghost" style="padding:7px 12px; font-size:0.78rem;" id="btn-rep-acad">${iconHtml('file-text', 14)} รายงานคะแนน</button>
-          <button class="btn-danger-outline" id="btn-rep-risk">${iconHtml('alert-triangle', 14)} สรุปกลุ่มเสี่ยง</button>
-          <button class="btn-arcane" style="padding:7px 12px; font-size:0.78rem;" id="btn-rep-csv">${iconHtml('download', 14)} Export CSV</button>
-          <select id="adm-dash-class" class="dungeon-input" style="width:auto; padding:7px 12px;">
-            <option value="all">ทุกชั้น</option>
-            ${classes.map((c) => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join('')}
-          </select>
-          <select id="adm-dash-cat" class="dungeon-input" style="width:auto; padding:7px 12px;">
-            <option value="academic">หมวดการเรียน</option>
-            <option value="status">หมวดสถานะ RPG</option>
-          </select>
+      <div class="adm-mc-header">
+        <div>
+          <h3 style="color:#fef08a; display:flex; align-items:center; gap:8px; margin:0;">
+            <span class="adm-ico-badge is-gold">${iconHtml('bar-chart-3', 18)}</span>
+            <span>Mission Control — ชีพจรห้องเรียน</span>
+          </h3>
+          <div style="font-size:0.76rem; color:#cbd5e1; margin-top:3px;">
+            ภาพรวมคะแนน สถานะ RPG และงานรอตรวจสอบ (สัปดาห์ที่ <b class="font-num" style="color:#fcd34d;">${Number(bundle.settings.current_week)}</b>)
+          </div>
+        </div>
+
+        <div class="adm-mc-toolbar">
+          <div class="adm-mc-filters">
+            <select id="adm-dash-class" class="dungeon-input" style="width:auto; padding:7px 12px;">
+              <option value="all">ทุกชั้น</option>
+              ${classes.map((c) => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join('')}
+            </select>
+            <select id="adm-dash-cat" class="dungeon-input" style="width:auto; padding:7px 12px;">
+              <option value="academic">หมวดการเรียน</option>
+              <option value="status">หมวดสถานะ RPG</option>
+            </select>
+          </div>
+          <div class="adm-mc-actions">
+            <button class="btn-ghost" style="padding:7px 12px; font-size:0.78rem;" id="btn-rep-acad">${iconHtml('file-text', 14)} รายงานคะแนน</button>
+            <button class="btn-danger-outline" id="btn-rep-risk">${iconHtml('alert-triangle', 14)} สรุปกลุ่มเสี่ยง</button>
+            <button class="btn-arcane" style="padding:7px 12px; font-size:0.78rem;" id="btn-rep-csv">${iconHtml('download', 14)} Export CSV</button>
+          </div>
         </div>
       </div>
 
-      <!-- 3 การ์ด KPI ใหญ่ Mission Control -->
-      <div class="tavern-mc-kpi-grid">
-        <div class="tavern-mc-kpi">
-          <span class="tavern-mc-kpi-label">${iconHtml('users', 14)} นักเรียน / กลุ่มเสี่ยง (0, ร)</span>
-          <div style="display:flex; align-items:baseline; gap:10px;" class="font-num">
-            <strong id="adm-cnt-total" class="tavern-mc-kpi-val" style="color:#fef08a;">${bundle.students.length}</strong>
-            <span style="font-size:0.82rem; color:#fca5a5;">เสี่ยง <b id="adm-cnt-risk">0</b> คน</span>
+      <!-- 4 การ์ด KPI 3 มิติ Mission Control -->
+      <div class="adm-mc-kpi-4grid">
+        <div class="tavern-mc-kpi is-gold">
+          <span class="adm-kpi-wm" aria-hidden="true">${iconHtml('users', 46)}</span>
+          <div class="adm-kpi-head">
+            <span class="adm-kpi-socket is-gold">${iconHtml('users', 16)}</span>
+            <span class="tavern-mc-kpi-label">นักเรียน / กลุ่มเสี่ยง</span>
           </div>
-        </div>
-        <div class="tavern-mc-kpi">
-          <span class="tavern-mc-kpi-label">${iconHtml('inbox', 14)} งานรอตรวจ &amp; คำขอกู้</span>
-          <div style="display:flex; align-items:baseline; gap:10px;" class="font-num">
-            <strong class="tavern-mc-kpi-val" style="color:#38bdf8;">${bundle.pendingSubmissions.length} งาน</strong>
-            <span style="font-size:0.82rem; color:#fcd34d;">กู้ ${bundle.pendingLoans.length} รายการ</span>
-          </div>
-        </div>
-        <div class="tavern-mc-kpi">
-          <span class="tavern-mc-kpi-label">${iconHtml('gem', 14)} มั่งคั่งเฉลี่ย &amp; พลังงานเฉลี่ย</span>
           <div style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;" class="font-num">
-            <strong id="adm-avg-nw" class="tavern-mc-kpi-val" style="color:#34d399;">0 MTB</strong>
-            <span style="font-size:0.8rem; color:#f59e0b;">พลัง <b id="adm-avg-eng">0</b></span>
+            <strong id="adm-cnt-total" class="tavern-mc-kpi-val" style="color:#fef08a;">${bundle.students.length}</strong>
+            <span class="badge-arcane badge-danger" style="font-size:0.7rem;">เสี่ยง <b id="adm-cnt-risk">0</b> คน</span>
           </div>
+        </div>
+
+        <div class="tavern-mc-kpi is-cyan">
+          <span class="adm-kpi-wm" aria-hidden="true">${iconHtml('inbox', 46)}</span>
+          <div class="adm-kpi-head">
+            <span class="adm-kpi-socket is-cyan">${iconHtml('inbox', 16)}</span>
+            <span class="tavern-mc-kpi-label">งานรอตรวจ &amp; คำขอกู้</span>
+          </div>
+          <div style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;" class="font-num">
+            <strong class="tavern-mc-kpi-val" style="color:#38bdf8;">${bundle.pendingSubmissions.length} งาน</strong>
+            <span class="badge-arcane badge-gold" style="font-size:0.7rem;">กู้ ${bundle.pendingLoans.length} รายการ</span>
+          </div>
+        </div>
+
+        <div class="tavern-mc-kpi is-emerald">
+          <span class="adm-kpi-wm" aria-hidden="true">${iconHtml('gem', 46)}</span>
+          <div class="adm-kpi-head">
+            <span class="adm-kpi-socket is-emerald">${iconHtml('gem', 16)}</span>
+            <span class="tavern-mc-kpi-label">มั่งคั่ง &amp; พลังงานเฉลี่ย</span>
+          </div>
+          <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;" class="font-num">
+            <strong id="adm-avg-nw" class="tavern-mc-kpi-val" style="color:#34d399;">0 MTB</strong>
+            <span style="font-size:0.78rem; color:#fbbf24;">⚡ <b id="adm-avg-eng">0</b></span>
+          </div>
+        </div>
+
+        <div class="tavern-mc-kpi is-welfare">
+          <div class="adm-wf-top">
+            <div class="adm-wf-chest" style="width:38px; height:38px; flex-shrink:0; overflow:hidden; display:flex; align-items:center; justify-content:center;">
+              <img src="${wfPct >= 100 ? '/ui/chest-open.png' : '/ui/chest-closed.png'}" alt="Welfare"
+                   style="width:100%; height:100%; max-width:32px; max-height:32px; object-fit:contain; display:block;"
+                   onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+              <span style="display:none; color:#fcd34d;">${iconHtml('gift', 22)}</span>
+            </div>
+            <div style="min-width:0; flex:1;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <span class="tavern-mc-kpi-label">กองทุนสวัสดิการ</span>
+                <b class="font-num" style="font-size:0.74rem; color:#fcd34d;">${wfPct}%</b>
+              </div>
+              <div class="font-num" style="font-size:0.86rem; font-weight:700; color:#5eead4;">
+                ${fmt(wfFund)} <span style="font-size:0.7rem; color:#94a3b8;">/ ${fmt(wfGoal)}</span>
+              </div>
+            </div>
+          </div>
+          <div class="adm-wf-bar"><span style="width:${wfPct}%;"></span></div>
+          <button class="btn-tavern-gold" style="padding:5px 10px; font-size:0.74rem; width:100%;" id="btn-adm-welfare">
+            ${iconHtml('gift', 14)} แจกสวัสดิการห้อง
+          </button>
         </div>
       </div>
 
@@ -68,7 +117,7 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
       <div class="tavern-mc-mid-grid">
         <div class="tavern-mc-card">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <b style="color:#fef08a; font-size:0.9rem;">สรุปผลการเรียน</b>
+            <b style="color:#fef08a; font-size:0.9rem; display:inline-flex; align-items:center; gap:6px;">${iconHtml('pie-chart', 16)} สรุปผลการเรียน</b>
             <span id="adm-grade-scope-lbl" class="badge-arcane badge-gold font-num" style="font-size:0.68rem;">ทุกชั้น</span>
           </div>
           <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
@@ -85,7 +134,7 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
 
         <div class="tavern-mc-card" style="display:flex; flex-direction:column;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
-            <b style="color:#5eead4; font-size:0.9rem;">รายการตรวจงานล่าสุด (${bundle.pendingSubmissions.length})</b>
+            <b style="color:#5eead4; font-size:0.9rem; display:inline-flex; align-items:center; gap:6px;">${iconHtml('inbox', 16)} รายการตรวจงานล่าสุด (${bundle.pendingSubmissions.length})</b>
             <button type="button" class="btn-ghost" id="btn-mc-go-tracking" style="padding:4px 10px; font-size:0.72rem;">
               ไปกล่องตรวจงาน &raquo;
             </button>
@@ -95,19 +144,28 @@ export function renderAdminDashboardTab(containerEl, bundle, reloadAdmin) {
               ? '<div style="text-align:center; color:var(--text-muted); padding:26px 8px; font-size:0.82rem;">ไม่มีงานรอตรวจในขณะนี้ เยี่ยมมาก!</div>'
               : latestSubs.map((s) => `
                   <div class="tavern-mc-sub-row">
-                    <div style="min-width:0;">
+                    <div style="min-width:0; flex:1;">
                       <b style="color:#fff;">${escapeHtml(s.studentName)}</b>
                       <span style="color:var(--text-secondary); font-size:0.72rem;">(${escapeHtml(s.className)})</span>
                       <div style="font-size:0.72rem; color:#fcd34d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(s.assignmentTitle)}</div>
                     </div>
-                    <span class="badge-arcane badge-gold font-num" style="flex-shrink:0;">รอตรวจ</span>
+                    <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                      <a href="${safeHref(s.file_url)}" target="_blank" rel="noopener noreferrer" class="btn-ghost" style="padding:3px 9px; font-size:0.68rem; text-decoration:none;">ดูไฟล์</a>
+                      <span class="badge-arcane badge-gold font-num">รอตรวจ</span>
+                    </div>
                   </div>
                 `).join('')}
           </div>
         </div>
       </div>
 
-      <div style="overflow-x:auto;"><div style="height:310px; min-width:650px;"><canvas id="admDashChart"></canvas></div></div>
+      <div class="adm-dash-chart-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; flex-wrap:wrap; gap:6px;">
+          <b style="font-size:0.84rem; color:#cbd5e1;">กราฟเปรียบเทียบรายบุคคล</b>
+          <span style="font-size:0.7rem; color:var(--text-muted);">* บนมือถือสามารถเลื่อนกราฟซ้าย–ขวาได้</span>
+        </div>
+        <div style="overflow-x:auto;"><div style="height:310px; min-width:580px;"><canvas id="admDashChart"></canvas></div></div>
+      </div>
     </div>
   `;
   refreshIcons();
