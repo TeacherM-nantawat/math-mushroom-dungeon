@@ -1385,13 +1385,13 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
           if (G.b.field.length < beforeB) triggerPlayerDomainEvent('kill_enemy_unit');
         } else if (eff === 'add_domain_mark_and_buff') {
-          G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));
+          grantPlayerMarksCapped(G, d.marks || 1, `การ์ด ${card.name}`, addLog);
           G.p.atk += (d.atk || 2);
         } else if (eff === 'add_domain_mark_and_heal') {
-          G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));
+          grantPlayerMarksCapped(G, d.marks || 1, `การ์ด ${card.name}`, addLog);
           healPlayerReaction(d.heal || 6);
         } else if (eff === 'add_domain_mark_and_draw') {
-          G.p.marks = Math.min(6, G.p.marks + (d.marks || 1));
+          grantPlayerMarksCapped(G, d.marks || 1, `การ์ด ${card.name}`, addLog);
           drawCard('player', d.count || 2, true, false);
         }
 

@@ -1,7 +1,7 @@
-export const TARGET_DOMAIN_MARKS = 8;
+export const TARGET_DOMAIN_MARKS = 7;
 
 export function getTurnMarkCap(turnNum = 1) {
-  return Number(turnNum || 1) <= 3 ? 1 : 2;
+  return Number(turnNum || 1) <= 2 ? 1 : 2;
 }
 
 export function grantPlayerMarksCapped(G, rawAmount, sourceMsg, addLog = () => {}, countKey = null) {
@@ -36,7 +36,7 @@ export function applyPlayerDomainEvent(G, evType, ctx = {}, addLog = () => {}) {
   };
 
   if (evType === 'extra_draw') {
-    if (['domain_mark_spell', 'domain_mark_boss_05', 'domain_mark_boss_10'].includes(domEff)) {
+    if (['domain_mark_boss_05', 'domain_mark_boss_10'].includes(domEff)) {
       addMarkCapped('extra_draw', 1, 'จั่วการ์ดเพิ่มเติม');
     }
   } else if (evType === 'summon_unit') {
@@ -44,9 +44,7 @@ export function applyPlayerDomainEvent(G, evType, ctx = {}, addLog = () => {}) {
       addMarkCapped('summon_low', 1, `อัญเชิญ Unit ค่าร่าย ${ctx.cost}`);
     }
   } else if (evType === 'play_field') {
-    if (domEff === 'domain_mark_boss_06' && ctx.isNewFieldName !== false) {
-      addMarkCapped('play_field', 1, 'เปิดใช้งาน Field ใหม่');
-    }
+    // domain_mark_boss_06 ย้ายไปตรวจการมี Field อยู่บนสนามตอน end_turn แทน
   } else if (evType === 'cast_spell') {
     if (domEff === 'domain_mark_spell') {
       addMarkCapped('cast_spell', 1, 'ร่ายเวท Spell');
@@ -58,11 +56,9 @@ export function applyPlayerDomainEvent(G, evType, ctx = {}, addLog = () => {}) {
       } else {
         addMarkCapped('cast_spell', 1, 'ร่ายเวท Spell');
       }
-    } else if (domEff === 'domain_mark_boss_10') {
-      addMarkCapped('cast_spell', 1, 'ร่ายเวท Spell');
     }
   } else if (evType === 'hp_support') {
-    if (['domain_mark_survive', 'domain_mark_boss_04', 'domain_mark_boss_10'].includes(domEff)) {
+    if (['domain_mark_survive', 'domain_mark_boss_04'].includes(domEff)) {
       addMarkCapped('hp_support', 1, 'เสริม/ฟื้นฟูพลังชีวิต');
     }
   } else if (evType === 'attack_made') {
@@ -91,14 +87,20 @@ export function applyPlayerDomainEvent(G, evType, ctx = {}, addLog = () => {}) {
       addMarkCapped('zero_mana', 1, 'ใช้ Mana เหลือ 0 พอดี');
     }
   } else if (evType === 'end_turn') {
+    if (domEff === 'domain_mark_spell' && G.p.hand.length > (Array.isArray(G.b?.hand) ? G.b.hand.length : 0)) {
+      addMarkCapped('end_turn', 1, 'มีการ์ดบนมือมากกว่าคู่แข่ง');
+    }
     if (domEff === 'domain_mark_boss_03' && G.p.field.length >= 3) {
       addMarkCapped('end_turn', 1, 'มี Unit บนสนามครบ 3+ ตัว');
     }
-    if (domEff === 'domain_mark_boss_04' && G.p.field.length >= 1 && G.p.field.length === G.b.field.length) {
-      addMarkCapped('end_turn', 1, 'จำนวน Unit สมมาตรเท่าศัตรู');
+    if (domEff === 'domain_mark_boss_04' && G.p.field.length >= 1 && G.p.field.length >= (Array.isArray(G.b?.field) ? G.b.field.length : 0)) {
+      addMarkCapped('end_turn', 1, 'มี Unit บนสนามมากกว่าหรือเท่ากับคู่แข่ง');
     }
-    if (domEff === 'domain_mark_boss_08' && G.p.hp >= 18 && !G.p.lostUnitThisTurn) {
-      addMarkCapped('end_turn', 1, 'ป้องกันป้อมปราการไร้ความสูญเสีย (HP≥18)');
+    if (domEff === 'domain_mark_boss_06' && Boolean(G.p.fieldCard)) {
+      addMarkCapped('end_turn', 1, 'มี Field เปิดใช้งานอยู่บนสนาม');
+    }
+    if (domEff === 'domain_mark_boss_08' && G.p.hp >= 12 && !G.p.lostUnitThisTurn) {
+      addMarkCapped('end_turn', 1, 'ป้องกันป้อมปราการไร้ความสูญเสีย (HP≥12)');
     }
     if (domEff === 'domain_mark_boss_10' && new Set(G.p.field.map((u) => u.color)).size >= 2) {
       addMarkCapped('end_turn', 1, 'มี Unit บนสนามตั้งแต่ 2 สีขึ้นไป');

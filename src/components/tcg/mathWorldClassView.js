@@ -140,13 +140,16 @@ export function renderMathWorldClassPane(containerEl, { bundle, onReload }) {
         ${groups.map((grp) => {
           const t1 = classes.find((x) => x.base_group === grp && Number(x.tier) === 1);
           const t2 = classes.find((x) => x.base_group === grp && Number(x.tier) === 2);
+          const isBranchSelected = Boolean(tcgProfile.class_selected && curClass?.base_group === grp);
           return `
-            <div class="dungeon-panel" style="padding:14px; display:grid; gap:10px;">
+            <div class="dungeon-panel" style="padding:14px; display:grid; gap:10px; align-self:start;">
               ${renderTierCard(t1, null)}
-              <div style="text-align:center; color:var(--arcane-gold-light); font-size:0.74rem; display:flex; align-items:center; justify-content:center; gap:6px;">
-                ${iconHtml('arrow-down', 14)} เลื่อนขั้นจาก ${t1?.name || 'Tier 1'} เมื่อถึง Lv.${t2?.req_level || 5}
-              </div>
-              ${renderTierCard(t2, t1)}
+              ${isBranchSelected && t2 ? `
+                <div style="text-align:center; color:var(--arcane-gold-light); font-size:0.74rem; display:flex; align-items:center; justify-content:center; gap:6px;">
+                  ${iconHtml('arrow-down', 14)} เลื่อนขั้นจาก ${t1?.name || 'Tier 1'} เมื่อถึง Lv.${t2?.req_level || 5}
+                </div>
+                ${renderTierCard(t2, t1)}
+              ` : ''}
             </div>
           `;
         }).join('')}

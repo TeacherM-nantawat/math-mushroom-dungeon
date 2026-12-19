@@ -840,7 +840,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                   <span class="font-num">${Math.max(0, me.hp)} / ${me.maxHp}</span>
                 </div>
                 <div class="arena-mark-line font-num">
-                  ${iconHtml('sparkles', 12)} Mark <b>${me.marks}/8</b> &bull; รอบ ${st.turn} &bull;
+                  ${iconHtml('sparkles', 12)} Mark <b>${me.marks}/7</b> &bull; รอบ ${st.turn} &bull;
                   <span id="pvp-turn-timer-badge" style="color:${remTurnSec <= 15 ? '#ef4444' : '#fcd34d'}; font-weight:700;">⏱ <b id="pvp-turn-timer-val">${remTurnSec}</b>s</span>
                 </div>
               </div>
@@ -860,7 +860,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                     <span class="font-num">${Math.max(0, opp.hp)} / ${opp.maxHp}</span>
                   </div>
                   <div class="arena-mark-line font-num" style="justify-content:flex-end; color:#fca5a5;">
-                    <span>Mark <b>${opp.marks}/8</b> &bull; ATK <b>${opp.atk}</b></span> <button type="button" class="arena-grave-chip" id="btn-pvp-opp-grave">${iconHtml('skull', 10)} สุสาน ${(opp.graveyard || []).length}</button>
+                    <span>Mark <b>${opp.marks}/7</b> &bull; ATK <b>${opp.atk}</b></span> <button type="button" class="arena-grave-chip" id="btn-pvp-opp-grave">${iconHtml('skull', 10)} สุสาน ${(opp.graveyard || []).length}</button>
                   </div>
                 </div>
                 <div class="arena-avatar-ring tcg-color-${opp.domain.color}" data-pvp-inspect-opp-dom="1" style="cursor:pointer;">
