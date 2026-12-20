@@ -1,19 +1,12 @@
 import { supabase } from '../lib/supabaseClient.js';
 
 export async function getAdminFullBundle() {
-  try { await supabase.rpc('rpc_auto_close_lotto'); } catch (e) {}
   const [
     profilesRes,
     statsRes,
     scoresRes,
     settingsRes,
     loansRes,
-    stocksRes,
-    stockHistRes,
-    lottoRes,
-    newsRes,
-    eventsRes,
-    assignRes,
     subRes
   ] = await Promise.all([
     supabase.from('profiles').select('*').eq('role', 'student').order('student_sid', { ascending: true }),
@@ -21,14 +14,16 @@ export async function getAdminFullBundle() {
     supabase.from('academic_scores').select('*'),
     supabase.from('system_settings').select('*').eq('id', 1).single(),
     supabase.from('loans').select('*').eq('status', 'รอธนาคารอนุมัติ').order('created_at', { ascending: true }),
-    supabase.from('stocks').select('*').order('market_type', { ascending: true }).order('symbol', { ascending: true }),
-    supabase.from('stock_price_history').select('*').order('recorded_at', { ascending: true }).limit(240),
-    supabase.from('lotto_periods').select('*').order('created_at', { ascending: false }),
-    supabase.from('news_ticker').select('*').order('created_at', { ascending: false }),
-    supabase.from('global_events').select('*').eq('is_used', false),
-    supabase.from('assignments').select('*').order('created_at', { ascending: true }),
     supabase.from('assignment_submissions').select('*').eq('status', 'รอตรวจ').order('submitted_at', { ascending: true })
   ]);
+
+  const pendingSubRows = subRes.data || [];
+  const subAssignIds = [...new Set(
+    pendingSubRows.filter((s) => !s.is_special && s.assignment_id).map((s) => s.assignment_id)
+  )];
+  const assignRes = subAssignIds.length > 0
+    ? await supabase.from('assignments').select('id, code, title').in('id', subAssignIds)
+    : { data: [] };
 
   const profs = profilesRes.data || [];
   const statsMap = {};
@@ -55,7 +50,7 @@ export async function getAdminFullBundle() {
     guarantorName: profMap[l.guarantor_id]?.full_name || '-'
   }));
 
-  const pendingSubmissions = (subRes.data || []).map((s) => ({
+  const pendingSubmissions = pendingSubRows.map((s) => ({
     ...s,
     studentName: profMap[s.user_id]?.full_name || '-',
     studentSid: profMap[s.user_id]?.student_sid || '-',
@@ -68,15 +63,44 @@ export async function getAdminFullBundle() {
     students,
     settings: settingsRes.data || { current_week: 1, welfare_fund: 0, welfare_goal: 500000 },
     pendingLoans,
-    stocks: stocksRes.data || [],
-    stockHistory: stockHistRes.data || [],
-    lottoPeriods: lottoRes.data || [],
-    news: newsRes.data || [],
-    availableEvents: eventsRes.data || [],
+    stocks: null,
+    stockHistory: null,
+    lottoPeriods: null,
+    news: null,
+    availableEvents: null,
     assignments: assignRes.data || [],
     pendingSubmissions,
     weeklyHistory: null
   };
+}
+
+export async function adminGetMarketBundle() {
+  const [stocksRes, stockHistRes, newsRes, eventsRes] = await Promise.all([
+    supabase.from('stocks').select('*').order('market_type', { ascending: true }).order('symbol', { ascending: true }),
+    supabase.from('stock_price_history').select('*').order('recorded_at', { ascending: true }).limit(240),
+    supabase.from('news_ticker').select('*').order('created_at', { ascending: false }),
+    supabase.from('global_events').select('*').eq('is_used', false)
+  ]);
+  if (stocksRes.error) throw stocksRes.error;
+  if (stockHistRes.error) throw stockHistRes.error;
+  if (newsRes.error) throw newsRes.error;
+  if (eventsRes.error) throw eventsRes.error;
+  return {
+    stocks: stocksRes.data || [],
+    stockHistory: stockHistRes.data || [],
+    news: newsRes.data || [],
+    availableEvents: eventsRes.data || []
+  };
+}
+
+export async function adminGetLottoPeriods() {
+  try { await supabase.rpc('rpc_auto_close_lotto'); } catch (e) {}
+  const { data, error } = await supabase
+    .from('lotto_periods')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
 }
 
 export async function adminGetWeeklyHistory() {

@@ -5,6 +5,7 @@ import {
   normalizeCardArtUrl,
   getCardArtFallbackUrl,
   renderTcgArtHtml,
+  renderTcgCardBackHtml,
   openTcgCardInspectModal
 } from './tcgPackOpener.js';
 
@@ -226,4 +227,283 @@ export function bindHandScrollControls(handEl, leftBtn, rightBtn) {
   leftBtn.onclick = () => handEl.scrollBy({ left: -240, behavior: 'smooth' });
   rightBtn.onclick = () => handEl.scrollBy({ left: 240, behavior: 'smooth' });
   setTimeout(syncHandArrows, 40);
+}
+
+export function renderSharedArenaUnitSlotHtml(u, i, {
+  isOppSide = false,
+  isAtkTarget = false,
+  isSpellTarget = false,
+  isSummonNew = false,
+  isOppAttacking = false,
+  ready = false,
+  isSelected = false,
+  showSwordBadge = false,
+  isHit = false,
+  hasDmg = false,
+  dmgText = '',
+  rootAttr = 'data-atk-unit',
+  inspectAttr = 'data-inspect-my-u'
+} = {}) {
+  if (!u) return `<div class="arena-slot-empty"><span>ว่าง</span></div>`;
+  const descSnippet = u.description && u.description !== '-' ? u.description : '';
+  if (isOppSide) {
+    return `
+      <div class="arena-unit-card tcg-color-${escapeAttr(u.color)} ${isAtkTarget || isSpellTarget ? 'is-targetable' : ''} ${isSummonNew ? 'is-just-summoned' : ''} ${isOppAttacking ? 'is-boss-attacking' : ''}" ${rootAttr}="${i}">
+        <button type="button" class="card-inspect-btn" ${inspectAttr}="${i}" title="ดูการ์ด">${iconHtml('eye', 11)}</button>
+        ${isAtkTarget ? `<span class="unit-action-badge is-target">${iconHtml('crosshair', 11)} เป้าหมาย</span>` : ''}
+        ${isSpellTarget ? `<span class="unit-action-badge is-spell">${iconHtml('wand-sparkles', 11)} เลือกเป้า</span>` : ''}
+        <span class="arena-card-cost font-num">${Number(u.mana_cost || 0)}</span>
+        <div class="arena-unit-art">${renderTcgArtHtml(u, 20)}</div>
+        <div class="arena-unit-name">${escapeHtml(u.name)}</div>
+        ${descSnippet ? `<div class="arena-unit-desc">${escapeHtml(descSnippet)}</div><span class="unit-skill-pip" title="${escapeAttr(descSnippet)}">${iconHtml('sparkles', 9)}</span>` : ''}
+        <div class="arena-unit-stats font-num">
+          <span class="st-atk">${iconHtml('swords', 10)}${u.curAtk}</span>
+          <span class="st-hp">${iconHtml('heart', 10)}${u.curHp}</span>
+        </div>
+      </div>
+    `;
+  }
+  return `
+    <div class="arena-unit-card tcg-color-${escapeAttr(u.color)} ${ready ? 'is-ready' : ''} ${isSelected ? 'is-selected' : ''} ${isSpellTarget ? 'is-spell-target' : ''} ${isHit ? 'is-hit-flash' : ''}" ${rootAttr}="${i}">
+      <button type="button" class="card-inspect-btn" ${inspectAttr}="${i}" title="ดูการ์ด">${iconHtml('eye', 11)}</button>
+      ${showSwordBadge ? `<span class="unit-action-badge is-sword">${iconHtml('swords', 11)} โจมตี</span>` : ''}
+      ${isSpellTarget ? `<span class="unit-action-badge is-spell">${iconHtml('sparkles', 11)} เลือกเป้า</span>` : ''}
+      ${hasDmg ? `<span class="dmg-pop-float font-num">${escapeHtml(dmgText)}</span>` : ''}
+      <span class="arena-card-cost font-num">${Number(u.mana_cost || 0)}</span>
+      <div class="arena-unit-art">${renderTcgArtHtml(u, 20)}</div>
+      <div class="arena-unit-name">${escapeHtml(u.name)}</div>
+      ${descSnippet ? `<div class="arena-unit-desc">${escapeHtml(descSnippet)}</div><span class="unit-skill-pip" title="${escapeAttr(descSnippet)}">${iconHtml('sparkles', 9)}</span>` : ''}
+      <div class="arena-unit-stats font-num">
+        <span class="st-atk">${iconHtml('swords', 10)}${u.curAtk}</span>
+        <span class="st-hp">${iconHtml('heart', 10)}${u.curHp}</span>
+      </div>
+    </div>
+  `;
+}
+
+export function renderSharedArenaHandHtml(hand = [], {
+  canPlayNormal = false,
+  canPlayReaction = false,
+  dimWhenNotPlayable = true,
+  mana = 0,
+  isInstantPlayableFn = () => false,
+  lastDrawnUid = null,
+  playAttr = 'data-play-hand',
+  inspectAttr = 'data-inspect-hand'
+} = {}) {
+  if (!hand || hand.length === 0) {
+    return '<div style="color:var(--text-muted); font-size:0.8rem;">ไม่มีการ์ดบนมือ</div>';
+  }
+  const midIdx = (hand.length - 1) / 2;
+  return hand.map((c, idx) => {
+    const offset = idx - midIdx;
+    const rawAngle = hand.length > 7 ? offset * 1.1 : offset * 2.1;
+    const angle = Math.max(-7, Math.min(7, rawAngle)).toFixed(2);
+    const lift = Math.min(8, Math.abs(offset) * 1.6).toFixed(1);
+    const isInstantReady = canPlayReaction && isInstantPlayableFn(c);
+    const playable = (canPlayNormal && Number(c.mana_cost || 0) <= Number(mana || 0)) || isInstantReady;
+    const isNewlyDrawn = Boolean(lastDrawnUid && c.uid === lastDrawnUid);
+    const cardDesc = c.description && c.description !== '-' ? c.description : (c.spell_timing || c.card_type);
+    const stateCls = isInstantReady
+      ? 'is-instant-playable'
+      : (playable ? 'is-playable' : (dimWhenNotPlayable ? 'is-dimmed' : ''));
+    return `
+      <div class="battle-hand-fan-card tcg-color-${escapeAttr(c.color)} ${stateCls} ${isNewlyDrawn ? 'is-newly-drawn' : ''}"
+           style="--fan-angle:${angle}deg; --fan-lift:${lift}px;"
+           ${playAttr}="${idx}">
+        <button type="button" class="card-inspect-btn" ${inspectAttr}="${idx}" title="ดูรายละเอียดเต็ม">${iconHtml('eye', 11)}</button>
+        <div class="hand-fan-head">
+          <span class="tcg-mana-orb">${Number(c.mana_cost || 0)}</span>
+          <span class="hand-fan-title">${escapeHtml(c.name)}</span>
+        </div>
+        <div class="hand-fan-art">${renderTcgArtHtml(c, 22)}</div>
+        <div class="hand-fan-desc">${escapeHtml(cardDesc)}</div>
+        <div class="font-num hand-fan-sub">
+          ${c.card_type === 'Unit' ? `<span style="color:#fcd34d;">ATK ${Number(c.atk || 0)}</span> · <span style="color:#6ee7b7;">HP ${Number(c.hp || 0)}</span>` : `<span>${escapeHtml(c.spell_timing || c.card_type)}</span>`}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+export function renderSharedArenaBoardHtml({
+  logDrawerId,
+  closeLogBtnId,
+  toggleLogBtnId,
+  isLogOpen = false,
+  logs = [],
+  isDrawingFly = false,
+  diceOverlayHtml = '',
+  player,
+  opp,
+  bannerHtml = '',
+  phase,
+  deck,
+  myGraveBtnId,
+  mat,
+  sideRightHtml = '',
+  hand
+}) {
+  const pHpPct = Math.max(0, Math.min(100, (Number(player.hp || 0) / (Number(player.maxHp) || 1)) * 100));
+  const oppHpPct = Math.max(0, Math.min(100, (Number(opp.hp || 0) / (Number(opp.maxHp) || 1)) * 100));
+  const manaPct = Math.max(0, Math.min(100, (Number(player.mana || 0) / 15) * 100));
+  const oppHandCnt = Math.min(7, Number(opp.handBackCount || 0));
+
+  return `
+    <div class="arena-landscape-board tavern-arena-tabletop fade-in">
+      <aside class="arena-left-log-drawer ${isLogOpen ? 'open' : ''}" id="${escapeAttr(logDrawerId)}">
+        <div class="left-log-head">
+          <b>${iconHtml('history', 15)} ประวัติ & ผลการเล่น</b>
+          <button type="button" class="btn-ghost" style="padding:4px 8px;" id="${escapeAttr(closeLogBtnId)}">${iconHtml('x', 14)}</button>
+        </div>
+        <div class="left-log-body">
+          ${(logs || []).map((l, idx) => `<div class="left-log-item ${idx === 0 ? 'is-latest' : ''}">${escapeHtml(l)}</div>`).join('')}
+        </div>
+      </aside>
+
+      ${isDrawingFly ? `<div class="draw-fly-card">${renderTcgCardBackHtml('is-fly')}</div>` : ''}
+      ${diceOverlayHtml || ''}
+
+      <div class="arena-top-hud">
+        <div class="arena-hud-box is-player ${player.isDomHit ? 'is-hit-flash' : ''}">
+          ${player.hasDomDmg ? `<span class="dmg-pop-float font-num">${escapeHtml(player.dmgText || '')}</span>` : ''}
+          <div class="arena-avatar-ring tcg-color-${escapeAttr(player.domain.color)}" ${escapeAttr(player.topInspectAttr)}="1" style="cursor:pointer;" title="แตะเพื่อดู Domain เต็มใบ">
+            ${renderTcgArtHtml(player.domain, 22)}
+            <span class="arena-lv-badge font-num">${escapeHtml(player.lvBadgeText)}</span>
+          </div>
+          <div class="arena-hud-meta">
+            <div class="arena-hud-name">${player.headerHtml}</div>
+            <div class="arena-hp-bar">
+              <div class="arena-hp-fill is-blue" style="width:${pHpPct}%;"></div>
+              <span class="font-num">${Math.max(0, Number(player.hp || 0))} / ${Number(player.maxHp || 0)}</span>
+            </div>
+            <div class="arena-mark-line font-num">${player.markLineHtml}</div>
+          </div>
+        </div>
+
+        <div class="opp-mini-hand-fan" title="การ์ดบนมือคู่ต่อสู้ (${Number(opp.handBackCount || 0)} ใบ)">
+          ${Array.from({ length: oppHandCnt }, (_, k) => `<span class="opp-mini-back" style="--oi:${k - (oppHandCnt - 1) / 2};">${renderTcgCardBackHtml()}</span>`).join('')}
+        </div>
+
+        <div class="arena-top-right-wrap">
+          <div class="arena-hud-box is-boss ${opp.isTargetable ? 'is-targetable' : ''} ${opp.isAttacking ? 'is-boss-attacking' : ''}" id="${escapeAttr(opp.boxId)}" style="cursor:pointer; position:relative;" title="${escapeAttr(opp.boxTitle || '')}">
+            ${opp.isTargetable ? `<span class="unit-action-badge is-target" style="top:-9px; left:12px;">${iconHtml('crosshair', 11)} เป้าหมาย</span>` : ''}
+            <div class="arena-hud-meta" style="text-align:right;">
+              <div class="arena-hud-name" style="display:flex; align-items:center; justify-content:flex-end; gap:6px;">
+                ${opp.headerHtml}
+              </div>
+              <div class="arena-hp-bar">
+                <div class="arena-hp-fill is-red" style="width:${oppHpPct}%;"></div>
+                <span class="font-num">${Math.max(0, Number(opp.hp || 0))} / ${Number(opp.maxHp || 0)}</span>
+              </div>
+              ${opp.extraBarHtml || ''}
+              <div class="arena-mark-line font-num" style="justify-content:flex-end; color:#fca5a5;">
+                ${opp.metaLineHtml}
+              </div>
+            </div>
+            ${opp.avatarHtml}
+          </div>
+          <button type="button" class="btn-danger-outline" id="${escapeAttr(opp.surrenderBtnId)}" style="padding:7px 10px;" title="ยอมแพ้">${iconHtml('flag', 14)}</button>
+        </div>
+      </div>
+
+      ${bannerHtml || ''}
+
+      <div class="arena-center-stage">
+        <div class="arena-side-left">
+          <div class="arena-phase-banner ${phase.bannerClass || ''}">
+            <div class="phase-title">${iconHtml(phase.iconName, 14)} ${escapeHtml(phase.title)}</div>
+            <div class="tavern-phase-pills">
+              <span class="tavern-phase-pill ${phase.isDrawNow ? 'is-now' : ''}">Draw</span>
+              <span class="tavern-phase-pill ${phase.isMainNow ? 'is-now' : ''}">Main</span>
+              <span class="tavern-phase-pill ${phase.isBattleNow ? 'is-now' : ''}">Battle</span>
+            </div>
+            <div class="phase-sub">${escapeHtml(phase.sub)}</div>
+          </div>
+
+          <div class="arena-piles-col font-num">
+            <button type="button" class="arena-deck-pile-btn ${deck.isDrawReady ? 'is-draw-ready' : ''}" id="${escapeAttr(deck.btnId)}" title="${escapeAttr(deck.title || '')}">
+              ${deck.isDrawReady ? `<span class="draw-tap-pill">จั่ว!</span>` : ''}
+              <div class="pile-card-stack-real">${renderTcgCardBackHtml()}</div>
+              <span>เด็ค <b>${Number(player.deckCount || 0)}</b></span>
+            </button>
+            <div class="arena-pile-box is-clickable" id="${escapeAttr(myGraveBtnId)}" title="คลิกดูสุสานการ์ด">
+              <span style="color:#94a3b8;">${iconHtml('skull', 16)}</span>
+              <span>สุสาน <b>${Number(player.graveCount || 0)}</b></span>
+            </div>
+          </div>
+
+          <button type="button" class="arena-left-log-btn ${isLogOpen ? 'active' : ''}" id="${escapeAttr(toggleLogBtnId)}">
+            ${iconHtml('history', 14)}
+            <span>ประวัติ (${(logs || []).length})</span>
+          </button>
+        </div>
+
+        <div class="arena-battle-mat">
+          <div class="arena-mat-row is-opp-mat">
+            <div class="arena-units-5">
+              ${mat.oppUnitsHtml}
+            </div>
+            <div class="arena-field-slot ${mat.oppFieldCard ? 'has-card' : ''}" id="${escapeAttr(mat.oppFieldId)}" style="cursor:${mat.oppFieldCard ? 'pointer' : 'default'};">
+              <span class="field-slot-tag">Field</span>
+              ${mat.oppFieldCard ? `<div class="arena-field-card">${renderTcgArtHtml(mat.oppFieldCard, 16)}</div>` : `<span class="field-slot-empty">ว่าง</span>`}
+            </div>
+          </div>
+
+          <div class="arena-mat-row is-my-mat">
+            <div class="arena-units-5">
+              ${mat.myUnitsHtml}
+            </div>
+            <div class="arena-field-slot ${mat.myFieldCard ? 'has-card' : ''}" id="${escapeAttr(mat.myFieldId)}" style="cursor:${mat.myFieldCard ? 'pointer' : 'default'};">
+              <span class="field-slot-tag">Field</span>
+              ${mat.myFieldCard ? `<div class="arena-field-card">${renderTcgArtHtml(mat.myFieldCard, 16)}</div>` : `<span class="field-slot-empty">ว่าง</span>`}
+            </div>
+          </div>
+        </div>
+
+        <div class="arena-side-right">
+          ${sideRightHtml}
+        </div>
+      </div>
+
+      <div class="arena-bottom-hud">
+        <div class="arena-bottom-left-col">
+          <div class="arena-mana-widget font-num">
+            <div class="mana-widget-top">
+              <span class="mana-gem-badge">${iconHtml('gem', 14)} MANA</span>
+              <strong class="mana-big-num">${Number(player.mana || 0)}<span>/15</span></strong>
+            </div>
+            <div class="mana-bar-track"><div class="mana-bar-fill" style="width:${manaPct}%;"></div></div>
+          </div>
+
+          <div class="arena-hud-box is-player-bottom ${player.canDomainAttack ? 'is-ready' : ''} ${player.isDomainSelected ? 'is-selected' : ''}" id="${escapeAttr(player.bottomDomId)}" style="position:relative;">
+            ${player.canDomainAttack && !player.isAnyAttackerSelected ? `<span class="unit-action-badge is-sword" style="top:-9px; right:8px;">${iconHtml('swords', 11)} โจมตี</span>` : ''}
+            <div class="arena-avatar-ring tcg-color-${escapeAttr(player.domain.color)}" ${player.bottomInspectAttr ? `${escapeAttr(player.bottomInspectAttr)}="1" style="cursor:pointer;" title="แตะเพื่อดู Domain เต็มใบ"` : ''}>
+              ${renderTcgArtHtml(player.domain, 20)}
+              <span class="arena-lv-badge font-num">ATK ${Number(player.atk || 0)}</span>
+            </div>
+            <div class="arena-hud-meta">
+              <div class="arena-hud-name">${escapeHtml(player.domain.name)}</div>
+              <div style="font-size:0.65rem; color:${player.canDomainAttack ? '#fcd34d' : '#94a3b8'};">
+                ${player.canDomainAttack ? 'แตะสั่ง Domain โจมตี' : 'Domain Character'}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="arena-hand-fan-wrap">
+          <button type="button" class="hand-scroll-btn is-left" id="${escapeAttr(hand.leftBtnId)}" aria-label="เลื่อนซ้าย" style="display:none;">${iconHtml('chevron-left', 16)}</button>
+          <div class="battle-hand-fan is-compact" id="${escapeAttr(hand.scrollId)}">
+            ${hand.cardsHtml}
+          </div>
+          <button type="button" class="hand-scroll-btn is-right" id="${escapeAttr(hand.rightBtnId)}" aria-label="เลื่อนขวา" style="display:none;">${iconHtml('chevron-right', 16)}</button>
+        </div>
+
+        <div class="arena-hand-counter font-num" title="การ์ดบนมือ / สูงสุด 7">
+          ${iconHtml('layers', 18)}
+          <b>${Number(player.handCount || 0)}/7</b>
+        </div>
+      </div>
+    </div>
+  `;
 }

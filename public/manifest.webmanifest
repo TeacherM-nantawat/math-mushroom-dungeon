@@ -1,6 +1,6 @@
 {
-  "name": "Math Mushroom Dungeon",
-  "short_name": "Math Dungeon",
+  "name": "Welcome to the mathematics classroom.",
+  "short_name": "wcMath",
   "description": "ห้องเรียนคณิตศาสตร์เชิงเกมมิฟิเคชันและเกมการ์ด Math TCG",
   "start_url": "/",
   "scope": "/",

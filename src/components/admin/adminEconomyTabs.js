@@ -10,7 +10,8 @@ import {
   adminRandomizeStocks, adminManualStockPrice, adminApplyGlobalEvent,
   adminLogAction, adminGetFateAndEventsBundle, adminSaveFateCard, adminDeleteFateCard,
   adminSaveGlobalEvent, adminDeleteGlobalEvent, adminResetGlobalEventUsage,
-  adminCreateLottoPeriod, adminDeleteLottoPeriod, adminCloseLottoSales, adminAnnounceLotto
+  adminCreateLottoPeriod, adminDeleteLottoPeriod, adminCloseLottoSales, adminAnnounceLotto,
+  adminGetMarketBundle, adminGetLottoPeriods
 } from '../../services/adminService.js';
 import { renderProStockBoard } from '../student/studentInvestTab.js';
 import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
@@ -58,7 +59,30 @@ export function renderAdminBankTab(containerEl, bundle, reloadAdmin) {
   containerEl.querySelectorAll('[data-ln-no]').forEach((b) => { b.onclick = () => runAdminCall(() => adminProcessLoan(b.dataset.lnNo, false), reloadAdmin); });
 }
 
-export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
+export async function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
+  if (
+    !Array.isArray(bundle.stocks) ||
+    !Array.isArray(bundle.stockHistory) ||
+    !Array.isArray(bundle.news) ||
+    !Array.isArray(bundle.availableEvents)
+  ) {
+    containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังโหลดข้อมูลตลาดหุ้น 8 ตัว ข่าวสาร และเหตุการณ์โลก...</p></div>`;
+    const guardEl = containerEl.firstElementChild;
+    try {
+      const mkt = await adminGetMarketBundle();
+      if (!guardEl || !document.body.contains(guardEl)) return;
+      bundle.stocks = mkt.stocks;
+      bundle.stockHistory = mkt.stockHistory;
+      bundle.news = mkt.news;
+      bundle.availableEvents = mkt.availableEvents;
+    } catch (err) {
+      if (guardEl && document.body.contains(guardEl)) {
+        containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:#ef4444;">โหลดข้อมูลตลาดหุ้นไม่สำเร็จ: ${escapeHtml(err.message)}</p></div>`;
+      }
+      return;
+    }
+  }
+
   containerEl.innerHTML = `
     <div class="fade-in">
       <div class="dungeon-panel dungeon-panel-gold tavern-ornate" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
@@ -676,7 +700,22 @@ export function renderAdminMarketTab(containerEl, bundle, reloadAdmin) {
   };
 }
 
-export function renderAdminLottoTab(containerEl, bundle, reloadAdmin) {
+export async function renderAdminLottoTab(containerEl, bundle, reloadAdmin) {
+  if (!Array.isArray(bundle.lottoPeriods)) {
+    containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังโหลดข้อมูลงวดสลากกินแบ่งห้องเรียน...</p></div>`;
+    const guardEl = containerEl.firstElementChild;
+    try {
+      const periods = await adminGetLottoPeriods();
+      if (!guardEl || !document.body.contains(guardEl)) return;
+      bundle.lottoPeriods = periods;
+    } catch (err) {
+      if (guardEl && document.body.contains(guardEl)) {
+        containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:#ef4444;">โหลดข้อมูลกองสลากไม่สำเร็จ: ${escapeHtml(err.message)}</p></div>`;
+      }
+      return;
+    }
+  }
+
   const closedOrOpen = bundle.lottoPeriods.filter((p) => p.status !== 'ประกาศผลแล้ว');
 
   containerEl.innerHTML = `

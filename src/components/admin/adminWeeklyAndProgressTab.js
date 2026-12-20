@@ -217,15 +217,17 @@ export async function renderAdminProgressTab(containerEl, bundle) {
 
   if (!Array.isArray(bundle.weeklyHistory)) {
     containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังโหลดประวัติพัฒนาการรายสัปดาห์...</p></div>`;
+    const guardEl = containerEl.firstElementChild;
     try {
-      bundle.weeklyHistory = await adminGetWeeklyHistory();
+      const hist = await adminGetWeeklyHistory();
+      if (!guardEl || !document.body.contains(guardEl)) return;
+      bundle.weeklyHistory = hist;
     } catch (err) {
-      if (document.body.contains(containerEl)) {
+      if (guardEl && document.body.contains(guardEl)) {
         containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:#ef4444;">โหลดกราฟไม่สำเร็จ: ${escapeHtml(err.message)}</p></div>`;
       }
       return;
     }
-    if (!document.body.contains(containerEl)) return;
   }
 
   containerEl.innerHTML = `

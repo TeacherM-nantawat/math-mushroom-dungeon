@@ -3,7 +3,6 @@ import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { sendPveCheckpoint, savePveBattleState, finishDungeonRun, claimBossDungeonDrops, recordPveActionStep, flushPveActionSteps, verifyPveVictoryOnServer } from '../../services/tcgService.js';
 import {
   normalizeCardArtUrl, getCardArtFallbackUrl, openInteractivePackModal,
-  renderTcgCardBackHtml as renderCardBackHtml,
   renderTcgArtHtml as renderCardArtHtml,
   openTcgCardInspectModal as openTcgCardInspect
 } from './tcgPackOpener.js';
@@ -13,7 +12,10 @@ import {
   promptSharedSacrificeModal,
   renderSharedDiceOverlayHtml,
   bindHandScrollControls,
-  preloadTcgDeckImages
+  preloadTcgDeckImages,
+  renderSharedArenaUnitSlotHtml,
+  renderSharedArenaHandHtml,
+  renderSharedArenaBoardHtml
 } from './tcgBoardUtils.js';
 import { applyPlayerDomainEvent, grantPlayerMarksCapped, TARGET_DOMAIN_MARKS } from './tcgCardEffects.js';
 import { renderBossPortraitHtml, openBossInspectModal, renderDungeonTowerScreen } from './tcgDungeonSelect.js';
@@ -858,17 +860,30 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         if (isBattleAborted()) return;
       }
 
+      const isHighFloorBoss = Number(dungeon.floor) >= 4 || ['ยาก', 'ยากมาก', 'บอสใหญ่'].includes(String(dungeon.difficulty || ''));
+      const getPlayerEffectiveHp = () => Number(G.p.hp || 0) + Number(G.p.reactionShield || 0);
+      const getBossDomainDirectDmg = () => (G.p.field.length > 0 ? Math.max(1, Math.ceil(G.b.atk * 0.5)) : G.b.atk);
+
       // ขั้นที่ 2B: บอสร่าย Spell ที่เข้าเงื่อนไข (สูงสุด 2 ใบต่อเทิร์น)
       let bossSpellsCast = 0;
       while (bossSpellsCast < 2 && !G.ended) {
-        const sIdx = G.b.hand.findIndex((c) => {
-          if (c.card_type !== 'Spell' || c.mana_cost > G.b.mana) return false;
-          const ef = c.effect_type;
-          if (ef === 'heal_domain') return G.b.hp < G.b.maxHp;
-          if (ef === 'damage_enemy_unit' || ef === 'damage_all_enemy_units') return G.p.field.length > 0;
-          if (ef === 'buff_unit_atk' || ef === 'buff_unit_hp' || ef === 'buff_all_atk' || ef === 'heal_all_units') return G.b.field.length > 0;
-          return true;
-        });
+        const playableSpells = G.b.hand
+          .map((c, idx) => ({ c, idx }))
+          .filter(({ c }) => {
+            if (c.card_type !== 'Spell' || c.mana_cost > G.b.mana) return false;
+            const ef = c.effect_type;
+            if (ef === 'heal_domain') return G.b.hp < G.b.maxHp;
+            if (ef === 'damage_enemy_unit' || ef === 'damage_all_enemy_units') return G.p.field.length > 0;
+            if (ef === 'buff_unit_atk' || ef === 'buff_unit_hp' || ef === 'buff_all_atk' || ef === 'heal_all_units') return G.b.field.length > 0;
+            return true;
+          });
+        let pickedSpellEntry = playableSpells[0];
+        if (isHighFloorBoss && playableSpells.length > 1) {
+          const effHp = getPlayerEffectiveHp();
+          const lethalBurn = playableSpells.find(({ c }) => c.effect_type === 'direct_damage_enemy' && (c.effect_data?.damage || 3) >= effHp);
+          if (lethalBurn) pickedSpellEntry = lethalBurn;
+        }
+        const sIdx = pickedSpellEntry ? pickedSpellEntry.idx : -1;
         if (sIdx < 0) break;
         const sp = G.b.hand.splice(sIdx, 1)[0];
         G.b.mana -= sp.mana_cost;
@@ -954,6 +969,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       const canBossAttack = !(G.turn === 1 && G.firstPlayer === 'boss');
       if (canBossAttack) {
         const actedBossUids = new Set();
+        let lethalAnnounced = false;
         while (!G.ended) {
           const bIdx = G.b.field.findIndex((x) => x && !x.summonedThisTurn && !x.attacked && !actedBossUids.has(x.uid));
           if (bIdx < 0) break;
@@ -975,7 +991,23 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             continue;
           }
 
-          if (G.p.field.length > 0 && Math.random() < 0.65) {
+          const remainingUnitsDmg = G.b.field.reduce((sum, x) => {
+            if (!x || x.curHp <= 0) return sum;
+            if (x.uid === u.uid) return sum + Number(x.curAtk || 0);
+            if (!x.summonedThisTurn && !x.attacked && !actedBossUids.has(x.uid)) {
+              return sum + Number(x.curAtk || 0);
+            }
+            return sum;
+          }, 0);
+          const totalPotentialDirectDmg = remainingUnitsDmg + getBossDomainDirectDmg();
+          const isLethalUnitGoFace = isHighFloorBoss && totalPotentialDirectDmg >= getPlayerEffectiveHp();
+
+          if (isLethalUnitGoFace && !lethalAnnounced) {
+            lethalAnnounced = true;
+            addLog(`[Lethal Check] ${G.b.name} คำนวณดาเมจรวม (${totalPotentialDirectDmg} หน่วย) เพียงพอปิดเกม — สั่งโจมตีตรงทันที!`);
+          }
+
+          if (!isLethalUnitGoFace && G.p.field.length > 0 && Math.random() < 0.65) {
             const tIdx = Math.floor(Math.random() * G.p.field.length);
             const pu = G.p.field[tIdx];
             pu.curHp -= u.curAtk;
@@ -1019,11 +1051,16 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
         if (isBattleAborted()) return;
         G.anim.attackerKey = 'boss_dom';
-        const bossHitUnit = G.p.field.length > 0 && Math.random() < 0.5;
-        const incomingBossDmg = G.p.field.length > 0 ? Math.max(1, Math.ceil(G.b.atk * 0.5)) : G.b.atk;
+        const incomingBossDmg = getBossDomainDirectDmg();
+        const isBossDomainLethal = isHighFloorBoss && incomingBossDmg >= getPlayerEffectiveHp();
+        if (isBossDomainLethal && !lethalAnnounced) {
+          lethalAnnounced = true;
+          addLog(`[Lethal Check] ${G.b.name} มีพลังโจมตีตรง (${incomingBossDmg}) พอปิดเกม — เล็งโจมตีตรงทันที!`);
+        }
+        const bossHitUnit = !isBossDomainLethal && G.p.field.length > 0 && Math.random() < 0.5;
         G.anim.bannerText = bossHitUnit
           ? `${G.b.name} เตรียมโจมตีเคลียร์ Unit หน้าบ้านของคุณ!`
-          : `${G.b.name} เตรียมโจมตีตรง (${G.p.field.length > 0 ? 'Unit ช่วยรับลดดาเมจ 50%' : 'ไร้ Unit ป้องกัน'})!`;
+          : `${G.b.name} เตรียมโจมตีตรง${isBossDomainLethal ? ' (ปิดเกม!)' : ''} (${G.p.field.length > 0 ? 'Unit ช่วยรับลดดาเมจ 50%' : 'ไร้ Unit ป้องกัน'})!`;
         renderBoard();
         await sleep(850);
         if (isBattleAborted()) return;
@@ -1035,7 +1072,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         );
         if (isBattleAborted()) return;
 
-        if (bossHitUnit && G.p.field.length > 0) {
+        const isBossDomainLethalNow = isHighFloorBoss && getBossDomainDirectDmg() >= getPlayerEffectiveHp();
+        if (bossHitUnit && !isBossDomainLethalNow && G.p.field.length > 0) {
           const tIdx = Math.floor(Math.random() * G.p.field.length);
           const pu = G.p.field[tIdx];
           pu.curHp -= G.b.atk;
@@ -1468,12 +1506,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       const prevLogScroll = document.querySelector('#pve-left-log-drawer .left-log-body')?.scrollTop || 0;
       const prevHandScroll = document.getElementById('pve-hand-scroll')?.scrollLeft || 0;
       const canAttackPhase = G.phase === 'Battle' && !(G.turn === 1 && G.firstPlayer === 'player');
-      const bossHpPct = Math.max(0, Math.min(100, (G.b.hp / (G.b.maxHp || 1)) * 100));
       const bossManaPct = Math.max(0, Math.min(100, (G.b.mana / 15) * 100));
-      const pHpPct = Math.max(0, Math.min(100, (G.p.hp / (G.p.maxHp || 1)) * 100));
-      const manaPct = Math.max(0, Math.min(100, (G.p.mana / 15) * 100));
-      const bossHandCnt = Math.min(7, G.b.hand.length);
-      const midIdx = (G.p.hand.length - 1) / 2;
 
       let phaseTitle = G.phase === 'Dice' ? 'ทอยลูกเต๋า' : (G.phase === 'Draw' ? 'Draw Phase' : (G.phase === 'Main' ? 'Main Phase' : (G.phase === 'Battle' ? 'Battle Phase' : 'เทิร์นของบอส')));
       let phaseSub = 'กรุณารอสักครู่...';
@@ -1485,298 +1518,171 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       else if (G.phase === 'Battle') phaseSub = canAttackPhase ? 'แตะการ์ดที่มีดาบ แล้วเลือกเป้าหมาย' : 'รอบ 1 คนเริ่มก่อนยังตีไม่ได้';
       else if (G.anim.bannerText) phaseSub = G.anim.bannerText;
 
-      const renderUnitSlot = (u, i, isBossSide) => {
-        if (!u) return `<div class="arena-slot-empty"><span>ว่าง</span></div>`;
-        const descSnippet = u.description && u.description !== '-' ? u.description : '';
-        if (isBossSide) {
-          const isAtkTarget = Boolean(G.selectedAttacker);
-          const isSpellTarget = G.pendingSpell?.targetSide === 'enemy';
-          const isSummonNew = G.anim.bossSummonedIdx === i;
-          const isBossAtk = G.anim.attackerKey === `b_u_${i}`;
-          return `
-            <div class="arena-unit-card tcg-color-${u.color} ${isAtkTarget || isSpellTarget ? 'is-targetable' : ''} ${isSummonNew ? 'is-just-summoned' : ''} ${isBossAtk ? 'is-boss-attacking' : ''}" data-hit-boss-unit="${i}">
-              <button type="button" class="card-inspect-btn" data-inspect-boss-u="${i}" title="ดูการ์ด">${iconHtml('eye', 11)}</button>
-              ${isAtkTarget ? `<span class="unit-action-badge is-target">${iconHtml('crosshair', 11)} เป้าหมาย</span>` : ''}
-              ${isSpellTarget ? `<span class="unit-action-badge is-spell">${iconHtml('wand-sparkles', 11)} เลือกเป้า</span>` : ''}
-              <span class="arena-card-cost font-num">${Number(u.mana_cost || 0)}</span>
-              <div class="arena-unit-art">${renderCardArtHtml(u, 20)}</div>
-              <div class="arena-unit-name">${escapeHtml(u.name)}</div>
-              ${descSnippet ? `<div class="arena-unit-desc">${escapeHtml(descSnippet)}</div><span class="unit-skill-pip" title="${escapeAttr(descSnippet)}">${iconHtml('sparkles', 9)}</span>` : ''}
-              <div class="arena-unit-stats font-num">
-                <span class="st-atk">${iconHtml('swords', 10)}${u.curAtk}</span>
-                <span class="st-hp">${iconHtml('heart', 10)}${u.curHp}</span>
-              </div>
-            </div>
-          `;
-        }
-        const ready = canAttackPhase && !u.summonedThisTurn && !u.attacked;
-        const isSel = G.selectedAttacker?.type === 'unit' && G.selectedAttacker.idx === i;
-        const isSpellAlly = G.pendingSpell?.targetSide === 'ally';
-        const isHit = G.anim.hitFlashKey === `p_u_${i}`;
-        const hasDmg = G.anim.dmgKey === `p_u_${i}`;
-        return `
-          <div class="arena-unit-card tcg-color-${u.color} ${ready ? 'is-ready' : ''} ${isSel ? 'is-selected' : ''} ${isSpellAlly ? 'is-spell-target' : ''} ${isHit ? 'is-hit-flash' : ''}" data-atk-unit="${i}">
-            <button type="button" class="card-inspect-btn" data-inspect-my-u="${i}" title="ดูการ์ด">${iconHtml('eye', 11)}</button>
-            ${ready && !G.selectedAttacker ? `<span class="unit-action-badge is-sword">${iconHtml('swords', 11)} โจมตี</span>` : ''}
-            ${isSpellAlly ? `<span class="unit-action-badge is-spell">${iconHtml('sparkles', 11)} เลือกเป้า</span>` : ''}
-            ${hasDmg ? `<span class="dmg-pop-float font-num">${G.anim.dmgText}</span>` : ''}
-            <span class="arena-card-cost font-num">${Number(u.mana_cost || 0)}</span>
-            <div class="arena-unit-art">${renderCardArtHtml(u, 20)}</div>
-            <div class="arena-unit-name">${escapeHtml(u.name)}</div>
-            ${descSnippet ? `<div class="arena-unit-desc">${escapeHtml(descSnippet)}</div><span class="unit-skill-pip" title="${escapeAttr(descSnippet)}">${iconHtml('sparkles', 9)}</span>` : ''}
-            <div class="arena-unit-stats font-num">
-              <span class="st-atk">${iconHtml('swords', 10)}${u.curAtk}</span>
-              <span class="st-hp">${iconHtml('heart', 10)}${u.curHp}</span>
-            </div>
-          </div>
-        `;
-      };
+      const renderUnitSlot = (u, i, isBossSide) => renderSharedArenaUnitSlotHtml(u, i, {
+        isOppSide: isBossSide,
+        isAtkTarget: Boolean(G.selectedAttacker),
+        isSpellTarget: isBossSide ? G.pendingSpell?.targetSide === 'enemy' : G.pendingSpell?.targetSide === 'ally',
+        isSummonNew: isBossSide && G.anim.bossSummonedIdx === i,
+        isOppAttacking: isBossSide && G.anim.attackerKey === `b_u_${i}`,
+        ready: !isBossSide && canAttackPhase && !u?.summonedThisTurn && !u?.attacked,
+        isSelected: !isBossSide && G.selectedAttacker?.type === 'unit' && G.selectedAttacker.idx === i,
+        showSwordBadge: !isBossSide && canAttackPhase && !u?.summonedThisTurn && !u?.attacked && !G.selectedAttacker,
+        isHit: !isBossSide && G.anim.hitFlashKey === `p_u_${i}`,
+        hasDmg: !isBossSide && G.anim.dmgKey === `p_u_${i}`,
+        dmgText: G.anim.dmgText || '',
+        rootAttr: isBossSide ? 'data-hit-boss-unit' : 'data-atk-unit',
+        inspectAttr: isBossSide ? 'data-inspect-boss-u' : 'data-inspect-my-u'
+      });
+
+      const bannerHtml = G.phase === 'Dice' && !G.anim.diceOverlay ? `
+        <div class="reaction-banner" style="border-color:#fcd34d; background:linear-gradient(135deg, rgba(245,158,11,0.28), rgba(56,189,248,0.22));">
+          ${iconHtml('dices', 17)}
+          <span><b>สกิล ${escapeHtml(G.p.domain.name)}:</b> ทอยเต๋าเริ่มเทิร์น (1-2 = +1 Mana | 3-5 = +1 Mark | 6 = +1 Mark & +1 Mana)</span>
+          <button type="button" class="btn-gold" style="padding:5px 14px; font-size:0.78rem;" id="btn-pve-banner-roll-dice">
+            ${iconHtml('dices', 15)} ทอยลูกเต๋าเลย!
+          </button>
+        </div>
+      ` : (G.pendingSpell ? `
+        <div class="spell-target-banner">
+          ${iconHtml('wand-sparkles', 16)}
+          <span>กำลังใช้ <b>${escapeHtml(G.pendingSpell.card.name)}</b> — คลิกเลือก Unit เป้าหมายที่มีกรอบสีม่วงบนกระดาน!</span>
+          <button type="button" class="btn-ghost" style="padding:3px 10px; font-size:0.74rem;" id="btn-cancel-spell">ยกเลิก</button>
+        </div>
+      ` : (G.anim.reactionPrompt ? `
+        <div class="reaction-banner">
+          ${iconHtml('zap', 16)}
+          <span><b>จังหวะสวนกลับ (Instant)!</b> ${escapeHtml(G.anim.reactionPrompt)} — แตะเวทสีม่วงบนมือเพื่อร่าย หรือ</span>
+          <button type="button" class="btn-gold" style="padding:4px 12px; font-size:0.74rem;" id="btn-pass-reaction">ปล่อยผ่าน</button>
+        </div>
+      ` : (G.phase === 'BossTurn' && G.anim.bannerText ? `
+        <div class="boss-turn-banner">${iconHtml('flame', 15)} <span>${escapeHtml(G.anim.bannerText)}</span></div>
+      ` : '')));
+
+      const sideRightHtml = `
+        ${G.selectedAttacker ? `
+          <button type="button" class="btn-ghost arena-theme-btn" id="btn-cancel-atk">
+            ${iconHtml('rotate-ccw', 15)} <span>ยกเลิกเป้า</span>
+          </button>
+        ` : ''}
+        ${G.phase === 'Dice' ? `
+          <button type="button" class="btn-gold arena-theme-btn" id="btn-side-roll-dice">
+            ${iconHtml('dices', 15)} <span>ทอยลูกเต๋า</span>
+          </button>
+        ` : ''}
+        ${G.phase === 'Draw' ? `
+          <button type="button" class="btn-arcane arena-theme-btn" id="btn-side-draw">
+            ${iconHtml('layers', 15)} <span>จั่วการ์ด</span>
+          </button>
+        ` : ''}
+        ${G.phase === 'Main' && !G.pendingSpell ? `
+          <button type="button" class="btn-arcane arena-theme-btn" id="btn-to-battle">
+            ${iconHtml('swords', 15)} <span>เข้า Battle</span>
+          </button>
+        ` : ''}
+        ${(G.phase === 'Main' || G.phase === 'Battle') && !G.pendingSpell ? `
+          <button type="button" class="tavern-endturn-orb" id="btn-end-turn" title="จบเทิร์น">
+            ${iconHtml('skip-forward', 16)}
+            <span>END<br>TURN</span>
+          </button>
+        ` : ''}
+      `;
+
+      const handCardsHtml = renderSharedArenaHandHtml(G.p.hand, {
+        canPlayNormal: G.phase === 'Main' && !G.pendingSpell,
+        canPlayReaction: G.phase === 'BossTurn' && Boolean(G.anim.reactionPrompt) && !G.pendingSpell,
+        dimWhenNotPlayable: true,
+        mana: G.p.mana,
+        isInstantPlayableFn: isInstantSpellPlayable,
+        lastDrawnUid: G.lastDrawnUid,
+        playAttr: 'data-play-hand',
+        inspectAttr: 'data-inspect-hand'
+      });
 
       const isBossTargetable = Boolean(G.selectedAttacker);
-      const isPlayerDomHit = G.anim.hitFlashKey === 'p_dom';
-      const hasPlayerDomDmg = G.anim.dmgKey === 'p_dom';
-
-      containerEl.innerHTML = `
-        <div class="arena-landscape-board tavern-arena-tabletop fade-in">
-          <!-- แถบประวัติฝั่งซ้าย -->
-          <aside class="arena-left-log-drawer ${G.isLogOpen ? 'open' : ''}" id="pve-left-log-drawer">
-            <div class="left-log-head">
-              <b>${iconHtml('history', 15)} ประวัติ & ผลการเล่น</b>
-              <button type="button" class="btn-ghost" style="padding:4px 8px;" id="btn-close-pve-log">${iconHtml('x', 14)}</button>
+      containerEl.innerHTML = renderSharedArenaBoardHtml({
+        logDrawerId: 'pve-left-log-drawer',
+        closeLogBtnId: 'btn-close-pve-log',
+        toggleLogBtnId: 'btn-toggle-pve-log',
+        isLogOpen: G.isLogOpen,
+        logs: G.logs,
+        isDrawingFly: G.anim.isDrawingFly,
+        diceOverlayHtml: renderSharedDiceOverlayHtml(G.anim.diceOverlay, 'boss-dice-cube'),
+        player: {
+          domain: G.p.domain,
+          hp: G.p.hp,
+          maxHp: G.p.maxHp,
+          atk: G.p.atk,
+          mana: G.p.mana,
+          deckCount: G.p.deck.length,
+          graveCount: G.p.graveyard.length,
+          handCount: G.p.hand.length,
+          headerHtml: `${escapeHtml(playerDisplayName)} <span style="color:var(--arcane-gold-light);">(${escapeHtml(G.p.domain.name)})</span>`,
+          lvBadgeText: `Lv.${tcgProfile.tcg_level}`,
+          markLineHtml: `${iconHtml('sparkles', 12)} Domain Mark <b>${G.p.marks} / ${TARGET_DOMAIN_MARKS}</b> &bull; รอบ ${G.turn}`,
+          isDomHit: G.anim.hitFlashKey === 'p_dom',
+          hasDomDmg: G.anim.dmgKey === 'p_dom',
+          dmgText: G.anim.dmgText || '',
+          topInspectAttr: 'data-inspect-my-dom',
+          bottomInspectAttr: 'data-inspect-my-dom',
+          bottomDomId: 'player-domain-atk',
+          canDomainAttack: canAttackPhase && !G.p.domainAttacked,
+          isDomainSelected: G.selectedAttacker?.type === 'domain',
+          isAnyAttackerSelected: Boolean(G.selectedAttacker)
+        },
+        opp: {
+          handBackCount: G.b.hand.length,
+          boxId: 'boss-target-box',
+          isTargetable: isBossTargetable,
+          isAttacking: G.anim.attackerKey === 'boss_dom',
+          boxTitle: isBossTargetable ? 'แตะเพื่อโจมตีบอส' : 'แตะเพื่อดูข้อมูลบอส',
+          headerHtml: `
+            <button type="button" class="card-inspect-btn is-inline-eye" id="btn-inspect-boss-info" title="ดูข้อมูลบอส">${iconHtml('eye', 11)}</button>
+            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(G.b.name)}</span>
+          `,
+          hp: G.b.hp,
+          maxHp: G.b.maxHp,
+          extraBarHtml: `
+            <div class="arena-boss-mana-bar" title="Mana ของบอส">
+              <div class="arena-boss-mana-fill" style="width:${bossManaPct}%;"></div>
+              <span class="font-num">${iconHtml('gem', 10)} MANA ${G.b.mana}/15</span>
             </div>
-            <div class="left-log-body">
-              ${G.logs.map((l, idx) => `<div class="left-log-item ${idx === 0 ? 'is-latest' : ''}">${escapeHtml(l)}</div>`).join('')}
-            </div>
-          </aside>
-
-          <!-- แอนิเมชันการ์ดลอยเข้ามือตอนจั่ว -->
-          ${G.anim.isDrawingFly ? `<div class="draw-fly-card">${renderCardBackHtml('is-fly')}</div>` : ''}
-          ${renderSharedDiceOverlayHtml(G.anim.diceOverlay, 'boss-dice-cube')}
-
-          <!-- แถวบน -->
-          <div class="arena-top-hud">
-            <div class="arena-hud-box is-player ${isPlayerDomHit ? 'is-hit-flash' : ''}">
-              ${hasPlayerDomDmg ? `<span class="dmg-pop-float font-num">${G.anim.dmgText}</span>` : ''}
-              <div class="arena-avatar-ring tcg-color-${G.p.domain.color}" data-inspect-my-dom="1" style="cursor:pointer;" title="แตะเพื่อดู Domain เต็มใบ">
-                ${renderCardArtHtml(G.p.domain, 22)}
-                <span class="arena-lv-badge font-num">Lv.${tcgProfile.tcg_level}</span>
-              </div>
-              <div class="arena-hud-meta">
-                <div class="arena-hud-name">${escapeHtml(playerDisplayName)} <span style="color:var(--arcane-gold-light);">(${escapeHtml(G.p.domain.name)})</span></div>
-                <div class="arena-hp-bar">
-                  <div class="arena-hp-fill is-blue" style="width:${pHpPct}%;"></div>
-                  <span class="font-num">${Math.max(0, G.p.hp)} / ${G.p.maxHp}</span>
-                </div>
-                <div class="arena-mark-line font-num">${iconHtml('sparkles', 12)} Domain Mark <b>${G.p.marks} / ${TARGET_DOMAIN_MARKS}</b> &bull; รอบ ${G.turn}</div>
-              </div>
-            </div>
-
-            <!-- มือบอสใช้หลังการ์ดจริง ขยายใหญ่ขึ้น -->
-            <div class="opp-mini-hand-fan" title="การ์ดบนมือบอส (${G.b.hand.length} ใบ)">
-              ${Array.from({ length: bossHandCnt }, (_, k) => `<span class="opp-mini-back" style="--oi:${k - (bossHandCnt - 1) / 2};">${renderCardBackHtml()}</span>`).join('')}
-            </div>
-
-            <!-- ฝั่งบอส (จิ้มดูข้อมูลบอสได้เมื่อไม่เล็งเป้า หรือกดปุ่มตา) -->
-            <div class="arena-top-right-wrap">
-              <div class="arena-hud-box is-boss ${isBossTargetable ? 'is-targetable' : ''} ${G.anim.attackerKey === 'boss_dom' ? 'is-boss-attacking' : ''}" id="boss-target-box" style="cursor:pointer; position:relative;" title="${isBossTargetable ? 'แตะเพื่อโจมตีบอส' : 'แตะเพื่อดูข้อมูลบอส'}">
-                ${isBossTargetable ? `<span class="unit-action-badge is-target" style="top:-9px; left:12px;">${iconHtml('crosshair', 11)} เป้าหมาย</span>` : ''}
-                <div class="arena-hud-meta" style="text-align:right;">
-                  <div class="arena-hud-name" style="display:flex; align-items:center; justify-content:flex-end; gap:6px;">
-                    <button type="button" class="card-inspect-btn is-inline-eye" id="btn-inspect-boss-info" title="ดูข้อมูลบอส">${iconHtml('eye', 11)}</button>
-                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${G.b.name}</span>
-                  </div>
-                  <div class="arena-hp-bar">
-                    <div class="arena-hp-fill is-red" style="width:${bossHpPct}%;"></div>
-                    <span class="font-num">${Math.max(0, G.b.hp)} / ${G.b.maxHp}</span>
-                  </div>
-                  <div class="arena-boss-mana-bar" title="Mana ของบอส">
-                    <div class="arena-boss-mana-fill" style="width:${bossManaPct}%;"></div>
-                    <span class="font-num">${iconHtml('gem', 10)} MANA ${G.b.mana}/15</span>
-                  </div>
-                  <div class="arena-mark-line font-num" style="justify-content:flex-end; color:#fca5a5;">
-                    <span>ATK <b>${G.b.atk}</b> &bull; เด็ค ${G.b.deck.length}</span> <button type="button" class="arena-grave-chip" id="btn-pve-opp-grave" title="คลิกดูสุสานบอส">${iconHtml('skull', 10)} สุสาน ${G.b.graveyard.length}</button>
-                  </div>
-                </div>
-                ${renderBossPortraitHtml(dungeon)}
-              </div>
-              <button type="button" class="btn-danger-outline" id="btn-surrender" style="padding:7px 10px;" title="ยอมแพ้">${iconHtml('flag', 14)}</button>
-            </div>
-          </div>
-
-          ${G.phase === 'Dice' && !G.anim.diceOverlay ? `
-            <div class="reaction-banner" style="border-color:#fcd34d; background:linear-gradient(135deg, rgba(245,158,11,0.28), rgba(56,189,248,0.22));">
-              ${iconHtml('dices', 17)}
-              <span><b>สกิล ${G.p.domain.name}:</b> ทอยเต๋าเริ่มเทิร์น (1-2 = +1 Mana | 3-5 = +1 Mark | 6 = +1 Mark & +1 Mana)</span>
-              <button type="button" class="btn-gold" style="padding:5px 14px; font-size:0.78rem;" id="btn-pve-banner-roll-dice">
-                ${iconHtml('dices', 15)} ทอยลูกเต๋าเลย!
-              </button>
-            </div>
-          ` : (G.pendingSpell ? `
-            <div class="spell-target-banner">
-              ${iconHtml('wand-sparkles', 16)}
-              <span>กำลังใช้ <b>${G.pendingSpell.card.name}</b> — คลิกเลือก Unit เป้าหมายที่มีกรอบสีม่วงบนกระดาน!</span>
-              <button type="button" class="btn-ghost" style="padding:3px 10px; font-size:0.74rem;" id="btn-cancel-spell">ยกเลิก</button>
-            </div>
-          ` : (G.anim.reactionPrompt ? `
-            <div class="reaction-banner">
-              ${iconHtml('zap', 16)}
-              <span><b>จังหวะสวนกลับ (Instant)!</b> ${G.anim.reactionPrompt} — แตะเวทสีม่วงบนมือเพื่อร่าย หรือ</span>
-              <button type="button" class="btn-gold" style="padding:4px 12px; font-size:0.74rem;" id="btn-pass-reaction">ปล่อยผ่าน</button>
-            </div>
-          ` : (G.phase === 'BossTurn' && G.anim.bannerText ? `
-            <div class="boss-turn-banner">${iconHtml('flame', 15)} <span>${G.anim.bannerText}</span></div>
-          ` : '')))}
-
-          <!-- พื้นที่กลาง -->
-          <div class="arena-center-stage">
-            <div class="arena-side-left">
-              <div class="arena-phase-banner ${G.selectedAttacker || G.pendingSpell ? 'is-targeting' : ''} ${G.phase === 'Draw' ? 'is-draw-alert' : ''}">
-                <div class="phase-title">${iconHtml(G.phase === 'Battle' ? 'swords' : (G.phase === 'Draw' ? 'layers' : 'wand-sparkles'), 14)} ${phaseTitle}</div>
-                <div class="tavern-phase-pills">
-                  <span class="tavern-phase-pill ${G.phase === 'Draw' || G.phase === 'Dice' ? 'is-now' : ''}">Draw</span>
-                  <span class="tavern-phase-pill ${G.phase === 'Main' ? 'is-now' : ''}">Main</span>
-                  <span class="tavern-phase-pill ${G.phase === 'Battle' ? 'is-now' : ''}">Battle</span>
-                </div>
-                <div class="phase-sub">${phaseSub}</div>
-              </div>
-
-              <!-- กองเด็คใช้หลังการ์ดจริง + คลิกเพื่อจั่วการ์ดตอน Draw Phase -->
-              <div class="arena-piles-col font-num">
-                <button type="button" class="arena-deck-pile-btn ${G.phase === 'Draw' ? 'is-draw-ready' : ''}" id="btn-deck-draw" title="${G.phase === 'Draw' ? 'แตะเพื่อจั่วการ์ด!' : `เด็คคงเหลือ ${G.p.deck.length} ใบ`}">
-                  ${G.phase === 'Draw' ? `<span class="draw-tap-pill">จั่ว!</span>` : ''}
-                  <div class="pile-card-stack-real">${renderCardBackHtml()}</div>
-                  <span>เด็ค <b>${G.p.deck.length}</b></span>
-                </button>
-                <div class="arena-pile-box is-clickable" id="btn-pve-my-grave" title="คลิกดูสุสานการ์ด">
-                  <span style="color:#94a3b8;">${iconHtml('skull', 16)}</span>
-                  <span>สุสาน <b>${G.p.graveyard.length}</b></span>
-                </div>
-              </div>
-
-              <button type="button" class="arena-left-log-btn ${G.isLogOpen ? 'active' : ''}" id="btn-toggle-pve-log">
-                ${iconHtml('history', 14)}
-                <span>ประวัติ (${G.logs.length})</span>
-              </button>
-            </div>
-
-            <div class="arena-battle-mat">
-              <div class="arena-mat-row is-opp-mat">
-                <div class="arena-units-5">
-                  ${Array.from({ length: 5 }, (_, i) => renderUnitSlot(G.b.field[i], i, true)).join('')}
-                </div>
-                <div class="arena-field-slot ${G.b.fieldCard ? 'has-card' : ''}" id="btn-inspect-b-field" style="cursor:${G.b.fieldCard ? 'pointer' : 'default'};">
-                  <span class="field-slot-tag">Field</span>
-                  ${G.b.fieldCard ? `<div class="arena-field-card">${renderCardArtHtml(G.b.fieldCard, 16)}</div>` : `<span class="field-slot-empty">ว่าง</span>`}
-                </div>
-              </div>
-
-              <div class="arena-mat-row is-my-mat">
-                <div class="arena-units-5">
-                  ${Array.from({ length: 5 }, (_, i) => renderUnitSlot(G.p.field[i], i, false)).join('')}
-                </div>
-                <div class="arena-field-slot ${G.p.fieldCard ? 'has-card' : ''}" id="btn-inspect-p-field" style="cursor:${G.p.fieldCard ? 'pointer' : 'default'};">
-                  <span class="field-slot-tag">Field</span>
-                  ${G.p.fieldCard ? `<div class="arena-field-card">${renderCardArtHtml(G.p.fieldCard, 16)}</div>` : `<span class="field-slot-empty">ว่าง</span>`}
-                </div>
-              </div>
-            </div>
-
-            <div class="arena-side-right">
-              ${G.selectedAttacker ? `
-                <button type="button" class="btn-ghost arena-theme-btn" id="btn-cancel-atk">
-                  ${iconHtml('rotate-ccw', 15)} <span>ยกเลิกเป้า</span>
-                </button>
-              ` : ''}
-              ${G.phase === 'Dice' ? `
-                <button type="button" class="btn-gold arena-theme-btn" id="btn-side-roll-dice">
-                  ${iconHtml('dices', 15)} <span>ทอยลูกเต๋า</span>
-                </button>
-              ` : ''}
-              ${G.phase === 'Draw' ? `
-                <button type="button" class="btn-arcane arena-theme-btn" id="btn-side-draw">
-                  ${iconHtml('layers', 15)} <span>จั่วการ์ด</span>
-                </button>
-              ` : ''}
-              ${G.phase === 'Main' && !G.pendingSpell ? `
-                <button type="button" class="btn-arcane arena-theme-btn" id="btn-to-battle">
-                  ${iconHtml('swords', 15)} <span>เข้า Battle</span>
-                </button>
-              ` : ''}
-              ${(G.phase === 'Main' || G.phase === 'Battle') && !G.pendingSpell ? `
-                <button type="button" class="tavern-endturn-orb" id="btn-end-turn" title="จบเทิร์น">
-                  ${iconHtml('skip-forward', 16)}
-                  <span>END<br>TURN</span>
-                </button>
-              ` : ''}
-            </div>
-          </div>
-
-          <!-- แถวล่าง -->
-          <div class="arena-bottom-hud">
-            <div class="arena-bottom-left-col">
-              <div class="arena-mana-widget font-num">
-                <div class="mana-widget-top">
-                  <span class="mana-gem-badge">${iconHtml('gem', 14)} MANA</span>
-                  <strong class="mana-big-num">${G.p.mana}<span>/15</span></strong>
-                </div>
-                <div class="mana-bar-track"><div class="mana-bar-fill" style="width:${manaPct}%;"></div></div>
-              </div>
-
-              <div class="arena-hud-box is-player-bottom ${canAttackPhase && !G.p.domainAttacked ? 'is-ready' : ''} ${G.selectedAttacker?.type === 'domain' ? 'is-selected' : ''}" id="player-domain-atk" style="position:relative;">
-                ${canAttackPhase && !G.p.domainAttacked && !G.selectedAttacker ? `<span class="unit-action-badge is-sword" style="top:-9px; right:8px;">${iconHtml('swords', 11)} โจมตี</span>` : ''}
-                <div class="arena-avatar-ring tcg-color-${G.p.domain.color}" data-inspect-my-dom="1" style="cursor:pointer;" title="แตะเพื่อดู Domain เต็มใบ">
-                  ${renderCardArtHtml(G.p.domain, 20)}
-                  <span class="arena-lv-badge font-num">ATK ${G.p.atk}</span>
-                </div>
-                <div class="arena-hud-meta">
-                  <div class="arena-hud-name">${G.p.domain.name}</div>
-                  <div style="font-size:0.65rem; color:${canAttackPhase && !G.p.domainAttacked ? '#fcd34d' : '#94a3b8'};">
-                    ${canAttackPhase && !G.p.domainAttacked ? 'แตะสั่ง Domain โจมตี' : 'Domain Character'}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="arena-hand-fan-wrap">
-              <button type="button" class="hand-scroll-btn is-left" id="btn-pve-hand-left" aria-label="เลื่อนซ้าย" style="display:none;">${iconHtml('chevron-left', 16)}</button>
-              <div class="battle-hand-fan is-compact" id="pve-hand-scroll">
-                ${G.p.hand.map((c, idx) => {
-                  const offset = idx - midIdx;
-                  const rawAngle = G.p.hand.length > 7 ? offset * 1.1 : offset * 2.1;
-                  const angle = Math.max(-7, Math.min(7, rawAngle)).toFixed(2);
-                  const lift = Math.min(8, Math.abs(offset) * 1.6).toFixed(1);
-                  const isInstantReady = G.phase === 'BossTurn' && Boolean(G.anim.reactionPrompt) && !G.pendingSpell && isInstantSpellPlayable(c);
-                  const playable = (G.phase === 'Main' && c.mana_cost <= G.p.mana && !G.pendingSpell) || isInstantReady;
-                  const isNewlyDrawn = G.lastDrawnUid && c.uid === G.lastDrawnUid;
-                  const cardDesc = c.description && c.description !== '-' ? c.description : (c.spell_timing || c.card_type);
-                  return `
-                    <div class="battle-hand-fan-card tcg-color-${c.color} ${isInstantReady ? 'is-instant-playable' : (playable ? 'is-playable' : 'is-dimmed')} ${isNewlyDrawn ? 'is-newly-drawn' : ''}"
-                         style="--fan-angle:${angle}deg; --fan-lift:${lift}px;"
-                         data-play-hand="${idx}">
-                      <button type="button" class="card-inspect-btn" data-inspect-hand="${idx}" title="ดูรายละเอียดเต็ม">${iconHtml('eye', 11)}</button>
-                      <div class="hand-fan-head">
-                        <span class="tcg-mana-orb">${Number(c.mana_cost || 0)}</span>
-                        <span class="hand-fan-title">${escapeHtml(c.name)}</span>
-                      </div>
-                      <div class="hand-fan-art">${renderCardArtHtml(c, 22)}</div>
-                      <div class="hand-fan-desc">${escapeHtml(cardDesc)}</div>
-                      <div class="font-num hand-fan-sub">
-                        ${c.card_type === 'Unit' ? `<span style="color:#fcd34d;">ATK ${Number(c.atk || 0)}</span> · <span style="color:#6ee7b7;">HP ${Number(c.hp || 0)}</span>` : `<span>${escapeHtml(c.spell_timing || c.card_type)}</span>`}
-                      </div>
-                    </div>
-                  `;
-                }).join('') || '<div style="color:var(--text-muted); font-size:0.8rem;">ไม่มีการ์ดบนมือ</div>'}
-              </div>
-              <button type="button" class="hand-scroll-btn is-right" id="btn-pve-hand-right" aria-label="เลื่อนขวา" style="display:none;">${iconHtml('chevron-right', 16)}</button>
-            </div>
-
-            <div class="arena-hand-counter font-num" title="การ์ดบนมือ / สูงสุด 7">
-              ${iconHtml('layers', 18)}
-              <b>${G.p.hand.length}/7</b>
-            </div>
-          </div>
-        </div>
-      `;
+          `,
+          metaLineHtml: `<span>ATK <b>${G.b.atk}</b> &bull; เด็ค ${G.b.deck.length}</span> <button type="button" class="arena-grave-chip" id="btn-pve-opp-grave" title="คลิกดูสุสานบอส">${iconHtml('skull', 10)} สุสาน ${G.b.graveyard.length}</button>`,
+          avatarHtml: renderBossPortraitHtml(dungeon),
+          surrenderBtnId: 'btn-surrender'
+        },
+        bannerHtml,
+        phase: {
+          bannerClass: `${G.selectedAttacker || G.pendingSpell ? 'is-targeting' : ''} ${G.phase === 'Draw' ? 'is-draw-alert' : ''}`,
+          iconName: G.phase === 'Battle' ? 'swords' : (G.phase === 'Draw' ? 'layers' : 'wand-sparkles'),
+          title: phaseTitle,
+          sub: phaseSub,
+          isDrawNow: G.phase === 'Draw' || G.phase === 'Dice',
+          isMainNow: G.phase === 'Main',
+          isBattleNow: G.phase === 'Battle'
+        },
+        deck: {
+          btnId: 'btn-deck-draw',
+          isDrawReady: G.phase === 'Draw',
+          title: G.phase === 'Draw' ? 'แตะเพื่อจั่วการ์ด!' : `เด็คคงเหลือ ${G.p.deck.length} ใบ`
+        },
+        myGraveBtnId: 'btn-pve-my-grave',
+        mat: {
+          oppUnitsHtml: Array.from({ length: 5 }, (_, i) => renderUnitSlot(G.b.field[i], i, true)).join(''),
+          oppFieldId: 'btn-inspect-b-field',
+          oppFieldCard: G.b.fieldCard,
+          myUnitsHtml: Array.from({ length: 5 }, (_, i) => renderUnitSlot(G.p.field[i], i, false)).join(''),
+          myFieldId: 'btn-inspect-p-field',
+          myFieldCard: G.p.fieldCard
+        },
+        sideRightHtml,
+        hand: {
+          leftBtnId: 'btn-pve-hand-left',
+          scrollId: 'pve-hand-scroll',
+          rightBtnId: 'btn-pve-hand-right',
+          cardsHtml: handCardsHtml
+        }
+      });
       refreshIcons();
 
       containerEl.classList.add('arena-board-host');

@@ -12,13 +12,15 @@ import {
   promptSharedSacrificeModal,
   renderSharedDiceOverlayHtml,
   bindHandScrollControls,
-  preloadTcgDeckImages
+  preloadTcgDeckImages,
+  renderSharedArenaUnitSlotHtml,
+  renderSharedArenaHandHtml,
+  renderSharedArenaBoardHtml
 } from './tcgBoardUtils.js';
 
 const PVP_ENTRY_MTC = 1000;
 const PVP_ENTRY_ENERGY = 2;
 import {
-  renderTcgCardBackHtml as renderPvpCardBackHtml,
   renderTcgArtHtml as renderPvpArtHtml,
   openTcgCardInspectModal,
   normalizeCardArtUrl,
@@ -751,11 +753,6 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
         (hasPendingReaction && !isMyReaction) ||
         (!hasPendingReaction && !isMyTurn)
       );
-      const oppHpPct = Math.max(0, Math.min(100, (opp.hp / (opp.maxHp || 1)) * 100));
-      const myHpPct = Math.max(0, Math.min(100, (me.hp / (me.maxHp || 1)) * 100));
-      const manaPct = Math.max(0, Math.min(100, (me.mana / 15) * 100));
-      const oppHandCnt = Math.min(7, opp.hand.length);
-      const midIdx = (me.hand.length - 1) / 2;
       const logsArr = st.logs || [];
 
       const phaseTitle = isMyTurn ? (st.phase === 'Dice' ? 'ทอยลูกเต๋า' : `${st.phase} Phase`) : `รอเทิร์น ${opp.name}`;
@@ -769,284 +766,167 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
         else phaseSub = canAttackPhase ? 'แตะการ์ดขอบทองแล้วแตะเป้าหมาย' : 'รอบ 1 คนเริ่มก่อนยังไม่สามารถตีได้';
       }
 
-      const renderPvpUnitSlot = (u, i, isOppSide) => {
-        if (!u) return `<div class="arena-slot-empty"><span>ว่าง</span></div>`;
-        const descSnippet = u.description && u.description !== '-' ? u.description : '';
-        if (isOppSide) {
-          const isTarget = Boolean(selectedAttacker);
-          const isSpellTarget = pendingSpell?.targetSide === 'enemy';
-          return `
-            <div class="arena-unit-card tcg-color-${u.color} ${isTarget || isSpellTarget ? 'is-targetable' : ''}" data-pvp-hit="${i}">
-              <button type="button" class="card-inspect-btn" data-pvp-inspect-opp-u="${i}" title="ดูการ์ด">${iconHtml('eye', 11)}</button>
-              ${isTarget ? `<span class="unit-action-badge is-target">${iconHtml('crosshair', 11)} เป้าหมาย</span>` : ''}
-              ${isSpellTarget ? `<span class="unit-action-badge is-spell">${iconHtml('wand-sparkles', 11)} เลือกเป้า</span>` : ''}
-              <span class="arena-card-cost font-num">${Number(u.mana_cost || 0)}</span>
-              <div class="arena-unit-art">${renderPvpArtHtml(u, 20)}</div>
-              <div class="arena-unit-name">${escapeHtml(u.name)}</div>
-              ${descSnippet ? `<div class="arena-unit-desc">${escapeHtml(descSnippet)}</div><span class="unit-skill-pip" title="${escapeAttr(descSnippet)}">${iconHtml('sparkles', 9)}</span>` : ''}
-              <div class="arena-unit-stats font-num">
-                <span class="st-atk">${iconHtml('swords', 10)}${u.curAtk}</span>
-                <span class="st-hp">${iconHtml('heart', 10)}${u.curHp}</span>
-              </div>
-            </div>
-          `;
-        }
-        const ready = canAttackPhase && !u.summonedThisTurn && !u.attacked;
-        const isSel = selectedAttacker?.type === 'unit' && selectedAttacker.idx === i;
-        const isSpellAlly = pendingSpell?.targetSide === 'ally';
-        return `
-          <div class="arena-unit-card tcg-color-${u.color} ${ready ? 'is-ready' : ''} ${isSel ? 'is-selected' : ''} ${isSpellAlly ? 'is-spell-target' : ''}" data-pvp-atk="${i}">
-            <button type="button" class="card-inspect-btn" data-pvp-inspect-my-u="${i}" title="ดูการ์ด">${iconHtml('eye', 11)}</button>
-            ${ready && !selectedAttacker ? `<span class="unit-action-badge is-sword">${iconHtml('swords', 11)} โจมตี</span>` : ''}
-            ${isSpellAlly ? `<span class="unit-action-badge is-spell">${iconHtml('sparkles', 11)} เลือกเป้า</span>` : ''}
-            <span class="arena-card-cost font-num">${u.mana_cost}</span>
-            <div class="arena-unit-art">${renderPvpArtHtml(u, 20)}</div>
-            <div class="arena-unit-name">${u.name}</div>
-            ${descSnippet ? `<div class="arena-unit-desc">${descSnippet}</div><span class="unit-skill-pip" title="${descSnippet.replace(/"/g, '&quot;')}">${iconHtml('sparkles', 9)}</span>` : ''}
-            <div class="arena-unit-stats font-num">
-              <span class="st-atk">${iconHtml('swords', 10)}${u.curAtk}</span>
-              <span class="st-hp">${iconHtml('heart', 10)}${u.curHp}</span>
-            </div>
-          </div>
-        `;
-      };
+      const renderPvpUnitSlot = (u, i, isOppSide) => renderSharedArenaUnitSlotHtml(u, i, {
+        isOppSide,
+        isAtkTarget: Boolean(selectedAttacker),
+        isSpellTarget: isOppSide ? pendingSpell?.targetSide === 'enemy' : pendingSpell?.targetSide === 'ally',
+        ready: !isOppSide && canAttackPhase && !u?.summonedThisTurn && !u?.attacked,
+        isSelected: !isOppSide && selectedAttacker?.type === 'unit' && selectedAttacker.idx === i,
+        showSwordBadge: !isOppSide && canAttackPhase && !u?.summonedThisTurn && !u?.attacked && !selectedAttacker,
+        rootAttr: isOppSide ? 'data-pvp-hit' : 'data-pvp-atk',
+        inspectAttr: isOppSide ? 'data-pvp-inspect-opp-u' : 'data-pvp-inspect-my-u'
+      });
 
-      const diceOverlayHtml = renderSharedDiceOverlayHtml(pvpDiceOverlay, 'pvp-dice-cube');
-
-      containerEl.innerHTML = `
-        <div class="arena-landscape-board tavern-arena-tabletop fade-in">
-          ${diceOverlayHtml}
-          <!-- แถบประวัติและผลของการเล่นฝั่งซ้าย -->
-          <aside class="arena-left-log-drawer ${isLogOpen ? 'open' : ''}" id="pvp-left-log-drawer">
-            <div class="left-log-head">
-              <b>${iconHtml('history', 15)} ประวัติ & ผลการเล่น</b>
-              <button type="button" class="btn-ghost" style="padding:4px 8px;" id="btn-close-pvp-log">${iconHtml('x', 14)}</button>
-            </div>
-            <div class="left-log-body">
-              ${logsArr.map((l, idx) => `<div class="left-log-item ${idx === 0 ? 'is-latest' : ''}">${escapeHtml(l)}</div>`).join('')}
-            </div>
-          </aside>
-
-          <div class="arena-top-hud">
-            <div class="arena-hud-box is-player">
-              <div class="arena-avatar-ring tcg-color-${me.domain.color}" data-pvp-inspect-my-dom="1" style="cursor:pointer;">
-                ${renderPvpArtHtml(me.domain, 22)}
-                <span class="arena-lv-badge font-num">YOU</span>
-              </div>
-              <div class="arena-hud-meta">
-                <div class="arena-hud-name">${escapeHtml(me.name)}</div>
-                <div class="arena-hp-bar">
-                  <div class="arena-hp-fill is-blue" style="width:${myHpPct}%;"></div>
-                  <span class="font-num">${Math.max(0, me.hp)} / ${me.maxHp}</span>
-                </div>
-                <div class="arena-mark-line font-num">
-                  ${iconHtml('sparkles', 12)} Mark <b>${me.marks}/7</b> &bull; รอบ ${st.turn} &bull;
-                  <span id="pvp-turn-timer-badge" style="color:${remTurnSec <= 15 ? '#ef4444' : '#fcd34d'}; font-weight:700;">⏱ <b id="pvp-turn-timer-val">${remTurnSec}</b>s</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="opp-mini-hand-fan" title="การ์ดบนมือคู่ต่อสู้ (${opp.hand.length} ใบ)">
-              ${Array.from({ length: oppHandCnt }, (_, k) => `<span class="opp-mini-back" style="--oi:${k - (oppHandCnt - 1) / 2};">${renderPvpCardBackHtml()}</span>`).join('')}
-            </div>
-
-            <div class="arena-top-right-wrap">
-              <div class="arena-hud-box is-boss ${selectedAttacker ? 'is-targetable' : ''}" id="pvp-opp-domain" style="position:relative; cursor:pointer;" title="${selectedAttacker ? 'แตะเพื่อโจมตี Domain คู่ต่อสู้' : 'แตะเพื่อดูข้อมูลคู่ต่อสู้'}">
-                ${selectedAttacker ? `<span class="unit-action-badge is-target" style="top:-9px; left:12px;">${iconHtml('crosshair', 11)} เป้าหมาย</span>` : ''}
-                <div class="arena-hud-meta" style="text-align:right;">
-                  <div class="arena-hud-name" style="justify-content:flex-end;">${escapeHtml(opp.name)}</div>
-                  <div class="arena-hp-bar">
-                    <div class="arena-hp-fill is-red" style="width:${oppHpPct}%;"></div>
-                    <span class="font-num">${Math.max(0, opp.hp)} / ${opp.maxHp}</span>
-                  </div>
-                  <div class="arena-mark-line font-num" style="justify-content:flex-end; color:#fca5a5;">
-                    <span>Mark <b>${opp.marks}/7</b> &bull; ATK <b>${opp.atk}</b></span> <button type="button" class="arena-grave-chip" id="btn-pvp-opp-grave">${iconHtml('skull', 10)} สุสาน ${(opp.graveyard || []).length}</button>
-                  </div>
-                </div>
-                <div class="arena-avatar-ring tcg-color-${opp.domain.color}" data-pvp-inspect-opp-dom="1" style="cursor:pointer;">
-                  ${renderPvpArtHtml(opp.domain, 22)}
-                  <span class="arena-lv-badge is-boss font-num">OPP</span>
-                </div>
-              </div>
-              <button type="button" class="btn-danger-outline" id="pvp-surrender" style="padding:7px 10px;" title="ยอมแพ้">${iconHtml('flag', 14)}</button>
-            </div>
-          </div>
-
-          ${isMyTurn && st.phase === 'Dice' && !pvpDiceOverlay ? `
-            <div class="reaction-banner" style="border-color:#fcd34d; background:linear-gradient(135deg, rgba(245,158,11,0.28), rgba(56,189,248,0.22));">
-              ${iconHtml('dices', 17)}
-              <span><b>สกิล ${me.domain.name}:</b> ทอยเต๋าเริ่มเทิร์น (1-2 = +1 Mana | 3-5 = +1 Mark | 6 = +1 Mark & +1 Mana)</span>
-              <button type="button" class="btn-gold" style="padding:5px 14px; font-size:0.78rem;" id="btn-pvp-banner-roll-dice">
-                ${iconHtml('dices', 15)} ทอยลูกเต๋าเลย!
-              </button>
-            </div>
-          ` : (pendingSpell ? `
-            <div class="spell-target-banner">
-              ${iconHtml('wand-sparkles', 16)}
-              <span>กำลังใช้ <b>${escapeHtml(pendingSpell.card.name)}</b> — คลิกเลือก Unit เป้าหมายที่มีกรอบสีม่วงบนกระดาน!</span>
-              <button type="button" class="btn-ghost" style="padding:3px 10px; font-size:0.74rem;" id="btn-pvp-cancel-spell">ยกเลิก</button>
-            </div>
-          ` : (isMyReaction ? `
-            <div class="reaction-banner">
-              ${iconHtml('zap', 16)}
-              <span><b>จังหวะสวนกลับ (Instant)!</b> ${st.pendingReaction.prompt || 'คู่ต่อสู้กำลังโจมตี'} — แตะเวทสีม่วงบนมือเพื่อร่าย หรือ</span>
-              <button type="button" class="btn-gold" style="padding:4px 12px; font-size:0.74rem;" id="btn-pvp-pass-reaction">ปล่อยผ่าน</button>
-            </div>
-          ` : (hasPendingReaction ? `
-            <div class="boss-turn-banner" style="border-color:#c084fc; color:#f3e8ff;">
-              ${iconHtml('clock', 15)} <span>กำลังรอ <b>${escapeHtml(opp.name)}</b> ตัดสินใจร่ายเวท Instant สวนกลับ...</span>
-            </div>
-          ` : '')))}
-
-          <div class="arena-center-stage">
-            <div class="arena-side-left">
-              <div class="arena-phase-banner ${isMyTurn ? (selectedAttacker || pendingSpell ? 'is-targeting' : (st.phase === 'Draw' ? 'is-draw-alert' : '')) : 'is-waiting'}">
-                <div class="phase-title">${iconHtml(isMyTurn ? (st.phase === 'Draw' ? 'layers' : (st.phase === 'Battle' ? 'swords' : 'wand-sparkles')) : 'clock', 14)} ${phaseTitle}</div>
-                <div class="tavern-phase-pills">
-                  <span class="tavern-phase-pill ${isMyTurn && (st.phase === 'Draw' || st.phase === 'Dice') ? 'is-now' : ''}">Draw</span>
-                  <span class="tavern-phase-pill ${isMyTurn && st.phase === 'Main' ? 'is-now' : ''}">Main</span>
-                  <span class="tavern-phase-pill ${isMyTurn && st.phase === 'Battle' ? 'is-now' : ''}">Battle</span>
-                </div>
-                <div class="phase-sub">${phaseSub}</div>
-              </div>
-              <div class="arena-piles-col font-num">
-                <button type="button" class="arena-deck-pile-btn ${isMyTurn && st.phase === 'Draw' ? 'is-draw-ready' : ''}" id="btn-pvp-deck-draw" title="${isMyTurn && st.phase === 'Draw' ? 'แตะเพื่อจั่วการ์ด!' : `เด็คคงเหลือ ${me.deck.length} ใบ`}">
-                  ${isMyTurn && st.phase === 'Draw' ? `<span class="draw-tap-pill">จั่ว!</span>` : ''}
-                  <div class="pile-card-stack-real">${renderPvpCardBackHtml()}</div>
-                  <span>เด็ค <b>${me.deck.length}</b></span>
-                </button>
-                <div class="arena-pile-box is-clickable" id="btn-pvp-my-grave" title="คลิกดูสุสานการ์ด">
-                  <span style="color:#94a3b8;">${iconHtml('skull', 16)}</span>
-                  <span>สุสาน <b>${(me.graveyard || []).length}</b></span>
-                </div>
-              </div>
-              <button type="button" class="arena-left-log-btn ${isLogOpen ? 'active' : ''}" id="btn-toggle-pvp-log">
-                ${iconHtml('history', 14)}
-                <span>ประวัติ (${logsArr.length})</span>
-              </button>
-            </div>
-
-            <div class="arena-battle-mat">
-              <div class="arena-mat-row is-opp-mat">
-                <div class="arena-units-5">
-                  ${Array.from({ length: 5 }, (_, i) => renderPvpUnitSlot(opp.field[i], i, true)).join('')}
-                </div>
-                <div class="arena-field-slot ${opp.fieldCard ? 'has-card' : ''}" id="btn-pvp-opp-field" style="cursor:${opp.fieldCard ? 'pointer' : 'default'};">
-                  <span class="field-slot-tag">Field</span>
-                  ${opp.fieldCard ? `<div class="arena-field-card">${renderPvpArtHtml(opp.fieldCard, 16)}</div>` : `<span class="field-slot-empty">ว่าง</span>`}
-                </div>
-              </div>
-
-              <div class="arena-mat-row is-my-mat">
-                <div class="arena-units-5">
-                  ${Array.from({ length: 5 }, (_, i) => renderPvpUnitSlot(me.field[i], i, false)).join('')}
-                </div>
-                <div class="arena-field-slot ${me.fieldCard ? 'has-card' : ''}" id="btn-pvp-my-field" style="cursor:${me.fieldCard ? 'pointer' : 'default'};">
-                  <span class="field-slot-tag">Field</span>
-                  ${me.fieldCard ? `<div class="arena-field-card">${renderPvpArtHtml(me.fieldCard, 16)}</div>` : `<span class="field-slot-empty">ว่าง</span>`}
-                </div>
-              </div>
-            </div>
-
-            <div class="arena-side-right">
-              ${selectedAttacker ? `
-                <button type="button" class="btn-ghost arena-theme-btn" id="pvp-cancel-atk">
-                  ${iconHtml('rotate-ccw', 15)} <span>ยกเลิกเป้า</span>
-                </button>
-              ` : ''}
-              ${isMyTurn && !hasPendingReaction && st.phase === 'Dice' ? `
-                <button type="button" class="btn-gold arena-theme-btn" id="btn-pvp-side-roll-dice">
-                  ${iconHtml('dices', 15)} <span>ทอยลูกเต๋า</span>
-                </button>
-              ` : ''}
-              ${isMyTurn && !hasPendingReaction && st.phase === 'Draw' ? `
-                <button type="button" class="btn-arcane arena-theme-btn" id="pvp-side-draw">
-                  ${iconHtml('layers', 15)} <span>จั่วการ์ด</span>
-                </button>
-              ` : ''}
-              ${isMyTurn && !hasPendingReaction && st.phase === 'Main' && !pendingSpell ? `
-                <button type="button" class="btn-arcane arena-theme-btn" id="pvp-to-battle">
-                  ${iconHtml('swords', 15)} <span>เข้า Battle</span>
-                </button>
-              ` : ''}
-              ${isMyTurn && !hasPendingReaction && (st.phase === 'Main' || st.phase === 'Battle') && !pendingSpell ? `
-                <button type="button" class="tavern-endturn-orb" id="pvp-end-turn" title="จบเทิร์น">
-                  ${iconHtml('skip-forward', 16)}
-                  <span>END<br>TURN</span>
-                </button>
-              ` : ''}
-              ${(!isMyTurn || (hasPendingReaction && !isMyReaction)) ? `
-                <div class="badge-arcane badge-violet" style="padding:8px 10px; justify-content:center;">รอ ${escapeHtml(opp.name)}...</div>
-                <button type="button" class="btn-gold arena-theme-btn" id="btn-pvp-claim-afk" style="display:${canClaimAfkNow ? 'inline-flex' : 'none'}; font-size:0.7rem !important;">
-                  ${iconHtml('trophy', 14)} <span>ชนะบาย (AFK)</span>
-                </button>
-              ` : ''}
-            </div>
-          </div>
-
-          <div class="arena-bottom-hud">
-            <div class="arena-bottom-left-col">
-              <div class="arena-mana-widget font-num">
-                <div class="mana-widget-top">
-                  <span class="mana-gem-badge">${iconHtml('gem', 14)} MANA</span>
-                  <strong class="mana-big-num">${me.mana}<span>/15</span></strong>
-                </div>
-                <div class="mana-bar-track"><div class="mana-bar-fill" style="width:${manaPct}%;"></div></div>
-              </div>
-
-              <div class="arena-hud-box is-player-bottom ${canAttackPhase && !me.domainAttacked ? 'is-ready' : ''} ${selectedAttacker?.type === 'domain' ? 'is-selected' : ''}" id="pvp-my-domain">
-                <div class="arena-avatar-ring tcg-color-${me.domain.color}">
-                  ${renderPvpArtHtml(me.domain, 20)}
-                  <span class="arena-lv-badge font-num">ATK ${me.atk}</span>
-                </div>
-                <div class="arena-hud-meta">
-                  <div class="arena-hud-name">${me.domain.name}</div>
-                  <div style="font-size:0.65rem; color:${canAttackPhase && !me.domainAttacked ? '#fcd34d' : '#94a3b8'};">
-                    ${canAttackPhase && !me.domainAttacked ? 'แตะสั่ง Domain โจมตี' : 'Domain Character'}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="arena-hand-fan-wrap">
-              <button type="button" class="hand-scroll-btn is-left" id="btn-pvp-hand-left" aria-label="เลื่อนซ้าย" style="display:none;">${iconHtml('chevron-left', 16)}</button>
-              <div class="battle-hand-fan is-compact" id="pvp-hand-scroll">
-                ${me.hand.map((c, idx) => {
-                  const offset = idx - midIdx;
-                  const rawAngle = me.hand.length > 7 ? offset * 1.1 : offset * 2.1;
-                  const angle = Math.max(-7, Math.min(7, rawAngle)).toFixed(2);
-                  const lift = Math.min(8, Math.abs(offset) * 1.6).toFixed(1);
-                  const instantReady = isMyReaction && !pendingSpell && isInstantPlayablePvp(c);
-                  const playable = (isMyTurn && !hasPendingReaction && st.phase === 'Main' && !pendingSpell && c.mana_cost <= me.mana) || instantReady;
-                  const cardDesc = c.description && c.description !== '-' ? c.description : (c.spell_timing || c.card_type);
-                  return `
-                    <div class="battle-hand-fan-card tcg-color-${c.color} ${instantReady ? 'is-instant-playable' : (playable ? 'is-playable' : ((isMyTurn && st.phase === 'Main') || isMyReaction ? 'is-dimmed' : ''))}"
-                         style="--fan-angle:${angle}deg; --fan-lift:${lift}px;"
-                         data-pvp-play="${idx}">
-                      <button type="button" class="card-inspect-btn" data-pvp-inspect-hand="${idx}" title="ดูรายละเอียดเต็ม">${iconHtml('eye', 11)}</button>
-                      <div class="hand-fan-head">
-                        <span class="tcg-mana-orb">${Number(c.mana_cost || 0)}</span>
-                        <span class="hand-fan-title">${escapeHtml(c.name)}</span>
-                      </div>
-                      <div class="hand-fan-art">${renderPvpArtHtml(c, 22)}</div>
-                      <div class="hand-fan-desc">${escapeHtml(cardDesc)}</div>
-                      <div class="font-num hand-fan-sub">
-                        ${c.card_type === 'Unit' ? `<span style="color:#fcd34d;">ATK ${Number(c.atk || 0)}</span> · <span style="color:#6ee7b7;">HP ${Number(c.hp || 0)}</span>` : `<span>${escapeHtml(c.spell_timing || c.card_type)}</span>`}
-                      </div>
-                    </div>
-                  `;
-                }).join('') || '<div style="color:var(--text-muted); font-size:0.8rem;">ไม่มีการ์ดบนมือ</div>'}
-              </div>
-              <button type="button" class="hand-scroll-btn is-right" id="btn-pvp-hand-right" aria-label="เลื่อนขวา" style="display:none;">${iconHtml('chevron-right', 16)}</button>
-            </div>
-
-            <div class="arena-hand-counter font-num">
-              ${iconHtml('layers', 18)}
-              <b>${me.hand.length}/7</b>
-            </div>
-          </div>
+      const bannerHtml = isMyTurn && st.phase === 'Dice' && !pvpDiceOverlay ? `
+        <div class="reaction-banner" style="border-color:#fcd34d; background:linear-gradient(135deg, rgba(245,158,11,0.28), rgba(56,189,248,0.22));">
+          ${iconHtml('dices', 17)}
+          <span><b>สกิล ${escapeHtml(me.domain.name)}:</b> ทอยเต๋าเริ่มเทิร์น (1-2 = +1 Mana | 3-5 = +1 Mark | 6 = +1 Mark & +1 Mana)</span>
+          <button type="button" class="btn-gold" style="padding:5px 14px; font-size:0.78rem;" id="btn-pvp-banner-roll-dice">
+            ${iconHtml('dices', 15)} ทอยลูกเต๋าเลย!
+          </button>
         </div>
+      ` : (pendingSpell ? `
+        <div class="spell-target-banner">
+          ${iconHtml('wand-sparkles', 16)}
+          <span>กำลังใช้ <b>${escapeHtml(pendingSpell.card.name)}</b> — คลิกเลือก Unit เป้าหมายที่มีกรอบสีม่วงบนกระดาน!</span>
+          <button type="button" class="btn-ghost" style="padding:3px 10px; font-size:0.74rem;" id="btn-pvp-cancel-spell">ยกเลิก</button>
+        </div>
+      ` : (isMyReaction ? `
+        <div class="reaction-banner">
+          ${iconHtml('zap', 16)}
+          <span><b>จังหวะสวนกลับ (Instant)!</b> ${escapeHtml(st.pendingReaction.prompt || 'คู่ต่อสู้กำลังโจมตี')} — แตะเวทสีม่วงบนมือเพื่อร่าย หรือ</span>
+          <button type="button" class="btn-gold" style="padding:4px 12px; font-size:0.74rem;" id="btn-pvp-pass-reaction">ปล่อยผ่าน</button>
+        </div>
+      ` : (hasPendingReaction ? `
+        <div class="boss-turn-banner" style="border-color:#c084fc; color:#f3e8ff;">
+          ${iconHtml('clock', 15)} <span>กำลังรอ <b>${escapeHtml(opp.name)}</b> ตัดสินใจร่ายเวท Instant สวนกลับ...</span>
+        </div>
+      ` : '')));
+
+      const sideRightHtml = `
+        ${selectedAttacker ? `
+          <button type="button" class="btn-ghost arena-theme-btn" id="pvp-cancel-atk">
+            ${iconHtml('rotate-ccw', 15)} <span>ยกเลิกเป้า</span>
+          </button>
+        ` : ''}
+        ${isMyTurn && !hasPendingReaction && st.phase === 'Dice' ? `
+          <button type="button" class="btn-gold arena-theme-btn" id="btn-pvp-side-roll-dice">
+            ${iconHtml('dices', 15)} <span>ทอยลูกเต๋า</span>
+          </button>
+        ` : ''}
+        ${isMyTurn && !hasPendingReaction && st.phase === 'Draw' ? `
+          <button type="button" class="btn-arcane arena-theme-btn" id="pvp-side-draw">
+            ${iconHtml('layers', 15)} <span>จั่วการ์ด</span>
+          </button>
+        ` : ''}
+        ${isMyTurn && !hasPendingReaction && st.phase === 'Main' && !pendingSpell ? `
+          <button type="button" class="btn-arcane arena-theme-btn" id="pvp-to-battle">
+            ${iconHtml('swords', 15)} <span>เข้า Battle</span>
+          </button>
+        ` : ''}
+        ${isMyTurn && !hasPendingReaction && (st.phase === 'Main' || st.phase === 'Battle') && !pendingSpell ? `
+          <button type="button" class="tavern-endturn-orb" id="pvp-end-turn" title="จบเทิร์น">
+            ${iconHtml('skip-forward', 16)}
+            <span>END<br>TURN</span>
+          </button>
+        ` : ''}
+        ${(!isMyTurn || (hasPendingReaction && !isMyReaction)) ? `
+          <div class="badge-arcane badge-violet" style="padding:8px 10px; justify-content:center;">รอ ${escapeHtml(opp.name)}...</div>
+          <button type="button" class="btn-gold arena-theme-btn" id="btn-pvp-claim-afk" style="display:${canClaimAfkNow ? 'inline-flex' : 'none'}; font-size:0.7rem !important;">
+            ${iconHtml('trophy', 14)} <span>ชนะบาย (AFK)</span>
+          </button>
+        ` : ''}
       `;
+
+      const handCardsHtml = renderSharedArenaHandHtml(me.hand, {
+        canPlayNormal: isMyTurn && !hasPendingReaction && st.phase === 'Main' && !pendingSpell,
+        canPlayReaction: isMyReaction && !pendingSpell,
+        dimWhenNotPlayable: (isMyTurn && st.phase === 'Main') || isMyReaction,
+        mana: me.mana,
+        isInstantPlayableFn: isInstantPlayablePvp,
+        playAttr: 'data-pvp-play',
+        inspectAttr: 'data-pvp-inspect-hand'
+      });
+
+      containerEl.innerHTML = renderSharedArenaBoardHtml({
+        logDrawerId: 'pvp-left-log-drawer',
+        closeLogBtnId: 'btn-close-pvp-log',
+        toggleLogBtnId: 'btn-toggle-pvp-log',
+        isLogOpen,
+        logs: logsArr,
+        isDrawingFly: false,
+        diceOverlayHtml: renderSharedDiceOverlayHtml(pvpDiceOverlay, 'pvp-dice-cube'),
+        player: {
+          domain: me.domain,
+          hp: me.hp,
+          maxHp: me.maxHp,
+          atk: me.atk,
+          mana: me.mana,
+          deckCount: me.deck.length,
+          graveCount: (me.graveyard || []).length,
+          handCount: me.hand.length,
+          headerHtml: escapeHtml(me.name),
+          lvBadgeText: 'YOU',
+          markLineHtml: `
+            ${iconHtml('sparkles', 12)} Mark <b>${me.marks}/7</b> &bull; รอบ ${st.turn} &bull;
+            <span id="pvp-turn-timer-badge" style="color:${remTurnSec <= 15 ? '#ef4444' : '#fcd34d'}; font-weight:700;">⏱ <b id="pvp-turn-timer-val">${remTurnSec}</b>s</span>
+          `,
+          topInspectAttr: 'data-pvp-inspect-my-dom',
+          bottomDomId: 'pvp-my-domain',
+          canDomainAttack: canAttackPhase && !me.domainAttacked,
+          isDomainSelected: selectedAttacker?.type === 'domain',
+          isAnyAttackerSelected: Boolean(selectedAttacker)
+        },
+        opp: {
+          handBackCount: opp.hand.length,
+          boxId: 'pvp-opp-domain',
+          isTargetable: Boolean(selectedAttacker),
+          isAttacking: false,
+          boxTitle: selectedAttacker ? 'แตะเพื่อโจมตี Domain คู่ต่อสู้' : 'แตะเพื่อดูข้อมูลคู่ต่อสู้',
+          headerHtml: escapeHtml(opp.name),
+          hp: opp.hp,
+          maxHp: opp.maxHp,
+          metaLineHtml: `<span>Mark <b>${opp.marks}/7</b> &bull; ATK <b>${opp.atk}</b></span> <button type="button" class="arena-grave-chip" id="btn-pvp-opp-grave">${iconHtml('skull', 10)} สุสาน ${(opp.graveyard || []).length}</button>`,
+          avatarHtml: `
+            <div class="arena-avatar-ring tcg-color-${escapeAttr(opp.domain.color)}" data-pvp-inspect-opp-dom="1" style="cursor:pointer;">
+              ${renderPvpArtHtml(opp.domain, 22)}
+              <span class="arena-lv-badge is-boss font-num">OPP</span>
+            </div>
+          `,
+          surrenderBtnId: 'pvp-surrender'
+        },
+        bannerHtml,
+        phase: {
+          bannerClass: isMyTurn ? (selectedAttacker || pendingSpell ? 'is-targeting' : (st.phase === 'Draw' ? 'is-draw-alert' : '')) : 'is-waiting',
+          iconName: isMyTurn ? (st.phase === 'Draw' ? 'layers' : (st.phase === 'Battle' ? 'swords' : 'wand-sparkles')) : 'clock',
+          title: phaseTitle,
+          sub: phaseSub,
+          isDrawNow: isMyTurn && (st.phase === 'Draw' || st.phase === 'Dice'),
+          isMainNow: isMyTurn && st.phase === 'Main',
+          isBattleNow: isMyTurn && st.phase === 'Battle'
+        },
+        deck: {
+          btnId: 'btn-pvp-deck-draw',
+          isDrawReady: isMyTurn && st.phase === 'Draw',
+          title: isMyTurn && st.phase === 'Draw' ? 'แตะเพื่อจั่วการ์ด!' : `เด็คคงเหลือ ${me.deck.length} ใบ`
+        },
+        myGraveBtnId: 'btn-pvp-my-grave',
+        mat: {
+          oppUnitsHtml: Array.from({ length: 5 }, (_, i) => renderPvpUnitSlot(opp.field[i], i, true)).join(''),
+          oppFieldId: 'btn-pvp-opp-field',
+          oppFieldCard: opp.fieldCard,
+          myUnitsHtml: Array.from({ length: 5 }, (_, i) => renderPvpUnitSlot(me.field[i], i, false)).join(''),
+          myFieldId: 'btn-pvp-my-field',
+          myFieldCard: me.fieldCard
+        },
+        sideRightHtml,
+        hand: {
+          leftBtnId: 'btn-pvp-hand-left',
+          scrollId: 'pvp-hand-scroll',
+          rightBtnId: 'btn-pvp-hand-right',
+          cardsHtml: handCardsHtml
+        }
+      });
       refreshIcons();
 
       containerEl.classList.add('arena-board-host');
