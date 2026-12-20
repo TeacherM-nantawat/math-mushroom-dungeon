@@ -1,7 +1,7 @@
 import Swal from 'sweetalert2';
 import { supabase } from '../../lib/supabaseClient.js';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
-import { adminSaveTcgCard, adminSaveTcgDungeon, adminSaveMathWorldClass, adminGrantTcgReward } from '../../services/tcgService.js';
+import { adminSaveTcgCard, adminSaveTcgDungeon, adminSaveMathWorldClass, adminSaveMwSkill, adminSaveMwItem, adminGrantTcgReward } from '../../services/tcgService.js';
 import { adminListActivePvpRooms, adminForceClosePvpRoom, adminDeleteTcgCard, adminDeleteTcgDungeon } from '../../services/adminService.js';
 import { renderCardMiniHtml } from '../tcg/tcgDeckAndShop.js';
 import { normalizeCardArtUrl, getCardArtFallbackUrl } from '../tcg/tcgPackOpener.js';
@@ -11,11 +11,13 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
   containerEl.innerHTML = `<div class="dungeon-panel"><p style="color:var(--text-secondary);">กำลังโหลดข้อมูลระบบ Math TCG...</p></div>`;
 
   try {
-    const [cardsRes, profsRes, dunRes, clsRes, activePvpRooms] = await Promise.all([
+    const [cardsRes, profsRes, dunRes, clsRes, skRes, itemRes, activePvpRooms] = await Promise.all([
       supabase.from('tcg_cards').select('*').order('color', { ascending: true }).order('mana_cost', { ascending: true }),
       supabase.from('tcg_player_profiles').select('*').order('tcg_level', { ascending: false }).order('wins', { ascending: false }),
       supabase.from('tcg_dungeons').select('*').order('floor', { ascending: true }),
-      supabase.from('math_world_classes').select('*').order('base_group', { ascending: true }).order('tier', { ascending: true }),
+      supabase.from('math_world_classes').select('*').order('tier', { ascending: true }).order('req_level', { ascending: true }).order('code', { ascending: true }),
+      supabase.from('mw_skills').select('*').order('sort_order', { ascending: true }),
+      supabase.from('mw_items').select('*').order('sort_order', { ascending: true }),
       adminListActivePvpRooms().catch(() => [])
     ]);
 
@@ -23,6 +25,8 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
     const tcgProfs = profsRes.data || [];
     const dungeons = dunRes.data || [];
     const mwClasses = clsRes.data || [];
+    const mwSkills = skRes.data || [];
+    const mwItems = itemRes.data || [];
 
     const stuMap = {};
     bundle.students.forEach((s) => { stuMap[s.id] = s; });
@@ -98,33 +102,112 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
           </div>
         </div>
 
-        <!-- คลังคลาสตัวละคร Math World (8 คลาส — คลิกเพื่อใส่รูป) -->
+        <!-- คลังคลาสตัวละคร Math World (19 คลาส — แอดมินเห็นทั้งหมดรวมเกณฑ์ลับ) -->
         <div class="dungeon-panel">
           <h4 style="color:var(--spore-cyan); margin-bottom:12px; display:flex; align-items:center; gap:8px;">
-            ${iconHtml('shield', 18)} คลังคลาสตัวละคร Math World (${mwClasses.length} คลาส — คลิกเพื่อใส่รูปคลาส)
+            ${iconHtml('shield', 18)} คลังคลาสตัวละคร Math World (${mwClasses.length} คลาส — แอดมินเห็นเกณฑ์ลับทั้งหมด)
           </h4>
-          <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap:10px; max-height:360px; overflow-y:auto; padding:2px;">
+          <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap:10px; max-height:400px; overflow-y:auto; padding:2px;">
             ${mwClasses.map((cl) => {
               const cUrl = normalizeCardArtUrl(cl.pic_url);
               const cFb = getCardArtFallbackUrl(cl.pic_url);
               return `
                 <div class="tcg-card-frame" style="padding:10px; gap:6px; border-color:${cl.accent_color || 'var(--border-subtle)'};">
                   <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span class="badge-arcane ${Number(cl.tier) === 2 ? 'badge-gold' : 'badge-cyan'} font-num">Tier ${cl.tier}</span>
-                    <span class="font-num" style="font-size:0.68rem; color:var(--text-muted);">${cl.code}</span>
+                    <span class="badge-arcane ${Number(cl.tier) >= 2 ? 'badge-gold' : 'badge-cyan'} font-num">T${cl.tier} &bull; ${escapeHtml(cl.category_group || cl.base_group)}</span>
+                    <span class="font-num" style="font-size:0.66rem; color:var(--text-muted);">${escapeHtml(cl.code)}</span>
                   </div>
                   <div class="tcg-art-box" style="aspect-ratio:1/1;">
                     ${cUrl
-                      ? `<img src="${cUrl}" data-fb="${cFb}" referrerpolicy="no-referrer" alt="${cl.name}"
+                      ? `<img src="${escapeAttr(cUrl)}" data-fb="${escapeAttr(cFb)}" referrerpolicy="no-referrer" alt="${escapeAttr(cl.name)}"
                               onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
                          <div class="tcg-art-empty" style="display:none;">${iconHtml(cl.icon_name || 'shield', 26)}<span>ไม่มีรูป</span></div>`
                       : `<div class="tcg-art-empty">${iconHtml(cl.icon_name || 'shield', 26)}<span>ยังไม่มีรูปคลาส</span></div>`}
                   </div>
-                  <b style="color:#fff; font-size:0.84rem;">${cl.name}</b>
-                  <button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem; width:100%;" data-adm-edit-cls="${cl.code}">ใส่รูป / แก้ไขคลาส</button>
+                  <b style="color:#fff; font-size:0.84rem;">${escapeHtml(cl.name)}</b>
+                  <div class="font-num" style="font-size:0.66rem; color:#cbd5e1;">
+                    รูป: <b style="color:${cl.pic_url ? '#34d399' : '#94a3b8'};">ชาย ${cl.pic_url ? '✓' : '-'}</b> &bull; <b style="color:${cl.pic_url_female ? '#f472b6' : '#94a3b8'};">หญิง ${cl.pic_url_female ? '✓' : '-'}</b>
+                  </div>
+                  <div class="font-num" style="font-size:0.67rem; color:#fcd34d;">
+                    เกณฑ์: Lv.${cl.req_level} | ATK≥${cl.req_atk || 0} DEF≥${cl.req_def || 0} INT≥${cl.req_int || 0} LUK≥${cl.req_luk || 0}
+                  </div>
+                  <div style="font-size:0.68rem; color:#5eead4; line-height:1.3;">${escapeHtml(cl.class_bonus_desc || cl.pve_summary || '-')}</div>
+                  <button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem; width:100%; margin-top:auto;" data-adm-edit-cls="${escapeAttr(cl.code)}">ใส่รูป ช/ญ / แก้ไขคลาส</button>
                 </div>
               `;
             }).join('') || '<p style="color:var(--text-muted);">ยังไม่มีข้อมูลคลาส</p>'}
+          </div>
+        </div>
+
+        <!-- คลังสกิลลับทั้งหมด (30 สกิล) -->
+        <div class="dungeon-panel">
+          <h4 style="color:var(--arcane-gold-light); margin-bottom:12px; display:flex; align-items:center; gap:8px;">
+            ${iconHtml('zap', 18)} คลังสกิลลับ Math World (${mwSkills.length} สกิล — แอดมินเห็นเกณฑ์ลับทั้งหมด)
+          </h4>
+          <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap:10px; max-height:360px; overflow-y:auto; padding:2px;">
+            ${mwSkills.map((sk) => {
+              const sUrl = normalizeCardArtUrl(sk.pic_url);
+              const sFb = getCardArtFallbackUrl(sk.pic_url);
+              return `
+                <div style="background:rgba(7,10,16,0.75); border:1px solid var(--border-subtle); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:6px;">
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <div style="width:44px; height:44px; flex-shrink:0; border-radius:9px; overflow:hidden; border:1px solid var(--border-subtle); background:rgba(15,22,35,0.9); display:flex; align-items:center; justify-content:center;">
+                      ${sUrl
+                        ? `<img src="${escapeAttr(sUrl)}" data-fb="${escapeAttr(sFb)}" referrerpolicy="no-referrer" alt="${escapeAttr(sk.name)}"
+                                style="width:100%; height:100%; object-fit:cover;"
+                                onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                           <div style="display:none; color:#fcd34d;">${iconHtml(sk.skill_type === 'active' ? 'zap' : 'sparkles', 20)}</div>`
+                        : `<div style="color:#fcd34d;">${iconHtml(sk.skill_type === 'active' ? 'zap' : 'sparkles', 20)}</div>`}
+                    </div>
+                    <div style="min-width:0; flex:1;">
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+                        <b style="color:#fff; font-size:0.82rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(sk.name)}</b>
+                        <span class="badge-arcane ${sk.skill_type === 'active' ? 'badge-gold' : 'badge-cyan'} font-num" style="font-size:0.6rem;">${sk.skill_type}</span>
+                      </div>
+                      <div style="font-size:0.66rem; color:#5eead4;">${escapeHtml(sk.branch_label)} &bull; <span class="font-num">${escapeHtml(sk.code)}</span></div>
+                    </div>
+                  </div>
+                  <div class="font-num" style="font-size:0.67rem; color:#fcd34d;">
+                    เกณฑ์: Lv.${sk.req_level} | ATK≥${sk.req_atk || 0} DEF≥${sk.req_def || 0} INT≥${sk.req_int || 0} LUK≥${sk.req_luk || 0}
+                  </div>
+                  <div style="font-size:0.72rem; color:#cbd5e1; line-height:1.35;">${escapeHtml(sk.description)}</div>
+                  <button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem; width:100%; margin-top:auto;" data-adm-edit-sk="${escapeAttr(sk.code)}">ใส่รูป / แก้ไขสกิล</button>
+                </div>
+              `;
+            }).join('') || '<p style="color:var(--text-muted);">ยังไม่มีข้อมูลสกิล</p>'}
+          </div>
+        </div>
+
+        <!-- คลังไอเทมร้านค้า Math World (5 ชิ้น) -->
+        <div class="dungeon-panel">
+          <h4 style="color:#5eead4; margin-bottom:12px; display:flex; align-items:center; gap:8px;">
+            ${iconHtml('store', 18)} คลังไอเทมร้านค้า Math World (${mwItems.length} ชิ้น — คลิกเพื่อใส่รูปไอเทม)
+          </h4>
+          <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap:10px;">
+            ${mwItems.map((it) => {
+              const iUrl = normalizeCardArtUrl(it.pic_url);
+              const iFb = getCardArtFallbackUrl(it.pic_url);
+              return `
+                <div style="background:rgba(7,10,16,0.75); border:1px solid var(--border-subtle); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:6px;">
+                  <div style="display:flex; align-items:center; gap:9px;">
+                    <div style="width:46px; height:46px; flex-shrink:0; border-radius:9px; overflow:hidden; border:1px solid var(--border-subtle); background:rgba(15,22,35,0.9); display:flex; align-items:center; justify-content:center;">
+                      ${iUrl
+                        ? `<img src="${escapeAttr(iUrl)}" data-fb="${escapeAttr(iFb)}" referrerpolicy="no-referrer" alt="${escapeAttr(it.name)}"
+                                style="width:100%; height:100%; object-fit:cover;"
+                                onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                           <div style="display:none; color:#fcd34d;">${iconHtml(it.icon_name || 'package', 20)}</div>`
+                        : `<div style="color:#fcd34d;">${iconHtml(it.icon_name || 'package', 20)}</div>`}
+                    </div>
+                    <div style="min-width:0; flex:1;">
+                      <b style="color:#fff; font-size:0.84rem; display:block;">${escapeHtml(it.name)}</b>
+                      <span class="font-num" style="font-size:0.72rem; color:#2dd4bf;">${Number(it.price_mtc || 0).toLocaleString()} MTC</span>
+                    </div>
+                  </div>
+                  <div style="font-size:0.71rem; color:#cbd5e1; line-height:1.35;">${escapeHtml(it.description)}</div>
+                  <button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem; width:100%; margin-top:auto;" data-adm-edit-item="${escapeAttr(it.code)}">ใส่รูป / แก้ไขไอเทม</button>
+                </div>
+              `;
+            }).join('') || '<p style="color:var(--text-muted);">ยังไม่มีข้อมูลไอเทม</p>'}
           </div>
         </div>
 
@@ -480,12 +563,19 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
         if (!cl) return;
         const r = await Swal.fire({
           title: `แก้ไขคลาส: ${cl.name} (${cl.code})`,
-          width: 'min(94vw, 540px)',
+          width: 'min(94vw, 560px)',
           html: `
-            <div class="tcg-modal-form-single" style="font-size:0.8rem;">
-              <div><label>ชื่อคลาส</label><input type="text" id="acls-name" class="dungeon-input" value="${cl.name || ''}" /></div>
-              <div><label style="color:#fcd34d;">ลิงก์รูปภาพคลาส (URL หรือ Google Drive)</label><input type="text" id="acls-pic" class="dungeon-input font-num" value="${cl.pic_url || ''}" placeholder="https://drive.google.com/..." /></div>
-              <div><label>คำอธิบายคลาส</label><input type="text" id="acls-desc" class="dungeon-input" value="${cl.description || ''}" /></div>
+            <div class="tcg-modal-form-2col" style="font-size:0.78rem;">
+              <div><label>ชื่อคลาส</label><input type="text" id="acls-name" class="dungeon-input" value="${escapeAttr(cl.name || '')}" /></div>
+              <div><label>Lv. ขั้นต่ำ</label><input type="number" id="acls-lv" class="dungeon-input font-num" value="${Number(cl.req_level || 1)}" min="1" /></div>
+              <div><label>ATK ขั้นต่ำ</label><input type="number" id="acls-atk" class="dungeon-input font-num" value="${Number(cl.req_atk || 0)}" min="0" /></div>
+              <div><label>DEF ขั้นต่ำ</label><input type="number" id="acls-def" class="dungeon-input font-num" value="${Number(cl.req_def || 0)}" min="0" /></div>
+              <div><label>INT ขั้นต่ำ</label><input type="number" id="acls-int" class="dungeon-input font-num" value="${Number(cl.req_int || 0)}" min="0" /></div>
+              <div><label>LUK ขั้นต่ำ</label><input type="number" id="acls-luk" class="dungeon-input font-num" value="${Number(cl.req_luk || 0)}" min="0" /></div>
+              <div style="grid-column:1/-1;"><label style="color:#7dd3fc;">ลิงก์รูปภาพคลาส — เพศชาย / ค่าเริ่มต้น (URL หรือ Drive)</label><input type="text" id="acls-pic" class="dungeon-input font-num" value="${escapeAttr(cl.pic_url || '')}" placeholder="https://drive.google.com/..." /></div>
+              <div style="grid-column:1/-1;"><label style="color:#f472b6;">ลิงก์รูปภาพคลาส — เพศหญิง (URL หรือ Drive)</label><input type="text" id="acls-pic-f" class="dungeon-input font-num" value="${escapeAttr(cl.pic_url_female || '')}" placeholder="https://drive.google.com/..." /></div>
+              <div style="grid-column:1/-1;"><label>คำอธิบายโบนัสคลาส (Class Bonus)</label><input type="text" id="acls-bonus" class="dungeon-input" value="${escapeAttr(cl.class_bonus_desc || '')}" /></div>
+              <div style="grid-column:1/-1;"><label>คำอธิบายคลาส</label><input type="text" id="acls-desc" class="dungeon-input" value="${escapeAttr(cl.description || '')}" /></div>
             </div>
           `,
           showCancelButton: true,
@@ -494,7 +584,14 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
           preConfirm: () => ({
             ...cl,
             name: document.getElementById('acls-name').value.trim() || cl.name,
+            req_level: Math.max(1, Number(document.getElementById('acls-lv').value) || 1),
+            req_atk: Math.max(0, Number(document.getElementById('acls-atk').value) || 0),
+            req_def: Math.max(0, Number(document.getElementById('acls-def').value) || 0),
+            req_int: Math.max(0, Number(document.getElementById('acls-int').value) || 0),
+            req_luk: Math.max(0, Number(document.getElementById('acls-luk').value) || 0),
             pic_url: document.getElementById('acls-pic').value.trim(),
+            pic_url_female: document.getElementById('acls-pic-f').value.trim(),
+            class_bonus_desc: document.getElementById('acls-bonus').value.trim(),
             description: document.getElementById('acls-desc').value.trim() || cl.description
           })
         });
@@ -504,6 +601,94 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
           await adminSaveMathWorldClass(r.value);
           document.getElementById('global-loader').style.display = 'none';
           await Swal.fire('สำเร็จ', 'บันทึกรูปและข้อมูลคลาสแล้ว', 'success');
+          reloadAdmin();
+        } catch (err) {
+          document.getElementById('global-loader').style.display = 'none';
+          Swal.fire('ผิดพลาด', err.message, 'error');
+        }
+      };
+    });
+
+    containerEl.querySelectorAll('[data-adm-edit-sk]').forEach((b) => {
+      b.onclick = async () => {
+        const sk = mwSkills.find((x) => x.code === b.dataset.admEditSk);
+        if (!sk) return;
+        const r = await Swal.fire({
+          title: `แก้ไขสกิล: ${sk.name} (${sk.code})`,
+          width: 'min(94vw, 540px)',
+          html: `
+            <div class="tcg-modal-form-2col" style="font-size:0.78rem;">
+              <div><label>ชื่อสกิล</label><input type="text" id="ask-name" class="dungeon-input" value="${escapeAttr(sk.name || '')}" /></div>
+              <div><label>Lv. ขั้นต่ำ</label><input type="number" id="ask-lv" class="dungeon-input font-num" value="${Number(sk.req_level || 1)}" min="1" /></div>
+              <div><label>ATK ขั้นต่ำ</label><input type="number" id="ask-atk" class="dungeon-input font-num" value="${Number(sk.req_atk || 0)}" min="0" /></div>
+              <div><label>DEF ขั้นต่ำ</label><input type="number" id="ask-def" class="dungeon-input font-num" value="${Number(sk.req_def || 0)}" min="0" /></div>
+              <div><label>INT ขั้นต่ำ</label><input type="number" id="ask-int" class="dungeon-input font-num" value="${Number(sk.req_int || 0)}" min="0" /></div>
+              <div><label>LUK ขั้นต่ำ</label><input type="number" id="ask-luk" class="dungeon-input font-num" value="${Number(sk.req_luk || 0)}" min="0" /></div>
+              <div style="grid-column:1/-1;"><label style="color:#fcd34d;">ลิงก์รูปภาพสกิล (URL หรือ Google Drive)</label><input type="text" id="ask-pic" class="dungeon-input font-num" value="${escapeAttr(sk.pic_url || '')}" placeholder="https://drive.google.com/..." /></div>
+              <div style="grid-column:1/-1;"><label>คำอธิบายสกิล</label><input type="text" id="ask-desc" class="dungeon-input" value="${escapeAttr(sk.description || '')}" /></div>
+            </div>
+          `,
+          showCancelButton: true,
+          confirmButtonText: 'บันทึกสกิล',
+          confirmButtonColor: '#2dd4bf',
+          preConfirm: () => ({
+            ...sk,
+            name: document.getElementById('ask-name').value.trim() || sk.name,
+            req_level: Math.max(1, Number(document.getElementById('ask-lv').value) || 1),
+            req_atk: Math.max(0, Number(document.getElementById('ask-atk').value) || 0),
+            req_def: Math.max(0, Number(document.getElementById('ask-def').value) || 0),
+            req_int: Math.max(0, Number(document.getElementById('ask-int').value) || 0),
+            req_luk: Math.max(0, Number(document.getElementById('ask-luk').value) || 0),
+            pic_url: document.getElementById('ask-pic').value.trim(),
+            description: document.getElementById('ask-desc').value.trim() || sk.description
+          })
+        });
+        if (!r.isConfirmed) return;
+        document.getElementById('global-loader').style.display = 'flex';
+        try {
+          await adminSaveMwSkill(r.value);
+          document.getElementById('global-loader').style.display = 'none';
+          await Swal.fire('สำเร็จ', 'บันทึกข้อมูลสกิลแล้ว', 'success');
+          reloadAdmin();
+        } catch (err) {
+          document.getElementById('global-loader').style.display = 'none';
+          Swal.fire('ผิดพลาด', err.message, 'error');
+        }
+      };
+    });
+
+    containerEl.querySelectorAll('[data-adm-edit-item]').forEach((b) => {
+      b.onclick = async () => {
+        const it = mwItems.find((x) => x.code === b.dataset.admEditItem);
+        if (!it) return;
+        const r = await Swal.fire({
+          title: `แก้ไขไอเทม: ${it.name} (${it.code})`,
+          width: 'min(94vw, 520px)',
+          html: `
+            <div class="tcg-modal-form-2col" style="font-size:0.78rem;">
+              <div><label>ชื่อไอเทม</label><input type="text" id="ait-name" class="dungeon-input" value="${escapeAttr(it.name || '')}" /></div>
+              <div><label>ราคา (MTC)</label><input type="number" id="ait-price" class="dungeon-input font-num" value="${Number(it.price_mtc || 0)}" min="0" /></div>
+              <div style="grid-column:1/-1;"><label style="color:#fcd34d;">ลิงก์รูปภาพไอเทม (URL หรือ Google Drive)</label><input type="text" id="ait-pic" class="dungeon-input font-num" value="${escapeAttr(it.pic_url || '')}" placeholder="https://drive.google.com/..." /></div>
+              <div style="grid-column:1/-1;"><label>คำอธิบายไอเทม</label><input type="text" id="ait-desc" class="dungeon-input" value="${escapeAttr(it.description || '')}" /></div>
+            </div>
+          `,
+          showCancelButton: true,
+          confirmButtonText: 'บันทึกไอเทม',
+          confirmButtonColor: '#2dd4bf',
+          preConfirm: () => ({
+            ...it,
+            name: document.getElementById('ait-name').value.trim() || it.name,
+            price_mtc: Math.max(0, Number(document.getElementById('ait-price').value) || 0),
+            pic_url: document.getElementById('ait-pic').value.trim(),
+            description: document.getElementById('ait-desc').value.trim() || it.description
+          })
+        });
+        if (!r.isConfirmed) return;
+        document.getElementById('global-loader').style.display = 'flex';
+        try {
+          await adminSaveMwItem(r.value);
+          document.getElementById('global-loader').style.display = 'none';
+          await Swal.fire('สำเร็จ', 'บันทึกข้อมูลและรูปไอเทมแล้ว', 'success');
           reloadAdmin();
         } catch (err) {
           document.getElementById('global-loader').style.display = 'none';

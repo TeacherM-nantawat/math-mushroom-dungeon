@@ -1,14 +1,14 @@
 import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { onSessionReset } from '../../services/authService.js';
-import { getTcgBundle, getActivePveRun, setMathWorldCharacterName, claimStarterDeck, getTcgMatchHistory, claimTcgLevelReward, topupMathCoins } from '../../services/tcgService.js';
+import { getTcgBundle, getActivePveRun, setMathWorldCharacterName, setMathWorldGender, getClassArtByGender, getNoviceArtByGender, claimStarterDeck, getTcgMatchHistory, claimTcgLevelReward, topupMathCoins } from '../../services/tcgService.js';
 import { renderTcgGachaPane, renderTcgDeckAndVaultPane } from './tcgDeckAndShop.js';
 import { renderTcgDungeonPane } from './tcgDungeonBattle.js';
 import { renderTcgPvpPane } from './tcgPvpArena.js';
 import { renderTcgMarketPane } from './tcgMarketView.js';
-import { renderMathWorldClassPane } from './mathWorldClassView.js';
+import { renderMathWorldClassPane, openMwItemShopModal, showNewlyUnlockedPopup } from './mathWorldClassView.js';
 import { openInteractivePackModal, normalizeCardArtUrl, getCardArtFallbackUrl } from './tcgPackOpener.js';
-import { escapeHtml } from '../../lib/sanitize.js';
+import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 import { playSfx, isSfxMuted, toggleSfxMuted, syncAllSfxButtons, isBgmMuted, toggleBgmMuted, syncAllBgmButtons, setBgmTrack } from '../../lib/soundFx.js';
 import { maybeShowTcgOnboarding, openTcgTourModal } from '../student/onboardingGuide.js';
 import { launchCheckinCelebration } from '../student/studentQuickModals.js';
@@ -69,7 +69,9 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
     ]);
     const activePveRun = activePveRes?.run || null;
     const activePveDun = activePveRes?.dungeon || null;
-    const { tcgProfile, decks, cardMap, allCards, playerClass } = bundle;
+    const { tcgProfile, decks, cardMap, allCards, playerClass, rpgState, equippedSkills = [] } = bundle;
+    const statPoints = Number(rpgState?.stats?.points || 0);
+    const activeSkillCount = equippedSkills.filter(Boolean).length;
     const activeDeck = decks.find((d) => d.id === tcgProfile.active_deck_id) || decks[0] || null;
     const activeDomain = activeDeck ? cardMap[activeDeck.domain_card_id] : null;
     const expNeed = tcgProfile.tcg_level * 100;
@@ -79,12 +81,20 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
     const claimedLevels = Array.isArray(tcgProfile.claimed_level_rewards) ? tcgProfile.claimed_level_rewards.map(Number) : [];
     const unclaimedCount = TCG_LEVEL_MILESTONES.filter((m) => Number(tcgProfile.tcg_level) >= m.level && !claimedLevels.includes(m.level)).length;
 
+    const curGender = rpgState?.character_gender || tcgProfile.character_gender || null;
+    const effectiveGender = curGender || 'male';
     const rawAv = String(profile.profile_pic_url || '').trim();
     const avUrl = normalizeCardArtUrl(rawAv);
     const avFb = getCardArtFallbackUrl(rawAv);
-    const heroRawUrl = (tcgProfile.class_selected && playerClass?.pic_url) ? playerClass.pic_url : activeDomain?.art_url;
+    const clsPicByGender = getClassArtByGender(playerClass, effectiveGender);
+    const novicePic = getNoviceArtByGender(effectiveGender);
+    const heroRawUrl = tcgProfile.class_selected
+      ? (clsPicByGender || activeDomain?.art_url)
+      : (novicePic || activeDomain?.art_url);
     const domArtUrl = normalizeCardArtUrl(heroRawUrl);
-    const domArtFb = getCardArtFallbackUrl(heroRawUrl);
+    const domArtFb = !tcgProfile.class_selected && activeDomain?.art_url
+      ? normalizeCardArtUrl(activeDomain.art_url)
+      : getCardArtFallbackUrl(heroRawUrl);
 
     containerEl.innerHTML = `
       <div class="tcg-immersive-shell fade-in" id="tcg-immersive-shell">
@@ -170,8 +180,8 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
               โลกจริงใช้ <b>MTB</b> ส่วนในเกมใช้ <b>แมตคอย (MTC)</b> เติมเข้าเกมได้ (โอนกลับไม่ได้) โดยต้องเหลือเงินสดโลกจริง ≥ 500 MTB, หนี้ ≤ 10,000 MTB, จำกัดสูงสุด 10,000 MTB/สัปดาห์ (เติมครั้งแรกได้โบนัส +20%)
             </div>
             <div style="background:rgba(7,10,16,0.72); border-left:3px solid #2dd4bf; padding:9px 12px; border-radius:10px;">
-              <b style="color:#2dd4bf;">2. คลาสตัวละคร (4 สาย 8 คลาส):</b><br>
-              เลือกคลาสเริ่มต้น Tier 1 ฟรีครั้งแรก และอัปขั้น Tier 2 เมื่อสาขานั้นถึง <b>Lv.5</b> คลาสช่วยเพิ่มโบนัสในดันเจี้ยน PvE, ดรอปเงิน/EXP และส่วนลดเปิดซอง <i>(ในโหมด PvP ไม่นำบัฟคลาสมาคิดเพื่อความยุติธรรม)</i>
+              <b style="color:#2dd4bf;">2. ค่าพลัง, คลาส &amp; สกิลลับ (พกได้ 3 สกิล):</b><br>
+              ทุกครั้งที่เลเวลอัปจะได้ <b>+3 Stat Points</b> ไว้อัป <code>ATK / DEF / INT / LUK</code> เพื่อปลดล็อกคลาสและสกิลลับทั้งสายเพียวและสายผสม เลือกพกลงดันเจี้ยนได้สูงสุด <b>3 สกิล</b> <i>(ในโหมด PvP ไม่นำบัฟคลาสและสกิลมาคิดเพื่อความยุติธรรม)</i>
             </div>
             <div style="background:rgba(7,10,16,0.72); border-left:3px solid #38bdf8; padding:9px 12px; border-radius:10px;">
               <b style="color:#38bdf8;">3. การจัดเด็ค 40 ใบ &amp; การ์ดบอส:</b><br>
@@ -453,8 +463,12 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
               </button>
               <span class="badge-arcane badge-gold font-num" style="font-size:0.65rem; padding:2px 7px;">Lv.${tcgProfile.tcg_level}</span>
               <span class="badge-arcane badge-cyan" style="font-size:0.65rem; padding:2px 7px;">
-                ${tcgProfile.class_selected && playerClass ? playerClass.name : 'ยังไม่เลือกคลาส'}
+                ${tcgProfile.class_selected && playerClass ? escapeHtml(playerClass.name) : 'Novice'}
               </span>
+              <button type="button" id="btn-mw-toggle-gender" class="btn-ghost" style="padding:2px 7px; font-size:0.65rem;" title="คลิกเพื่อสลับเพศตัวละคร (ไม่มีผลต่อค่าพลัง)">
+                เพศ: <b>${effectiveGender === 'female' ? 'หญิง' : 'ชาย'}</b>
+              </button>
+              ${statPoints > 0 ? `<span class="badge-arcane badge-gold font-num" style="font-size:0.64rem; padding:2px 7px;">+${statPoints} แต้ม Stat</span>` : ''}
             </div>
             <div class="tcg-lobby-exp-row font-num">
               <span>EXP ${tcgProfile.tcg_exp}/${expNeed}</span>
@@ -498,7 +512,252 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
       </div>
     `;
 
+    const STARTER_DECK_META = [
+      {
+        color: 'Yellow',
+        thColor: 'สีเหลือง',
+        subject: 'Number & Algebra',
+        badgeCls: 'badge-gold',
+        accent: '#f59e0b',
+        btnCls: 'btn-gold',
+        shortPlaystyle: 'สายเวทมนตร์ & คอมโบมานา — ร่าย Spell ต่อเนื่อง คุมจังหวะการ์ดบนมือและเร่ง Mark',
+        detailPlaystyle: 'เน้นใช้เวท Spell และคุมความได้เปรียบเรื่องจำนวนการ์ดบนมือ เพื่อสะสม Domain Mark หรือยิงเวทปิดเกมอย่างแม่นยำ เหมาะสำหรับผู้เล่นสายวางแผนและคอมโบ!'
+      },
+      {
+        color: 'Red',
+        thColor: 'สีแดง',
+        subject: 'Geometry',
+        badgeCls: 'badge-danger',
+        accent: '#ef4444',
+        btnCls: 'btn-danger-outline',
+        shortPlaystyle: 'สายโจมตีดุดัน & ปะทะ — อัญเชิญ Unit พลัง ATK สูง ทำลายศัตรูและปิดเกมไว',
+        detailPlaystyle: 'เน้นลง Unit ที่มีพลังโจมตีหนักหน่วง ปะทะเคลียร์กระดานคู่แข่งและโจมตีตรงเข้าบอสอย่างรวดเร็ว เหมาะสำหรับผู้เล่นสายบุกที่ชอบดาเมจสูง!'
+      },
+      {
+        color: 'Blue',
+        thColor: 'สีน้ำเงิน',
+        subject: 'Stat & Probability',
+        badgeCls: 'badge-cyan',
+        accent: '#38bdf8',
+        btnCls: 'btn-arcane',
+        shortPlaystyle: 'สายตั้งรับ & เอาตัวรอด — เน้น HP สูง ฟื้นฟูพลังชีวิต และยืนระยะสะสม Mark มั่นคง',
+        detailPlaystyle: 'เน้น Unit ที่พลังชีวิตอึดทน พร้อมเวทฟื้นฟูและป้องกันความเสียหาย ยืนระยะสู้กับบอสได้ยาวนานและเก็บ Mark จากความอยู่รอด เหมาะกับสายคุมเกม!'
+      }
+    ];
+
+    const getStarterDomainCard = (color) =>
+      allCards.find((c) => c.card_type === 'Domain Character' && c.color === color && !String(c.card_code || '').startsWith('DM-BS')) || null;
+
+    const doClaimStarterDeck = async (color) => {
+      const meta = STARTER_DECK_META.find((m) => m.color === color);
+      const conf = await Swal.fire({
+        title: `ยืนยันรับ Starter Deck ${meta?.thColor || color}?`,
+        text: 'คุณจะได้รับ Domain Character 1 ใบ + Main Deck 40 ใบฟรี (เลือกได้ 1 ครั้งเท่านั้น)',
+        showCancelButton: true,
+        confirmButtonText: 'รับเด็คนี้เลย!',
+        cancelButtonText: 'กลับไปเลือกใหม่',
+        confirmButtonColor: '#2dd4bf'
+      });
+      if (!conf.isConfirmed) return false;
+      document.getElementById('global-loader').style.display = 'flex';
+      try {
+        const res = await claimStarterDeck(color);
+        document.getElementById('global-loader').style.display = 'none';
+        await Swal.fire('รับ Starter Deck สำเร็จ!', res.message, 'success');
+        onReload();
+        return true;
+      } catch (err) {
+        document.getElementById('global-loader').style.display = 'none';
+        Swal.fire('ผิดพลาด', err.message, 'error');
+        return false;
+      }
+    };
+
+    const openStarterDeckDetailModal = async (color) => {
+      const meta = STARTER_DECK_META.find((m) => m.color === color) || STARTER_DECK_META[0];
+      const domCard = getStarterDomainCard(color);
+      const artUrl = normalizeCardArtUrl(domCard?.art_url);
+      const artFb = getCardArtFallbackUrl(domCard?.art_url);
+      const sampleCards = allCards
+        .filter((c) => c.card_type !== 'Domain Character' && c.color === color)
+        .slice(0, 3);
+
+      const res = await Swal.fire({
+        title: `ข้อมูลเด็คเริ่มต้น: ${meta.thColor} (${meta.subject})`,
+        width: 'min(95vw, 560px)',
+        html: `
+          <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; text-align:left; background:rgba(7,10,16,0.78); border:1.5px solid ${meta.accent}; border-radius:14px; padding:12px;">
+            <div style="width:clamp(110px, 32vw, 150px); aspect-ratio:3/4; flex-shrink:0; margin:0 auto; border-radius:12px; overflow:hidden; border:1.5px solid ${meta.accent}; background:rgba(15,22,35,0.9); display:flex; align-items:center; justify-content:center;">
+              ${artUrl
+                ? `<img src="${escapeAttr(artUrl)}" data-fb="${escapeAttr(artFb)}" referrerpolicy="no-referrer" alt="${escapeAttr(domCard?.name || meta.thColor)}"
+                        style="width:100%; height:100%; object-fit:contain;"
+                        onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                   <div style="display:none; width:100%; height:100%; align-items:center; justify-content:center; color:${meta.accent};">${iconHtml('crown', 40)}</div>`
+                : `<div style="display:flex; width:100%; height:100%; align-items:center; justify-content:center; color:${meta.accent};">${iconHtml('crown', 40)}</div>`}
+            </div>
+            <div style="flex:1; min-width:210px; display:grid; gap:6px;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span class="badge-arcane ${meta.badgeCls}">${meta.thColor}</span>
+                <span class="badge-arcane badge-violet font-num">${meta.subject}</span>
+              </div>
+              <b style="color:#fff; font-size:1rem;">${escapeHtml(domCard?.name || `Starter ${meta.thColor}`)}</b>
+              ${domCard ? `
+                <div class="font-num" style="display:flex; gap:12px; font-size:0.8rem; background:rgba(15,22,35,0.85); padding:5px 9px; border-radius:8px;">
+                  <span style="color:#f59e0b;">ATK <b>${Number(domCard.atk || 0)}</b></span>
+                  <span style="color:#10b981;">HP <b>${Number(domCard.hp || 0)}</b></span>
+                </div>
+              ` : ''}
+              <div style="font-size:0.78rem; color:#e2e8f0; line-height:1.45;">
+                <b style="color:#fcd34d;">รูปแบบการเล่น:</b> ${meta.detailPlaystyle}
+              </div>
+              ${domCard?.domain_victory_text ? `
+                <div style="font-size:0.74rem; color:#5eead4; background:rgba(45,212,191,0.1); border:1px solid rgba(45,212,191,0.28); border-radius:8px; padding:6px 8px; line-height:1.4;">
+                  <b>เงื่อนไข Domain Mark:</b> ${escapeHtml(domCard.domain_victory_text)}
+                </div>
+              ` : ''}
+            </div>
+          </div>
+          ${sampleCards.length > 0 ? `
+            <div style="margin-top:10px; text-align:left;">
+              <div style="font-size:0.72rem; color:var(--text-secondary); margin-bottom:5px;">ตัวอย่างการ์ดในเด็คสายนี้:</div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                ${sampleCards.map((sc) => `
+                  <span class="badge-arcane badge-cyan" style="font-size:0.68rem;">${escapeHtml(sc.name)} (${escapeHtml(sc.card_type)} • ${Number(sc.mana_cost || 0)} Mana)</span>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        `,
+        showDenyButton: true,
+        confirmButtonText: `เลือกเด็ค${meta.thColor}เลย!`,
+        denyButtonText: 'กลับไปดูเด็คอื่น',
+        confirmButtonColor: '#2dd4bf',
+        denyButtonColor: '#475569',
+        didOpen: () => refreshIcons()
+      });
+
+      if (res.isConfirmed) {
+        const claimed = await doClaimStarterDeck(color);
+        if (!claimed) await openStarterDeckSelectModal();
+      } else if (res.isDenied) {
+        await openStarterDeckSelectModal();
+      }
+    };
+
+    const openStarterDeckSelectModal = async () => {
+      const cardsGridHtml = STARTER_DECK_META.map((m) => {
+        const domCard = getStarterDomainCard(m.color);
+        const artUrl = normalizeCardArtUrl(domCard?.art_url);
+        const artFb = getCardArtFallbackUrl(domCard?.art_url);
+        return `
+          <div style="background:rgba(7,10,16,0.82); border:1.5px solid ${m.accent}; border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:8px; text-align:center;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+              <span class="badge-arcane ${m.badgeCls}">${m.thColor}</span>
+              <span class="font-num" style="font-size:0.66rem; color:var(--text-secondary);">${m.subject}</span>
+            </div>
+            <div style="width:100%; max-width:130px; aspect-ratio:3/4; margin:0 auto; border-radius:10px; overflow:hidden; border:1px solid ${m.accent}66; background:rgba(15,22,35,0.9); display:flex; align-items:center; justify-content:center;">
+              ${artUrl
+                ? `<img src="${escapeAttr(artUrl)}" data-fb="${escapeAttr(artFb)}" referrerpolicy="no-referrer" alt="${escapeAttr(domCard?.name || m.thColor)}"
+                        style="width:100%; height:100%; object-fit:contain;"
+                        onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
+                   <div style="display:none; width:100%; height:100%; align-items:center; justify-content:center; color:${m.accent};">${iconHtml('crown', 34)}</div>`
+                : `<div style="display:flex; width:100%; height:100%; align-items:center; justify-content:center; color:${m.accent};">${iconHtml('crown', 34)}</div>`}
+            </div>
+            <b style="color:#fff; font-size:0.9rem;">${escapeHtml(domCard?.name || `Starter ${m.thColor}`)}</b>
+            <p style="font-size:0.73rem; color:#cbd5e1; line-height:1.4; margin:0; flex:1;">${m.shortPlaystyle}</p>
+            <div style="display:grid; gap:6px; margin-top:4px;">
+              <button type="button" class="btn-ghost" style="width:100%; padding:6px 10px; font-size:0.74rem;" data-starter-info="${m.color}">
+                ${iconHtml('eye', 14)} อ่านข้อมูลเพิ่มเติม
+              </button>
+              <button type="button" class="${m.btnCls}" style="width:100%; padding:7px 10px; font-size:0.78rem; ${m.color === 'Red' ? 'background:rgba(239,68,68,0.22); color:#fff;' : ''}" data-starter-pick="${m.color}">
+                เลือกเด็คนี้ (ฟรี!)
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      await Swal.fire({
+        title: 'เลือก Starter Deck ฟรี 1 ชุด (40 ใบ + Domain)',
+        width: 'min(96vw, 760px)',
+        html: `
+          <p style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:12px;">
+            เลือกเด็คเริ่มต้นสายคณิตศาสตร์ของคุณ หรือกด <b>"อ่านข้อมูลเพิ่มเติม"</b> เพื่อดูการ์ดและแนวทางการเล่นแต่ละเด็ค
+          </p>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(205px, 1fr)); gap:10px; max-height:60vh; overflow-y:auto; padding:2px;">
+            ${cardsGridHtml}
+          </div>
+        `,
+        showConfirmButton: false,
+        showCancelButton: true,
+        cancelButtonText: 'ไว้เลือกทีหลัง',
+        didOpen: () => {
+          refreshIcons();
+          document.querySelectorAll('[data-starter-info]').forEach((b) => {
+            b.onclick = async () => {
+              const color = b.dataset.starterInfo;
+              Swal.close();
+              await openStarterDeckDetailModal(color);
+            };
+          });
+          document.querySelectorAll('[data-starter-pick]').forEach((b) => {
+            b.onclick = async () => {
+              const color = b.dataset.starterPick;
+              Swal.close();
+              const claimed = await doClaimStarterDeck(color);
+              if (!claimed) await openStarterDeckSelectModal();
+            };
+          });
+        }
+      });
+    };
+
+    const openGenderSelectModal = async (isFirstPrompt = false) => {
+      const r = await Swal.fire({
+        title: isFirstPrompt ? 'เลือกเพศตัวละครของคุณ' : 'เปลี่ยนเพศตัวละครใน Math World',
+        width: 'min(92vw, 440px)',
+        html: `
+          <p style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:14px;">
+            เลือกรูปแบบตัวละครที่คุณต้องการแสดงในคลาสต่างๆ <b>(ไม่มีผลต่อค่าพลังหรือการต่อสู้ เปลี่ยนได้ฟรีตลอดเวลา)</b>
+          </p>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <button type="button" class="btn-arcane" style="padding:14px 10px; font-size:0.9rem;" data-choose-gender="male">
+              ${iconHtml('user', 20)}<div style="margin-top:4px;">ตัวละครชาย</div>
+            </button>
+            <button type="button" class="btn-gold" style="padding:14px 10px; font-size:0.9rem;" data-choose-gender="female">
+              ${iconHtml('sparkles', 20)}<div style="margin-top:4px;">ตัวละครหญิง</div>
+            </button>
+          </div>
+        `,
+        showConfirmButton: false,
+        showCancelButton: !isFirstPrompt,
+        cancelButtonText: 'ยกเลิก',
+        allowOutsideClick: !isFirstPrompt,
+        didOpen: () => {
+          refreshIcons();
+          document.querySelectorAll('[data-choose-gender]').forEach((gb) => {
+            gb.onclick = async () => {
+              const chosen = gb.dataset.chooseGender;
+              Swal.close();
+              document.getElementById('global-loader').style.display = 'flex';
+              try {
+                const res = await setMathWorldGender(chosen);
+                document.getElementById('global-loader').style.display = 'none';
+                await Swal.fire({ icon: 'success', title: res.message, timer: 1100, showConfirmButton: false });
+                onReload();
+              } catch (err) {
+                document.getElementById('global-loader').style.display = 'none';
+                Swal.fire('ผิดพลาด', err.message, 'error');
+              }
+            };
+          });
+        }
+      });
+      return r;
+    };
+
     const bindTopbar = () => {
+      document.getElementById('btn-mw-toggle-gender')?.addEventListener('click', () => openGenderSelectModal(false));
       document.getElementById('btn-mw-edit-charname').onclick = async () => {
         const r = await Swal.fire({
           title: 'ตั้งชื่อตัวละครใน Math World',
@@ -566,12 +825,36 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
             </div>
           ` : ''}
 
-          ${!tcgProfile.class_selected ? `
+          ${!tcgProfile.starter_claimed ? `
+            <div class="tcg-starter-strip" style="border-color:#38bdf8; background:linear-gradient(135deg, rgba(56,189,248,0.16), rgba(15,22,35,0.92));">
+              <div style="font-size:0.82rem;">
+                <b style="color:#7dd3fc;">ยังไม่ได้รับ Starter Deck ฟรี (40 ใบ + Domain)!</b> เลือกสายเริ่มต้นเพื่อเข้าลุยดันเจี้ยนและ PvP
+              </div>
+              <button type="button" class="btn-gold" style="padding:6px 14px; font-size:0.78rem;" id="btn-open-starter-modal">ดู &amp; เลือก Starter Deck</button>
+            </div>
+          ` : ''}
+
+          ${statPoints > 0 ? `
+            <div class="tcg-starter-strip" style="border-color:#fcd34d;">
+              <div style="font-size:0.82rem;">
+                <b style="color:#fde047;">คุณมี +${statPoints} Stat Points รออัปเกรด!</b> อัปค่า <code>ATK / DEF / INT / LUK</code> เพื่อค้นพบคลาสและสกิลลับ!
+              </div>
+              <button type="button" class="btn-gold" style="padding:6px 14px; font-size:0.78rem;" id="btn-quick-pick-class">อัปค่าพลังเลย!</button>
+            </div>
+          ` : (!tcgProfile.class_selected && (rpgState?.discovered_classes_count || 0) > 0 ? `
             <div class="tcg-starter-strip">
               <div style="font-size:0.82rem;">
-                <b style="color:#fde047;">ยินดีต้อนรับสู่ Math World!</b> กดเลือก <b>คลาสตัวละคร (Class)</b> เริ่มต้นของคุณฟรี 1 ครั้ง เพื่อรับบัฟพิเศษ!
+                <b style="color:#fde047;">ค้นพบคลาสใหม่แล้ว!</b> กดเข้าไปสวมใส่คลาสแรกของคุณฟรี 0 MTC
               </div>
-              <button type="button" class="btn-gold" style="padding:6px 14px; font-size:0.78rem;" id="btn-quick-pick-class">เลือกคลาสเลย!</button>
+              <button type="button" class="btn-gold" style="padding:6px 14px; font-size:0.78rem;" id="btn-quick-pick-class">สวมใส่คลาสเลย!</button>
+            </div>
+          ` : '')}
+
+          ${rpgState?.drop_charm_active ? `
+            <div class="tcg-starter-strip" style="border-color:#a855f7; background:rgba(139,92,246,0.16);">
+              <div style="font-size:0.8rem; color:#e9d5ff;">
+                <b>เปิดใช้งานเครื่องรางล่าบอสอยู่!</b> ดันเจี้ยน PvE รอบถัดไปได้รับโอกาสดรอปการ์ดบอส <b>+2%</b>
+              </div>
             </div>
           ` : ''}
 
@@ -599,12 +882,12 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
                   </div>
                   <div style="flex:1; min-width:0;">
                     <div class="mw-crest-top">
-                      <span style="font-size:0.7rem; color:#fcd34d; font-weight:700;">คลาสตัวละคร (PvE Buffs)</span>
-                      <span class="mw-crest-action">เปลี่ยน / อัปขั้น &rsaquo;</span>
+                      <span style="font-size:0.7rem; color:#fcd34d; font-weight:700;">ตัวละคร, คลาส &amp; สกิล (PvE)</span>
+                      <span class="mw-crest-action">${statPoints > 0 ? `+${statPoints} แต้ม!` : 'จัดการ'} &rsaquo;</span>
                     </div>
-                    <b style="font-size:0.88rem; color:#fff;">${tcgProfile.class_selected && playerClass ? `${playerClass.name} (Tier ${playerClass.tier})` : 'ยังไม่ได้เลือกคลาส (เลือกฟรี!)'}</b>
+                    <b style="font-size:0.88rem; color:#fff;">${tcgProfile.class_selected && playerClass ? `${escapeHtml(playerClass.name)} (Tier ${playerClass.tier})` : 'Novice (นักผจญภัยฝึกหัด)'}</b>
                     <div class="mw-crest-sub">
-                      ${tcgProfile.class_selected && playerClass ? `${escapeHtml(playerClass.pve_summary)} &bull; ${escapeHtml(playerClass.econ_summary)}` : 'เลือกคลาสเริ่มต้นเพื่อรับบัฟพลังในดันเจี้ยน'}
+                      ${tcgProfile.class_selected && playerClass ? `${escapeHtml(playerClass.class_bonus_desc || playerClass.pve_summary || '')} &bull; ` : ''}สกิลที่พก: ${activeSkillCount}/3
                     </div>
                   </div>
                 </button>
@@ -638,12 +921,15 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
                 </div>
               </div>
 
-              <div class="mw-help-row">
+              <div class="mw-help-row" style="grid-template-columns:repeat(3, minmax(0, 1fr));">
+                <button type="button" class="btn-gold mw-help-btn" id="btn-mw-hub-shop">
+                  ${iconHtml('store', 14)} ร้านไอเทม
+                </button>
                 <button type="button" class="btn-ghost mw-help-btn" id="btn-tcg-open-tour">
-                  ${iconHtml('compass', 14)} สอนเล่นทีละขั้น
+                  ${iconHtml('compass', 14)} สอนเล่น
                 </button>
                 <button type="button" class="btn-ghost mw-help-btn" id="btn-tcg-open-guide">
-                  ${iconHtml('book-open', 14)} คู่มือกติกา
+                  ${iconHtml('book-open', 14)} กติกา
                 </button>
               </div>
             </div>
@@ -666,7 +952,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
                             onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />`
                     : `<div class="tcg-hero-placeholder">${iconHtml('crown', 56)}<span>${tcgProfile.class_selected && playerClass ? playerClass.name : 'Math World Hero'}</span></div>`}
                   <div class="tcg-hero-title-tag">
-                    <span class="badge-arcane badge-gold" style="background:rgba(20,13,8,0.92);">${tcgProfile.class_selected && playerClass ? `${playerClass.name} &bull; Lv.${tcgProfile.tcg_level}` : tcgProfile.title_tcg}</span>
+                    <span class="badge-arcane badge-gold" style="background:rgba(20,13,8,0.92);">${tcgProfile.class_selected && playerClass ? `${escapeHtml(playerClass.name)} &bull; Lv.${tcgProfile.tcg_level}` : `Novice &bull; Lv.${tcgProfile.tcg_level}`}</span>
                   </div>
                 </button>
                 <div class="mw-hero-pedestal" aria-hidden="true"></div>
@@ -714,6 +1000,8 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
       bindTopbar();
 
       document.getElementById('btn-tcg-wl-card').onclick = openMatchHistoryModal;
+      document.getElementById('btn-open-starter-modal')?.addEventListener('click', () => openStarterDeckSelectModal());
+      document.getElementById('btn-mw-hub-shop')?.addEventListener('click', () => openMwItemShopModal({ bundle, onReload }));
       document.getElementById('btn-tcg-open-tour').onclick = openTcgTourModal;
       document.getElementById('btn-tcg-open-guide').onclick = openTcgGuideModal;
       document.getElementById('btn-quick-pick-class')?.addEventListener('click', () => switchSub('class'));
@@ -748,7 +1036,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
 
           ${!tcgProfile.starter_claimed ? `
             <div class="tcg-starter-strip">
-              <div style="font-size:0.82rem;"><b style="color:#fde047;">รับ Starter Deck ฟรี 1 ชุด (40 ใบ + Domain)!</b> เลือกสายคณิตศาสตร์:</div>
+              <div style="font-size:0.82rem;"><b style="color:#fde047;">รับ Starter Deck ฟรี 1 ชุด (40 ใบ + Domain)!</b> กดดูรูปและรายละเอียดแต่ละเด็คได้เลย:</div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="btn-gold" style="padding:5px 12px; font-size:0.74rem;" data-claim-starter="Yellow">เหลือง (Algebra)</button>
                 <button type="button" class="btn-danger-outline" style="padding:5px 12px; font-size:0.74rem; background:rgba(239,68,68,0.22); color:#fff;" data-claim-starter="Red">แดง (Geometry)</button>
@@ -829,27 +1117,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
       });
 
       subView.querySelectorAll('[data-claim-starter]').forEach((btn) => {
-        btn.onclick = async () => {
-          const color = btn.dataset.claimStarter;
-          const conf = await Swal.fire({
-            title: `รับ Starter Deck สี${color}?`,
-            text: 'ได้รับ Domain Character 1 ใบ + Main Deck 40 ใบฟรี (เลือกได้ 1 ครั้ง)',
-            showCancelButton: true,
-            confirmButtonText: 'รับเด็คนี้เลย!',
-            confirmButtonColor: '#2dd4bf'
-          });
-          if (!conf.isConfirmed) return;
-          document.getElementById('global-loader').style.display = 'flex';
-          try {
-            const res = await claimStarterDeck(color);
-            document.getElementById('global-loader').style.display = 'none';
-            await Swal.fire('สำเร็จ!', res.message, 'success');
-            onReload();
-          } catch (err) {
-            document.getElementById('global-loader').style.display = 'none';
-            Swal.fire('ผิดพลาด', err.message, 'error');
-          }
-        };
+        btn.onclick = () => openStarterDeckDetailModal(btn.dataset.claimStarter);
       });
     };
 
@@ -911,8 +1179,8 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
       }
       if (t === 'hub') renderLobbyHub();
       else if (t === 'tcg_hall') renderTcgHall();
-      else if (t === 'class') renderSubModeShell('คลาสตัวละคร Math World', 'hub', (el) => renderMathWorldClassPane(el, { bundle, onReload }));
-      else if (t === 'gacha') renderSubModeShell('สุ่มซองการ์ด Core Set 1.0', 'tcg_hall', (el) => renderTcgGachaPane(el, { rpg, tcgProfile, classInfo: playerClass, onReload }));
+      else if (t === 'class') renderSubModeShell('ตัวละคร, คลาส & สกิล Math World', 'hub', (el) => renderMathWorldClassPane(el, { bundle, onReload }));
+      else if (t === 'gacha') renderSubModeShell('สุ่มซองการ์ด Core Set 1.0', 'tcg_hall', (el) => renderTcgGachaPane(el, { rpg, tcgProfile, classInfo: playerClass, bundle, onReload }));
       else if (t === 'deck') renderSubModeShell('จัดเด็ค 40 ใบ & คลังการ์ด', deckBackTarget, (el) => renderTcgDeckAndVaultPane(el, { profile, bundle, onReload }));
       else if (t === 'market') renderSubModeShell('ตลาดซื้อขายการ์ด (MTC)', 'tcg_hall', (el) => renderTcgMarketPane(el, { profile, bundle, rpg, onReload }));
       else if (t === 'dungeon') renderSubModeShell('ดันเจี้ยน (Dungeon) PVE', 'hub', (el) => renderTcgDungeonPane(el, { bundle, rpg, profile, onReload }));
@@ -920,11 +1188,37 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
     };
 
     switchSub(activeTcgSubTab);
-    if (activeTcgSubTab === 'hub') {
-      setTimeout(() => {
-        if (!Swal.isVisible()) maybeShowTcgOnboarding(profile);
-      }, 350);
-    }
+    (async () => {
+      if (activeTcgSubTab === 'hub') {
+        await new Promise((r) => setTimeout(r, 320));
+        if (!document.body.contains(subView)) return;
+        if (!Swal.isVisible()) {
+          try { await Promise.resolve(maybeShowTcgOnboarding(profile)); } catch (e) {}
+        }
+        while (Swal.isVisible() && document.body.contains(subView)) {
+          await new Promise((r) => setTimeout(r, 220));
+        }
+        if (!document.body.contains(subView)) return;
+      }
+
+      const hasNewUnlock = (rpgState?.newly_unlocked_classes?.length || 0) > 0 || (rpgState?.newly_unlocked_skills?.length || 0) > 0;
+      if (hasNewUnlock && !Swal.isVisible()) {
+        await showNewlyUnlockedPopup({
+          classes: rpgState.newly_unlocked_classes,
+          skills: rpgState.newly_unlocked_skills,
+          gender: effectiveGender
+        });
+      }
+
+      if (!curGender && !Swal.isVisible() && document.body.contains(subView)) {
+        await openGenderSelectModal(true);
+        return;
+      }
+
+      if (!tcgProfile.starter_claimed && !Swal.isVisible() && document.body.contains(subView)) {
+        await openStarterDeckSelectModal();
+      }
+    })();
   } catch (err) {
     containerEl.innerHTML = `<div class="tcg-immersive-shell"><div class="dungeon-panel" style="margin:auto;"><p style="color:#ef4444;">Error: ${err.message}</p></div></div>`;
   }

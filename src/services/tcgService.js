@@ -3,13 +3,13 @@ import { supabase } from '../lib/supabaseClient.js';
 export async function getTcgBundle(userId) {
   try { await supabase.rpc('rpc_mw_refresh_stamina'); } catch (e) {}
 
-  let [profRes, cardsRes, ownRes, decksRes, dunRes, clsRes] = await Promise.all([
+  let [profRes, cardsRes, ownRes, decksRes, dunRes, rpgRes] = await Promise.all([
     supabase.from('tcg_player_profiles').select('*').eq('user_id', userId).maybeSingle(),
     supabase.from('tcg_cards').select('*').order('color', { ascending: true }).order('card_type', { ascending: true }).order('mana_cost', { ascending: true }),
     supabase.from('tcg_user_cards').select('*').eq('user_id', userId).gt('quantity', 0),
     supabase.from('tcg_decks').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
     supabase.from('tcg_dungeons').select('*').order('floor', { ascending: true }),
-    supabase.from('math_world_classes').select('*').order('tier', { ascending: true }).order('base_group', { ascending: true })
+    supabase.rpc('rpc_mw_get_rpg_state')
   ]);
 
   let tcgProfile = profRes.data;
@@ -18,8 +18,11 @@ export async function getTcgBundle(userId) {
     tcgProfile = created || {
       user_id: userId, tcg_level: 1, tcg_exp: 0, title_tcg: 'ผู้ถือสำรับฝึกหัด',
       wins: 0, losses: 0, dungeon_floor: 1, active_deck_id: null, starter_claimed: false,
-      game_coins: 1000, class_code: 'SWORD_1', class_selected: false, game_stamina: 20,
-      weekly_topup_spent: 0, weekly_topup_week: 1, first_topup_claimed: false
+      game_coins: 1000, class_code: null, class_selected: false, game_stamina: 20,
+      weekly_topup_spent: 0, weekly_topup_week: 1, first_topup_claimed: false,
+      stat_atk: 0, stat_def: 0, stat_int: 0, stat_luk: 0, stat_points: 0,
+      discovered_classes: [], discovered_skills: [], equipped_skills: [null, null, null],
+      drop_charm_active: false, elixir_used_today: 0
     };
   }
 
@@ -30,10 +33,41 @@ export async function getTcgBundle(userId) {
   const ownedMap = {};
   (ownRes.data || []).forEach((o) => { ownedMap[o.card_id] = o.quantity; });
 
-  const classes = clsRes.data || [];
+  const rpgState = rpgRes?.data?.status === 'success' ? rpgRes.data : {
+    stats: {
+      atk: Number(tcgProfile.stat_atk || 0),
+      def: Number(tcgProfile.stat_def || 0),
+      int: Number(tcgProfile.stat_int || 0),
+      luk: Number(tcgProfile.stat_luk || 0),
+      points: Number(tcgProfile.stat_points || 0)
+    },
+    equipped_class: null,
+    discovered_classes: [],
+    discovered_classes_count: 0,
+    discovered_skills: [],
+    discovered_skills_count: 0,
+    equipped_skills: [null, null, null],
+    inventory: [],
+    drop_charm_active: Boolean(tcgProfile.drop_charm_active),
+    elixir_used_today: Number(tcgProfile.elixir_used_today || 0),
+    newly_unlocked_classes: [],
+    newly_unlocked_skills: []
+  };
+
+  const classes = rpgState.discovered_classes || [];
   const classMap = {};
   classes.forEach((cl) => { classMap[cl.code] = cl; });
-  const playerClass = classMap[tcgProfile.class_code] || classes[0] || null;
+  const playerClass = rpgState.equipped_class || (tcgProfile.class_selected ? classMap[tcgProfile.class_code] : null) || null;
+
+  const discoveredSkills = rpgState.discovered_skills || [];
+  const skillMap = {};
+  discoveredSkills.forEach((sk) => { skillMap[sk.code] = sk; });
+  const equippedSkillCodes = Array.isArray(rpgState.equipped_skills) ? rpgState.equipped_skills : [null, null, null];
+  const equippedSkills = [0, 1, 2].map((idx) => {
+    const code = equippedSkillCodes[idx];
+    const sk = code ? skillMap[code] : null;
+    return sk && sk.is_stat_eligible ? sk : null;
+  });
 
   return {
     tcgProfile,
@@ -44,7 +78,10 @@ export async function getTcgBundle(userId) {
     dungeons: dunRes.data || [],
     classes,
     classMap,
-    playerClass
+    playerClass,
+    rpgState,
+    skillMap,
+    equippedSkills
   };
 }
 
@@ -55,8 +92,82 @@ export async function setMathWorldCharacterName(name) {
   return data;
 }
 
+export async function setMathWorldGender(gender) {
+  const { data, error } = await supabase.rpc('rpc_mw_set_gender', { p_gender: gender });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export function getClassArtByGender(clsObj, gender) {
+  if (!clsObj) return '';
+  if (gender === 'female' && String(clsObj.pic_url_female || '').trim()) {
+    return clsObj.pic_url_female;
+  }
+  return clsObj.pic_url || '';
+}
+
+// ถ้าใช้ Google Drive ให้นำลิงก์มาเปลี่ยนแทน Path ด้านล่างได้เลยครับ
+export const NOVICE_PORTRAIT_URLS = {
+  male: '/ui/classes/NOVICE_M.png',
+  female: '/ui/classes/NOVICE_F.png'
+};
+
+export function getNoviceArtByGender(gender) {
+  return gender === 'female' ? NOVICE_PORTRAIT_URLS.female : NOVICE_PORTRAIT_URLS.male;
+}
+
 export async function selectMathWorldClass(classCode) {
   const { data, error } = await supabase.rpc('rpc_mw_select_class', { p_class_code: classCode });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') {
+    const err = new Error(data.message);
+    err.code = data.code || '';
+    throw err;
+  }
+  return data;
+}
+
+export async function allocateMwStats({ atk = 0, def = 0, int = 0, luk = 0 }) {
+  const { data, error } = await supabase.rpc('rpc_mw_allocate_stats', {
+    p_atk: Number(atk) || 0,
+    p_def: Number(def) || 0,
+    p_int: Number(int) || 0,
+    p_luk: Number(luk) || 0
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function equipMwSkill(slotIdx, skillCode = null) {
+  const { data, error } = await supabase.rpc('rpc_mw_equip_skill', {
+    p_slot_idx: Number(slotIdx),
+    p_skill_code: skillCode || null
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') {
+    const err = new Error(data.message);
+    err.code = data.code || '';
+    throw err;
+  }
+  return data;
+}
+
+export async function buyMwItem(itemCode, qty = 1) {
+  const { data, error } = await supabase.rpc('rpc_mw_buy_item', {
+    p_item_code: itemCode,
+    p_qty: Number(qty) || 1
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
+export async function useMwItem(itemCode) {
+  const { data, error } = await supabase.rpc('rpc_mw_use_item', {
+    p_item_code: itemCode
+  });
   if (error) throw new Error(error.message);
   if (data.status !== 'success') throw new Error(data.message);
   return data;
@@ -257,6 +368,16 @@ export async function adminSaveTcgDungeon(dungeon) {
 
 export async function adminSaveMathWorldClass(clsRow) {
   const { error } = await supabase.from('math_world_classes').upsert(clsRow, { onConflict: 'code' });
+  if (error) throw error;
+}
+
+export async function adminSaveMwSkill(skillRow) {
+  const { error } = await supabase.from('mw_skills').upsert(skillRow, { onConflict: 'code' });
+  if (error) throw error;
+}
+
+export async function adminSaveMwItem(itemRow) {
+  const { error } = await supabase.from('mw_items').upsert(itemRow, { onConflict: 'code' });
   if (error) throw error;
 }
 

@@ -114,6 +114,18 @@ export async function adminUpdateWeek(newWeek) {
   if (error) throw error;
 }
 
+export async function adminUpdateTermAndYear(termNo, academicYear) {
+  const { error } = await supabase
+    .from('system_settings')
+    .update({
+      term_no: Number(termNo) || 1,
+      academic_year: String(academicYear || '2569').trim(),
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', 1);
+  if (error) throw error;
+}
+
 export async function adminPostNews({ title, amount_display, unit, detail }) {
   const { error } = await supabase.from('news_ticker').insert({ title, amount_display, unit, detail, is_active: true });
   if (error) throw error;

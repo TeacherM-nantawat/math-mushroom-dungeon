@@ -21,6 +21,8 @@ import { applyPlayerDomainEvent, grantPlayerMarksCapped, TARGET_DOMAIN_MARKS } f
 import { renderBossPortraitHtml, openBossInspectModal, renderDungeonTowerScreen } from './tcgDungeonSelect.js';
 import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
 import { playSfx, setBgmTrack } from '../../lib/soundFx.js';
+import { showNewlyUnlockedPopup } from './mathWorldClassView.js';
+import { getClassArtByGender, getNoviceArtByGender } from '../../services/tcgService.js';
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
@@ -32,7 +34,7 @@ const openGraveyardViewerModal = (myGrave = [], oppGrave = [], oppName = 'คู
   openSharedGraveyardModal(myGrave, oppGrave, oppName, initialTab, 'สุสานการ์ด (Graveyard)');
 
 export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onReload }) {
-  const { dungeons, tcgProfile, decks, cardMap, allCards, playerClass } = bundle;
+  const { dungeons, tcgProfile, decks, cardMap, allCards, playerClass, equippedSkills = [] } = bundle;
   const activeDeck = decks.find((d) => d.id === tcgProfile.active_deck_id) || decks[0] || null;
   const playerDisplayName = tcgProfile.character_name || profile?.english_name || profile?.full_name || 'ผู้เล่น';
   const curStamina = Number(tcgProfile.game_stamina ?? 20);
@@ -87,6 +89,35 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
     }
     bDeck = shuffle(bDeck);
 
+    const clsActive = Boolean(tcgProfile.class_selected && playerClass && playerClass.is_stat_eligible !== false);
+    const cb = clsActive ? (playerClass.class_bonus || {}) : {};
+    const activeSkills = (Array.isArray(equippedSkills) ? equippedSkills : []).filter((s) => s && s.is_stat_eligible !== false);
+
+    let skillStartHp = 0;
+    let skillStartAtk = 0;
+    let skillStartMana = 0;
+    let skillStartShield = 0;
+    activeSkills.forEach((sk) => {
+      const ev = sk.effect_value || {};
+      if (sk.effect_code === 'domain_max_hp') skillStartHp += Number(ev.hp || 3);
+      else if (sk.effect_code === 'domain_hp_first_unit_hp') skillStartHp += Number(ev.domain_hp || 2);
+      else if (sk.effect_code === 'tri_force_aura') {
+        skillStartHp += Number(ev.hp || 2);
+        skillStartMana += Number(ev.mana || 1);
+      } else if (sk.effect_code === 'wisdom_treasury') skillStartHp += Number(ev.hp || 2);
+      else if (sk.effect_code === 'harmony_of_math') {
+        skillStartHp += Number(ev.hp || 2);
+        skillStartMana += Number(ev.mana || 1);
+      } else if (sk.effect_code === 'domain_atk') skillStartAtk += Number(ev.atk || 1);
+      else if (sk.effect_code === 'turn1_mana') skillStartMana += Number(ev.mana || 1);
+      else if (sk.effect_code === 'start_shield') skillStartShield += Number(ev.shield || 2);
+    });
+
+    const clsStartHp = clsActive ? Math.max(Number(playerClass?.bonus_hp || 0), Number(cb.domain_max_hp || 0)) : 0;
+    const clsStartAtk = clsActive ? Number(playerClass?.bonus_atk || 0) : 0;
+    const clsStartMana = clsActive ? Number(playerClass?.bonus_start_mana || 0) : 0;
+    const clsStartShield = clsActive ? Number(cb.start_shield || 0) : 0;
+
     const G = {
       turn: 1,
       firstPlayer: Math.random() < 0.5 ? 'player' : 'boss',
@@ -94,8 +125,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       phase: 'Mulligan', // Mulligan -> Draw -> Main -> Battle -> BossTurn
       selectedAttacker: null,
       pendingSpell: null, // { handIdx, card, targetSide: 'ally'|'enemy', isUnitSummon?: boolean }
+      pendingSkill: null, // { skill, dmg }
       lastDrawnUid: null,
       isLogOpen: false,
+      cb,
+      skills: activeSkills,
+      skillUsed: {},
       anim: {
         bannerText: '',
         bossSummonedIdx: -1,
@@ -111,17 +146,24 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       logs: [
         'เตรียมเข้าสู่สนามประลอง! ทอยเหรียญตัดสินสิทธิ์เริ่มก่อนเรียบร้อย',
         ...(dungeon.boss_skill_name ? [`สกิลบอส: ${dungeon.boss_skill_name} — ${dungeon.boss_skill_desc}`] : []),
-        ...(tcgProfile.class_selected && playerClass ? [`เปิดใช้งานคลาส ${playerClass.name}: ${playerClass.pve_summary}`] : [])
+        ...(clsActive ? [`เปิดใช้งานคลาส ${playerClass.name}: ${playerClass.class_bonus_desc || playerClass.pve_summary}`] : []),
+        ...(activeSkills.length > 0 ? [`สกิลที่พกมา (${activeSkills.length}/3): ${activeSkills.map((s) => s.name).join(', ')}`] : [])
       ],
       p: {
-        hp: Number(pDomain.hp) + (tcgProfile.class_selected ? Number(playerClass?.bonus_hp || 0) : 0),
-        maxHp: Number(pDomain.hp) + (tcgProfile.class_selected ? Number(playerClass?.bonus_hp || 0) : 0),
-        atk: Number(pDomain.atk) + (tcgProfile.class_selected ? Number(playerClass?.bonus_atk || 0) : 0),
+        hp: Number(pDomain.hp) + clsStartHp + skillStartHp,
+        maxHp: Number(pDomain.hp) + clsStartHp + skillStartHp,
+        atk: Number(pDomain.atk) + clsStartAtk + skillStartAtk,
+        tempTurnAtk: 0,
         domain: pDomain, domainAttacked: false, marks: 0,
         turnMarks: 0, markCounts: {},
         attacksThisTurn: 0, zeroManaMarkDone: false, lostUnitThisTurn: false,
+        firstUnitPlayed: false,
+        firstSpellPlayed: false,
+        firstDomainAtkDone: false,
+        firstDirectHitReduced: false,
+        tempShield: clsStartShield + skillStartShield,
         reactionShield: 0,
-        mana: tcgProfile.class_selected ? Number(playerClass?.bonus_start_mana || 0) : 0,
+        mana: clsStartMana + skillStartMana,
         deck: pDeck, hand: pDeck.splice(0, 5), field: [], fieldCard: null, graveyard: []
       },
       b: {
@@ -144,6 +186,9 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       G.logs = Array.isArray(resumedState.logs) ? resumedState.logs : G.logs;
       G.p = resumedState.p;
       G.b = resumedState.b;
+      G.cb = resumedState.cb || cb;
+      G.skills = Array.isArray(resumedState.skills) ? resumedState.skills : activeSkills;
+      G.skillUsed = resumedState.skillUsed || {};
     }
 
     preloadTcgDeckImages(
@@ -162,7 +207,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           phase: G.phase,
           logs: (G.logs || []).slice(0, 30),
           p: G.p,
-          b: G.b
+          b: G.b,
+          cb: G.cb,
+          skills: G.skills,
+          skillUsed: G.skillUsed
         },
         {
           turn: G.turn,
@@ -355,7 +403,10 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             phase: G.phase,
             logs: (G.logs || []).slice(0, 30),
             p: G.p,
-            b: G.b
+            b: G.b,
+            cb: G.cb,
+            skills: G.skills,
+            skillUsed: G.skillUsed
           },
           {
             turn: G.turn,
@@ -424,6 +475,9 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
         playSfx(won ? 'victory' : 'defeat');
         if (won) {
+          const statPtsTxt = Number(fin.stat_points_gained || 0) > 0
+            ? `<div style="margin-top:6px; color:#fcd34d;">เลเวลอัป! ได้รับ <b>+${fin.stat_points_gained} Stat Points</b></div>`
+            : '';
           await Swal.fire({
             icon: 'success',
             title: bossDomainDrop ? 'ชัยชนะ & ดรอปแรร์บอส!' : 'ชัยชนะในดันเจี้ยน!',
@@ -432,6 +486,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
                 แมตคอยรางวัล: <b>+${Number(fin.reward_mtc ?? fin.reward_cash ?? 0).toLocaleString()} MTC</b><br>
                 TCG EXP: <b>+${fin.reward_exp}</b> (Lv.${fin.new_level})<br>
                 รวมการ์ดที่ได้รับ: <b>${allRewardCards.length} ใบ</b>
+                ${statPtsTxt}
                 ${deckDropHtml}
                 ${domainJackpotHtml}
                 ${relaxTxt}
@@ -439,6 +494,15 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             confirmButtonText: allRewardCards.length > 0 ? 'เปิดดูการ์ดทั้งหมดที่ได้รับ!' : 'ตกลง',
             confirmButtonColor: '#2dd4bf'
           });
+          const hasUnlocks = (fin.newly_unlocked_classes?.length || 0) > 0 || (fin.newly_unlocked_skills?.length || 0) > 0;
+          if (hasUnlocks) {
+            await showNewlyUnlockedPopup({
+              classes: fin.newly_unlocked_classes || [],
+              skills: fin.newly_unlocked_skills || [],
+              statPointsGained: Number(fin.stat_points_gained || 0),
+              gender: bundle.rpgState?.character_gender || tcgProfile.character_gender || 'male'
+            });
+          }
           if (allRewardCards.length > 0) {
             openInteractivePackModal(allRewardCards, 1, onReload, {
               initialStage: 'summary',
@@ -576,13 +640,69 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       renderBoard();
     };
 
+    const hasSkill = (effectCode) => (G.skills || []).some((s) => s.effect_code === effectCode);
+    const getSkillByEffect = (effectCode) => (G.skills || []).find((s) => s.effect_code === effectCode) || null;
+
+    const applyFirstUnitBonuses = (unitObj) => {
+      if (G.p.firstUnitPlayed) return;
+      G.p.firstUnitPlayed = true;
+      let addAtk = 0;
+      let addHp = Number(G.cb?.first_unit_hp || 0);
+      (G.skills || []).forEach((sk) => {
+        const ev = sk.effect_value || {};
+        if (sk.effect_code === 'first_unit_atk') addAtk += Number(ev.atk || 1);
+        else if (sk.effect_code === 'plunder_gear') addAtk += Number(ev.unit_atk || 1);
+        else if (sk.effect_code === 'domain_hp_first_unit_hp') addHp += Number(ev.unit_hp || 1);
+      });
+      if (addAtk > 0) unitObj.curAtk += addAtk;
+      if (addHp > 0) unitObj.curHp += addHp;
+      if (addAtk > 0 || addHp > 0) {
+        addLog(`โบนัส Unit ตัวแรก: ${unitObj.name} ได้รับ ${addAtk > 0 ? `+${addAtk} ATK ` : ''}${addHp > 0 ? `+${addHp} HP` : ''}`);
+      }
+    };
+
+    const getFirstSpellBonusPower = () => {
+      if (G.p.firstSpellPlayed) return 0;
+      const sk = getSkillByEffect('first_spell_power');
+      return sk ? Number(sk.effect_value?.power || 1) : 0;
+    };
+
+    const triggerFirstSpellBonuses = () => {
+      if (G.p.firstSpellPlayed) return;
+      G.p.firstSpellPlayed = true;
+      const clsHeal = Number(G.cb?.first_spell_heal_domain || 0);
+      const clsMana = Number(G.cb?.first_spell_mana || 0);
+      const clsBossDmg = Number(G.cb?.first_spell_boss_dmg || 0);
+      const manaBlade = getSkillByEffect('first_spell_domain_atk_turn');
+
+      if (clsHeal > 0) {
+        G.p.hp = Math.min(G.p.maxHp, G.p.hp + clsHeal);
+        addLog(`โบนัสคลาส (เวทแรก): ฟื้นฟู +${clsHeal} HP ให้ Domain`);
+      }
+      if (clsMana > 0) {
+        G.p.mana = Math.min(15, G.p.mana + clsMana);
+        addLog(`โบนัสคลาส (เวทแรก): ได้รับ +${clsMana} Mana`);
+      }
+      if (clsBossDmg > 0) {
+        applyBossDamage(clsBossDmg, false);
+        addLog(`โบนัสคลาส (เวทแรก): ยิง ${clsBossDmg} DMG ใส่บอสทันที!`);
+      }
+      if (manaBlade) {
+        const addA = Number(manaBlade.effect_value?.atk || 1);
+        G.p.tempTurnAtk = (G.p.tempTurnAtk || 0) + addA;
+        addLog(`${manaBlade.name}: Domain ได้รับ +${addA} ATK ในเทิร์นนี้!`);
+      }
+    };
+
     const startPlayerTurn = () => {
       G.activeSide = 'player';
       G.pendingSpell = null;
+      G.pendingSkill = null;
       G.selectedAttacker = null;
       const manaAdd = Math.min(10, G.turn);
       const fieldManaBonus = G.p.fieldCard?.effect_type === 'field_mana_boost' ? 1 : 0;
       G.p.mana = Math.min(15, G.p.mana + manaAdd + fieldManaBonus);
+      G.p.tempTurnAtk = 0;
       G.p.domainAttacked = false;
       G.p.turnMarks = 0;
       G.p.markCounts = {};
@@ -591,9 +711,20 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       G.p.lostUnitThisTurn = false;
       G.p.field.forEach((u) => { u.summonedThisTurn = false; u.attacked = false; });
 
-      if (G.turn === 1 && G.firstPlayer === 'boss' && tcgProfile.class_selected && playerClass?.extra_draw_second) {
-        drawCard('player', 1, false);
-        addLog(`${playerClass.name}: เริ่มหลังจั่วเพิ่ม +1 ใบ!`);
+      if (G.turn === 1 && G.firstPlayer === 'boss') {
+        if ((clsActive && playerClass?.extra_draw_second) || Number(G.cb?.go_second_draw || 0) > 0) {
+          drawCard('player', 1, false);
+          addLog(`${playerClass?.name || 'คลาส'}: เริ่มหลังจั่วเพิ่ม +1 ใบ!`);
+        }
+        if (hasSkill('go_second_draw')) {
+          drawCard('player', 1, false);
+          addLog('Quick Footwork: เริ่มหลังเทิร์น 1 จั่วเพิ่ม +1 ใบ!');
+        }
+        const goSecondMana = Number(G.cb?.go_second_mana || 0);
+        if (goSecondMana > 0) {
+          G.p.mana = Math.min(15, G.p.mana + goSecondMana);
+          addLog(`${playerClass?.name || 'คลาส'}: เริ่มหลังเทิร์น 1 ได้รับ +${goSecondMana} Mana!`);
+        }
       }
 
       if (G.p.domain?.effect_type === 'domain_mark_boss_05' && G.p.marks < TARGET_DOMAIN_MARKS) {
@@ -681,6 +812,24 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
 
     const applyPlayerDamage = (rawDmg, isDirectAttack = false) => {
       let dmg = Math.max(0, Number(rawDmg) || 0);
+
+      if (isDirectAttack && dmg > 0 && !G.p.firstDirectHitReduced && hasSkill('first_direct_dmg_reduce')) {
+        const skAegis = getSkillByEffect('first_direct_dmg_reduce');
+        const red = Number(skAegis?.effect_value?.reduce || 2);
+        const beforeD = dmg;
+        dmg = Math.max(1, dmg - red);
+        G.p.firstDirectHitReduced = true;
+        addLog(`${skAegis?.name || 'Aegis Ward'}: ลดดาเมจตีตรงครั้งแรกจาก ${beforeD} เหลือ ${dmg}!`);
+      }
+
+      const tShield = Number(G.p.tempShield || 0);
+      if (tShield > 0 && dmg > 0) {
+        const blockedT = Math.min(tShield, dmg);
+        G.p.tempShield = tShield - blockedT;
+        dmg -= blockedT;
+        addLog(`โล่ป้องกันชั่วคราวดูดซับดาเมจ -${blockedT} หน่วย!`);
+      }
+
       const shield = Number(G.p.reactionShield || 0);
       if (shield > 0 && dmg > 0) {
         const blocked = Math.min(shield, dmg);
@@ -1146,6 +1295,8 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         });
       }
 
+      G.p.tempTurnAtk = 0;
+      G.pendingSkill = null;
       triggerPlayerDomainEvent('leave_main');
       triggerPlayerDomainEvent('end_turn');
       recordPveActionStep(runId, {
@@ -1181,6 +1332,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           summonedThisTurn: true,
           attacked: false
         };
+        applyFirstUnitBonuses(unit);
         G.p.field.push(unit);
         const dmgVal = d.damage || 2;
         const enemyUnit = G.b.field[targetIdx];
@@ -1207,7 +1359,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             }
           }
         } else {
-          const spBonus = tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0;
+          const spBonus = (clsActive ? Number(playerClass?.bonus_spell_dmg || 0) : 0) + getFirstSpellBonusPower();
           const enemyUnit = G.b.field[targetIdx];
           if (enemyUnit) {
             enemyUnit.curHp -= ((d.damage || 4) + spBonus);
@@ -1216,6 +1368,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u));
           G.b.field = G.b.field.filter((u) => u.curHp > 0);
         }
+        triggerFirstSpellBonuses();
         triggerPlayerDomainEvent('cast_spell', {
           isReaction: Boolean(isReaction),
           isInstant: Boolean(isReaction) || /instant|counter|quick/i.test(String(card.spell_timing || '')),
@@ -1268,23 +1421,23 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         G.p.hand.splice(handIdx, 1);
         G.p.graveyard.push(card);
 
+        const spPowerReaction = (clsActive ? Number(playerClass?.bonus_spell_dmg || 0) : 0) + getFirstSpellBonusPower();
         if (eff === 'draw') drawCard('player', d.count || 2, true, false);
         else if (eff === 'gain_mana') G.p.mana = Math.min(15, G.p.mana + (d.mana || 3));
-        else if (eff === 'direct_damage_enemy') applyBossDamage((d.damage || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0), false);
+        else if (eff === 'direct_damage_enemy') applyBossDamage((d.damage || 5) + spPowerReaction, false);
         else if (eff === 'heal_domain') {
-          healPlayerReaction((d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
+          healPlayerReaction((d.heal || 5) + spPowerReaction);
           triggerPlayerDomainEvent('hp_support');
         } else if (eff === 'buff_all_atk') G.p.field.forEach((u) => { u.curAtk += (d.atk || 2); });
         else if (eff === 'buff_all_hp') {
           G.p.field.forEach((u) => { u.curHp += (d.hp || 3); });
           if (G.p.field.length > 0) triggerPlayerDomainEvent('hp_support');
         } else if (eff === 'heal_all_units') {
-          G.p.field.forEach((u) => { u.curHp += (d.heal || 3); });
+          G.p.field.forEach((u) => { u.curHp += (d.heal || 3) + spPowerReaction; });
           if (G.p.field.length > 0) triggerPlayerDomainEvent('hp_support');
         } else if (eff === 'damage_all_enemy_units') {
-          const spBonus = tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0;
           const beforeB = G.b.field.length;
-          G.b.field.forEach((u) => { u.curHp -= ((d.damage || 3) + spBonus); });
+          G.b.field.forEach((u) => { u.curHp -= ((d.damage || 3) + spPowerReaction); });
           G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
           if (G.b.field.length < beforeB) triggerPlayerDomainEvent('kill_enemy_unit');
         } else if (eff === 'add_domain_mark_and_buff') {
@@ -1298,6 +1451,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           drawCard('player', d.count || 2, true, false);
         }
 
+        triggerFirstSpellBonuses();
         if (!eff.startsWith('add_domain_mark')) {
           triggerPlayerDomainEvent('cast_spell', {
             isReaction: true,
@@ -1368,6 +1522,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
           if (G.b.field.length < beforeB) triggerPlayerDomainEvent('kill_enemy_unit');
         }
+        applyFirstUnitBonuses(unit);
         G.p.field.push(unit);
         addLog(`ลง Unit: ${card.name} (${unit.curAtk}/${unit.curHp})`);
         triggerPlayerDomainEvent('summon_unit', { cost: card.mana_cost });
@@ -1403,23 +1558,23 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         G.p.hand.splice(handIdx, 1);
         G.p.graveyard.push(card);
 
+        const spPowerMain = (clsActive ? Number(playerClass?.bonus_spell_dmg || 0) : 0) + getFirstSpellBonusPower();
         if (eff === 'draw') drawCard('player', d.count || 2, true, false);
         else if (eff === 'gain_mana') G.p.mana = Math.min(15, G.p.mana + (d.mana || 3));
-        else if (eff === 'direct_damage_enemy') applyBossDamage((d.damage || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0), false);
+        else if (eff === 'direct_damage_enemy') applyBossDamage((d.damage || 5) + spPowerMain, false);
         else if (eff === 'heal_domain') {
-          healPlayerReaction((d.heal || 5) + (tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0));
+          healPlayerReaction((d.heal || 5) + spPowerMain);
           triggerPlayerDomainEvent('hp_support');
         } else if (eff === 'buff_all_atk') G.p.field.forEach((u) => { u.curAtk += (d.atk || 2); });
         else if (eff === 'buff_all_hp') {
           G.p.field.forEach((u) => { u.curHp += (d.hp || 3); });
           if (G.p.field.length > 0) triggerPlayerDomainEvent('hp_support');
         } else if (eff === 'heal_all_units') {
-          G.p.field.forEach((u) => { u.curHp += (d.heal || 3); });
+          G.p.field.forEach((u) => { u.curHp += (d.heal || 3) + spPowerMain; });
           if (G.p.field.length > 0) triggerPlayerDomainEvent('hp_support');
         } else if (eff === 'damage_all_enemy_units') {
-          const spBonus = tcgProfile.class_selected ? Number(playerClass?.bonus_spell_dmg || 0) : 0;
           const beforeB = G.b.field.length;
-          G.b.field.forEach((u) => { u.curHp -= ((d.damage || 3) + spBonus); });
+          G.b.field.forEach((u) => { u.curHp -= ((d.damage || 3) + spPowerMain); });
           G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u)); G.b.field = G.b.field.filter((u) => u.curHp > 0);
           if (G.b.field.length < beforeB) triggerPlayerDomainEvent('kill_enemy_unit');
         } else if (eff === 'add_domain_mark_and_buff') {
@@ -1433,6 +1588,7 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           drawCard('player', d.count || 2, true, false);
         }
 
+        triggerFirstSpellBonuses();
         if (!eff.startsWith('add_domain_mark')) {
           triggerPlayerDomainEvent('cast_spell', {
             isReaction: false,
@@ -1454,12 +1610,191 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       renderBoard();
     };
 
+    const resolvePendingSkillTarget = async (targetIdx) => {
+      const ps = G.pendingSkill;
+      if (!ps) return;
+      const { skill, dmg, healDomain } = ps;
+      const enemyUnit = G.b.field[targetIdx];
+      if (!enemyUnit) {
+        G.pendingSkill = null;
+        renderBoard();
+        return;
+      }
+
+      playSfx('spell');
+      G.skillUsed[skill.code] = true;
+      enemyUnit.curHp -= dmg;
+      if (enemyUnit.curHp <= 0) triggerPlayerDomainEvent('kill_enemy_unit');
+      G.b.field.filter((u) => u.curHp <= 0).forEach((u) => G.b.graveyard.push(u));
+      G.b.field = G.b.field.filter((u) => u.curHp > 0);
+
+      if (healDomain > 0) {
+        G.p.hp = Math.min(G.p.maxHp, G.p.hp + healDomain);
+        triggerPlayerDomainEvent('hp_support');
+      }
+
+      addLog(`[สกิล] ${skill.name}: ยิง ${dmg} DMG ใส่ ${enemyUnit.name}${healDomain > 0 ? ` และฮีล Domain +${healDomain} HP` : ''}!`);
+      G.pendingSkill = null;
+
+      recordPveActionStep(runId, {
+        floor: dungeon.floor, action: 'active_skill', turn: G.turn,
+        card_code: skill.code, dmg,
+        player_hp: G.p.hp, boss_hp: G.b.hp, player_marks: G.p.marks, mana: G.p.mana
+      });
+      if (G.p.marks >= TARGET_DOMAIN_MARKS) return await endGame(true, `Domain Victory! สะสมครบ ${TARGET_DOMAIN_MARKS} Domain Marks!`);
+      if (G.b.hp <= 0) return await endGame(true, `Combat Victory! โค่น ${G.b.name} สำเร็จ!`);
+      persistPveState();
+      renderBoard();
+    };
+
+    const rollSkillDiceOverlay = async (title, sub) => {
+      playSfx('dice');
+      const pipLayouts = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+      const buildPips = (v) => Array.from({ length: 9 }, (_, i) =>
+        (pipLayouts[v] || [4]).includes(i) ? '<span class="dice-pip"></span>' : '<span></span>'
+      ).join('');
+      G.anim.diceOverlay = { rolling: true, value: 1, tone: '', title, sub };
+      renderBoard();
+      const rollTimer = setInterval(() => {
+        const cube = document.getElementById('boss-dice-cube');
+        if (cube) cube.innerHTML = buildPips(Math.floor(Math.random() * 6) + 1);
+      }, 80);
+      await sleep(900);
+      clearInterval(rollTimer);
+      const dice = Math.floor(Math.random() * 6) + 1;
+      G.anim.diceOverlay = {
+        rolling: false,
+        value: dice,
+        tone: dice >= 4 ? 'heal' : 'draw',
+        title: `ทอยได้แต้ม ${dice}!`,
+        sub: dice >= 4 ? 'ออกแต้มสูง (4-6)!' : 'ออกแต้มต่ำ (1-3)!'
+      };
+      renderBoard();
+      await sleep(1050);
+      G.anim.diceOverlay = null;
+      return dice;
+    };
+
+    const activateEquippedSkill = async (skillCode) => {
+      if (G.phase !== 'Main' || G.ended || G.pendingSpell || G.pendingSkill || G.anim.diceOverlay) return;
+      const sk = (G.skills || []).find((s) => s.code === skillCode && s.skill_type === 'active');
+      if (!sk || G.skillUsed[sk.code]) return;
+
+      const ev = sk.effect_value || {};
+      const ec = sk.effect_code;
+
+      // สกิลที่ต้องเลือกเป้าหมาย Unit ศัตรู
+      if (['active_dmg_enemy_unit', 'active_unit_dmg_heal_domain', 'active_dice_dmg_unit'].includes(ec)) {
+        if (G.b.field.length === 0) {
+          return Swal.fire('ยังไม่มีเป้าหมาย', 'ฝั่งบอสต้องมี Unit บนสนามอย่างน้อย 1 ตัวก่อนครับ', 'info');
+        }
+        let dmg = Number(ev.dmg || 1);
+        const healDomain = Number(ev.heal || 0);
+        if (ec === 'active_dice_dmg_unit') {
+          G.skillUsed[sk.code] = true;
+          const dice = await rollSkillDiceOverlay(sk.name, 'ทอยเต๋า 1-6 (4-6 = ยิง 2 DMG | 1-3 = ยิง 1 DMG)');
+          if (isBattleAborted()) return;
+          dmg = dice >= 4 ? Number(ev.high_dmg || 2) : Number(ev.low_dmg || 1);
+          addLog(`[สกิล] ${sk.name}: ทอยเต๋าได้ [${dice}] ➔ เตรียมยิง ${dmg} DMG!`);
+        }
+        G.pendingSkill = { skill: sk, dmg, healDomain };
+        if (G.b.field.length === 1) {
+          await resolvePendingSkillTarget(0);
+        } else {
+          renderBoard();
+        }
+        return;
+      }
+
+      if (ec === 'active_heal_all_units' && G.p.field.length === 0) {
+        return Swal.fire('ยังไม่มีเป้าหมาย', 'คุณต้องมี Unit บนสนามอย่างน้อย 1 ตัวก่อนครับ', 'info');
+      }
+
+      playSfx('spell');
+      G.skillUsed[sk.code] = true;
+      let dmgDealt = 0;
+
+      if (ec === 'active_gain_mana') {
+        const m = Number(ev.mana || 1);
+        G.p.mana = Math.min(15, G.p.mana + m);
+        addLog(`[สกิล] ${sk.name}: ได้รับ +${m} Mana (${G.p.mana}/15)`);
+      } else if (ec === 'active_heal_domain') {
+        const h = Number(ev.heal || 3);
+        G.p.hp = Math.min(G.p.maxHp, G.p.hp + h);
+        triggerPlayerDomainEvent('hp_support');
+        addLog(`[สกิล] ${sk.name}: ฟื้นฟู +${h} HP ให้ Domain`);
+      } else if (ec === 'active_draw') {
+        const dCnt = Number(ev.draw || 1);
+        drawCard('player', dCnt, true);
+        addLog(`[สกิล] ${sk.name}: จั่วการ์ดเพิ่ม +${dCnt} ใบ`);
+      } else if (ec === 'active_boss_dmg_mana') {
+        const d = Number(ev.dmg || 1);
+        const m = Number(ev.mana || 1);
+        dmgDealt = applyBossDamage(d, false);
+        G.p.mana = Math.min(15, G.p.mana + m);
+        addLog(`[สกิล] ${sk.name}: ยิง ${dmgDealt} DMG ใส่บอส และรับ +${m} Mana!`);
+      } else if (ec === 'active_heal_all_units') {
+        const h = Number(ev.heal || 2);
+        G.p.field.forEach((u) => { u.curHp += h; });
+        triggerPlayerDomainEvent('hp_support');
+        addLog(`[สกิล] ${sk.name}: ฟื้นฟู +${h} HP ให้ Unit ฝ่ายเราทุกตัว`);
+      } else if (ec === 'active_dice_mana') {
+        const dice = await rollSkillDiceOverlay(sk.name, 'ทอยเต๋า 1-6 (4-6 = +2 Mana | 1-3 = +1 Mana)');
+        if (isBattleAborted()) return;
+        const m = dice >= 4 ? Number(ev.high_mana || 2) : Number(ev.low_mana || 1);
+        G.p.mana = Math.min(15, G.p.mana + m);
+        addLog(`[สกิล] ${sk.name}: ทอยได้ [${dice}] ได้รับ +${m} Mana!`);
+      } else if (ec === 'active_draw_and_dmg_unit') {
+        drawCard('player', Number(ev.draw || 1), true);
+        if (G.b.field.length > 0) {
+          G.pendingSkill = { skill: sk, dmg: Number(ev.dmg || 1), healDomain: 0 };
+          if (G.b.field.length === 1) {
+            await resolvePendingSkillTarget(0);
+          } else {
+            renderBoard();
+          }
+          return;
+        }
+        addLog(`[สกิล] ${sk.name}: จั่วการ์ด +1 ใบ`);
+      } else if (ec === 'active_heal_domain_boss_dmg') {
+        const h = Number(ev.heal || 2);
+        const d = Number(ev.dmg || 1);
+        G.p.hp = Math.min(G.p.maxHp, G.p.hp + h);
+        triggerPlayerDomainEvent('hp_support');
+        dmgDealt = applyBossDamage(d, false);
+        addLog(`[สกิล] ${sk.name}: ฮีล Domain +${h} HP และยิง ${dmgDealt} DMG ใส่บอส!`);
+      }
+
+      recordPveActionStep(runId, {
+        floor: dungeon.floor, action: 'active_skill', turn: G.turn,
+        card_code: sk.code, dmg: dmgDealt,
+        player_hp: G.p.hp, boss_hp: G.b.hp, player_marks: G.p.marks, mana: G.p.mana
+      });
+      if (G.p.marks >= TARGET_DOMAIN_MARKS) return await endGame(true, `Domain Victory! สะสมครบ ${TARGET_DOMAIN_MARKS} Domain Marks!`);
+      if (G.b.hp <= 0) return await endGame(true, `Combat Victory! โค่น ${G.b.name} สำเร็จ!`);
+      persistPveState();
+      renderBoard();
+    };
+
     const resolveAttack = async (targetType, targetIdx = 0) => {
       const atkObj = G.selectedAttacker;
       if (!atkObj) return;
       playSfx('attack');
-      const dmg = atkObj.type === 'domain' ? G.p.atk : G.p.field[atkObj.idx].curAtk;
+      let dmg = atkObj.type === 'domain'
+        ? (Number(G.p.atk || 0) + Number(G.p.tempTurnAtk || 0))
+        : G.p.field[atkObj.idx].curAtk;
       const atkName = atkObj.type === 'domain' ? G.p.domain.name : G.p.field[atkObj.idx].name;
+
+      if (atkObj.type === 'domain' && !G.p.firstDomainAtkDone) {
+        G.p.firstDomainAtkDone = true;
+        let firstBonus = Number(G.cb?.first_domain_atk_dmg || 0);
+        const skEdge = getSkillByEffect('first_domain_atk_dmg');
+        if (skEdge) firstBonus += Number(skEdge.effect_value?.dmg || 2);
+        if (firstBonus > 0) {
+          dmg += firstBonus;
+          addLog(`โบนัสโจมตีครั้งแรกของ Domain: +${firstBonus} DMG!`);
+        }
+      }
 
       if (atkObj.type === 'domain') G.p.domainAttacked = true;
       else G.p.field[atkObj.idx].attacked = true;
@@ -1512,16 +1847,17 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       let phaseSub = 'กรุณารอสักครู่...';
       if (G.phase === 'Dice') phaseSub = 'กดปุ่ม "ทอยลูกเต๋า" เพื่อลุ้น Mark';
       else if (G.phase === 'Draw') phaseSub = 'คลิกกองเด็คเพื่อจั่วการ์ด';
+      else if (G.pendingSkill) phaseSub = `เลือก Unit ศัตรูเป้าหมายสำหรับสกิล ${G.pendingSkill.skill.name}`;
       else if (G.pendingSpell) phaseSub = `เลือก Unit เป้าหมายสำหรับ ${G.pendingSpell.card.name}`;
       else if (G.selectedAttacker) phaseSub = 'เลือกเป้าหมายการโจมตี (ฝั่งบอส)';
-      else if (G.phase === 'Main') phaseSub = 'ลงการ์ดบนมือ หรือกดเข้า Battle';
+      else if (G.phase === 'Main') phaseSub = 'ลงการ์ด ใช้สกิล หรือกดเข้า Battle';
       else if (G.phase === 'Battle') phaseSub = canAttackPhase ? 'แตะการ์ดที่มีดาบ แล้วเลือกเป้าหมาย' : 'รอบ 1 คนเริ่มก่อนยังตีไม่ได้';
       else if (G.anim.bannerText) phaseSub = G.anim.bannerText;
 
       const renderUnitSlot = (u, i, isBossSide) => renderSharedArenaUnitSlotHtml(u, i, {
         isOppSide: isBossSide,
         isAtkTarget: Boolean(G.selectedAttacker),
-        isSpellTarget: isBossSide ? G.pendingSpell?.targetSide === 'enemy' : G.pendingSpell?.targetSide === 'ally',
+        isSpellTarget: isBossSide ? (G.pendingSpell?.targetSide === 'enemy' || Boolean(G.pendingSkill)) : G.pendingSpell?.targetSide === 'ally',
         isSummonNew: isBossSide && G.anim.bossSummonedIdx === i,
         isOppAttacking: isBossSide && G.anim.attackerKey === `b_u_${i}`,
         ready: !isBossSide && canAttackPhase && !u?.summonedThisTurn && !u?.attacked,
@@ -1542,6 +1878,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             ${iconHtml('dices', 15)} ทอยลูกเต๋าเลย!
           </button>
         </div>
+      ` : (G.pendingSkill ? `
+        <div class="spell-target-banner">
+          ${iconHtml('zap', 16)}
+          <span>กำลังใช้สกิล <b>${escapeHtml(G.pendingSkill.skill.name)}</b> (ยิง ${G.pendingSkill.dmg} DMG) — คลิกเลือก Unit ศัตรูที่มีกรอบสีม่วง!</span>
+          <button type="button" class="btn-ghost" style="padding:3px 10px; font-size:0.74rem;" id="btn-cancel-skill">ยกเลิก</button>
+        </div>
       ` : (G.pendingSpell ? `
         <div class="spell-target-banner">
           ${iconHtml('wand-sparkles', 16)}
@@ -1556,9 +1898,30 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         </div>
       ` : (G.phase === 'BossTurn' && G.anim.bannerText ? `
         <div class="boss-turn-banner">${iconHtml('flame', 15)} <span>${escapeHtml(G.anim.bannerText)}</span></div>
-      ` : '')));
+      ` : ''))));
+
+      const activeSkButtonsHtml = (G.skills || [])
+        .filter((s) => s.skill_type === 'active')
+        .map((s) => {
+          const used = Boolean(G.skillUsed?.[s.code]);
+          const canClick = !used && G.phase === 'Main' && !G.pendingSpell && !G.pendingSkill && !G.anim.diceOverlay;
+          return `
+            <button type="button" class="${canClick ? 'btn-gold' : 'btn-ghost'} arena-theme-btn"
+                    style="padding:5px 8px; font-size:0.68rem; ${used ? 'opacity:0.45;' : ''}"
+                    ${!canClick ? 'disabled' : ''} data-use-skill="${escapeAttr(s.code)}"
+                    title="${escapeAttr(s.description)}">
+              ${iconHtml('zap', 13)} <span>${escapeHtml(s.name)} ${used ? '(ใช้แล้ว)' : ''}</span>
+            </button>
+          `;
+        }).join('');
 
       const sideRightHtml = `
+        ${(clsActive || (G.skills || []).length > 0) ? `
+          <button type="button" class="btn-ghost arena-theme-btn" id="btn-view-rpg-buffs" style="padding:4px 8px; font-size:0.68rem;" title="ดูบัฟคลาสและสกิลที่พกมา">
+            ${iconHtml('shield', 13)} <span>บัฟ/สกิล (${(G.skills || []).length})</span>
+          </button>
+        ` : ''}
+        ${activeSkButtonsHtml}
         ${G.selectedAttacker ? `
           <button type="button" class="btn-ghost arena-theme-btn" id="btn-cancel-atk">
             ${iconHtml('rotate-ccw', 15)} <span>ยกเลิกเป้า</span>
@@ -1574,12 +1937,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
             ${iconHtml('layers', 15)} <span>จั่วการ์ด</span>
           </button>
         ` : ''}
-        ${G.phase === 'Main' && !G.pendingSpell ? `
+        ${G.phase === 'Main' && !G.pendingSpell && !G.pendingSkill ? `
           <button type="button" class="btn-arcane arena-theme-btn" id="btn-to-battle">
             ${iconHtml('swords', 15)} <span>เข้า Battle</span>
           </button>
         ` : ''}
-        ${(G.phase === 'Main' || G.phase === 'Battle') && !G.pendingSpell ? `
+        ${(G.phase === 'Main' || G.phase === 'Battle') && !G.pendingSpell && !G.pendingSkill ? `
           <button type="button" class="tavern-endturn-orb" id="btn-end-turn" title="จบเทิร์น">
             ${iconHtml('skip-forward', 16)}
             <span>END<br>TURN</span>
@@ -1611,14 +1974,14 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
           domain: G.p.domain,
           hp: G.p.hp,
           maxHp: G.p.maxHp,
-          atk: G.p.atk,
+          atk: Number(G.p.atk || 0) + Number(G.p.tempTurnAtk || 0),
           mana: G.p.mana,
           deckCount: G.p.deck.length,
           graveCount: G.p.graveyard.length,
           handCount: G.p.hand.length,
           headerHtml: `${escapeHtml(playerDisplayName)} <span style="color:var(--arcane-gold-light);">(${escapeHtml(G.p.domain.name)})</span>`,
           lvBadgeText: `Lv.${tcgProfile.tcg_level}`,
-          markLineHtml: `${iconHtml('sparkles', 12)} Domain Mark <b>${G.p.marks} / ${TARGET_DOMAIN_MARKS}</b> &bull; รอบ ${G.turn}`,
+          markLineHtml: `${iconHtml('sparkles', 12)} Domain Mark <b>${G.p.marks} / ${TARGET_DOMAIN_MARKS}</b> &bull; รอบ ${G.turn}${(Number(G.p.tempShield || 0) + Number(G.p.reactionShield || 0)) > 0 ? ` &bull; <b style="color:#5eead4;">โล่ ${Number(G.p.tempShield || 0) + Number(G.p.reactionShield || 0)}</b>` : ''}`,
           isDomHit: G.anim.hitFlashKey === 'p_dom',
           hasDomDmg: G.anim.dmgKey === 'p_dom',
           dmgText: G.anim.dmgText || '',
@@ -1728,6 +2091,57 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         document.getElementById('btn-side-draw')?.addEventListener('click', performPlayerDraw);
       }
 
+      document.getElementById('btn-view-rpg-buffs')?.addEventListener('click', () => {
+        const curG = bundle.rpgState?.character_gender || tcgProfile.character_gender || 'male';
+        const clsRawPic = clsActive ? getClassArtByGender(playerClass, curG) : getNoviceArtByGender(curG);
+        const clsUrl = normalizeCardArtUrl(clsRawPic);
+        const clsFb = getCardArtFallbackUrl(clsRawPic);
+        const clsBlock = clsActive
+          ? `<div style="background:rgba(245,158,11,0.12); border:1px solid #fcd34d; border-radius:10px; padding:8px 10px; margin-bottom:8px; text-align:left; display:flex; align-items:center; gap:10px;">
+               ${clsUrl ? `<img src="${escapeAttr(clsUrl)}" data-fb="${escapeAttr(clsFb)}" referrerpolicy="no-referrer" style="width:46px; height:46px; border-radius:8px; object-fit:cover; flex-shrink:0;" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />` : ''}
+               <div>
+                 <b style="color:#fcd34d;">คลาส: ${escapeHtml(playerClass.name)}</b>
+                 <div style="font-size:0.76rem; color:#fef08a; margin-top:2px;">${escapeHtml(playerClass.class_bonus_desc || playerClass.pve_summary || '-')}</div>
+               </div>
+             </div>`
+          : `<div style="background:rgba(148,163,184,0.1); border:1px solid rgba(148,163,184,0.3); border-radius:10px; padding:8px 10px; margin-bottom:8px; text-align:left; display:flex; align-items:center; gap:10px;">
+               ${clsUrl ? `<img src="${escapeAttr(clsUrl)}" data-fb="${escapeAttr(clsFb)}" referrerpolicy="no-referrer" style="width:44px; height:44px; border-radius:8px; object-fit:cover; flex-shrink:0;" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />` : ''}
+               <div style="font-size:0.78rem; color:#e2e8f0;">คลาสปัจจุบัน: <b>Novice (นักผจญภัยฝึกหัด)</b></div>
+             </div>`;
+        const skBlock = (G.skills || []).length > 0
+          ? (G.skills || []).map((s) => {
+              const sUrl = normalizeCardArtUrl(s.pic_url);
+              const sFb = getCardArtFallbackUrl(s.pic_url);
+              return `
+                <div style="background:rgba(45,212,191,0.1); border:1px solid rgba(45,212,191,0.35); border-radius:10px; padding:7px 10px; text-align:left; display:flex; align-items:center; gap:9px;">
+                  ${sUrl ? `<img src="${escapeAttr(sUrl)}" data-fb="${escapeAttr(sFb)}" referrerpolicy="no-referrer" style="width:40px; height:40px; border-radius:8px; object-fit:cover; flex-shrink:0;" onerror="if(this.dataset.fb&&this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';}" />` : ''}
+                  <div style="min-width:0; flex:1;">
+                    <b style="color:#fff; font-size:0.82rem;">${escapeHtml(s.name)}</b>
+                    <span class="badge-arcane ${s.skill_type === 'active' ? 'badge-gold' : 'badge-cyan'}" style="font-size:0.62rem; margin-left:6px;">
+                      ${s.skill_type === 'active' ? (G.skillUsed?.[s.code] ? 'Active (ใช้แล้ว)' : 'Active (พร้อมใช้)') : 'Passive'}
+                    </span>
+                    <div style="font-size:0.73rem; color:#cbd5e1; margin-top:2px;">${escapeHtml(s.description)}</div>
+                  </div>
+                </div>
+              `;
+            }).join('')
+          : '<div style="font-size:0.78rem; color:var(--text-muted);">ไม่ได้ติดตั้งสกิล</div>';
+        Swal.fire({
+          title: 'โบนัสคลาส & สกิลที่กำลังทำงาน',
+          html: `${clsBlock}<div style="display:grid; gap:6px;">${skBlock}</div>`,
+          confirmButtonText: 'ปิด',
+          confirmButtonColor: '#2dd4bf'
+        });
+      });
+
+      containerEl.querySelectorAll('[data-use-skill]').forEach((b) => {
+        b.onclick = () => activateEquippedSkill(b.dataset.useSkill);
+      });
+
+      if (document.getElementById('btn-cancel-skill')) {
+        document.getElementById('btn-cancel-skill').onclick = () => { G.pendingSkill = null; renderBoard(); };
+      }
+
       if (document.getElementById('btn-cancel-spell')) {
         document.getElementById('btn-cancel-spell').onclick = () => { G.pendingSpell = null; renderBoard(); };
       }
@@ -1803,8 +2217,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         });
       }
 
-      // เลือกเป้าหมายให้ Spell หรือ Unit ที่รอเลือกเป้า
-      if (G.pendingSpell) {
+      // เลือกเป้าหมายให้ Skill / Spell หรือ Unit ที่รอเลือกเป้า
+      if (G.pendingSkill) {
+        containerEl.querySelectorAll('[data-hit-boss-unit]').forEach((el) => {
+          el.onclick = () => resolvePendingSkillTarget(Number(el.dataset.hitBossUnit));
+        });
+      } else if (G.pendingSpell) {
         if (G.pendingSpell.targetSide === 'ally') {
           containerEl.querySelectorAll('[data-atk-unit]').forEach((el) => {
             el.onclick = () => resolvePendingSpellTarget(Number(el.dataset.atkUnit));

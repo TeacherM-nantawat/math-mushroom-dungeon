@@ -3,7 +3,7 @@ import Swal from 'sweetalert2';
 import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import {
   adminRunWeeklySettlement, adminCloseTerm, adminStartNewSeason,
-  adminGetAcademicArchives, adminGetWeeklyHistory
+  adminGetAcademicArchives, adminGetWeeklyHistory, adminUpdateTermAndYear
 } from '../../services/adminService.js';
 import { exportDataToCsv } from '../../services/csvService.js';
 import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
@@ -34,6 +34,9 @@ export function renderAdminWeeklyTab(containerEl, bundle, reloadAdmin) {
                 ${iconHtml('graduation-cap', 20)} ภาคเรียนที่ ${Number(curTerm)}/${escapeHtml(curYear)}
               </h3>
               <span class="badge-arcane ${termClosed ? 'badge-danger' : 'badge-cyan'}">${termClosed ? 'ปิดภาคเรียนแล้ว' : 'กำลังเปิดภาคเรียน'}</span>
+              <button type="button" class="btn-ghost" id="btn-adm-edit-term" style="padding:3px 10px; font-size:0.72rem;">
+                ${iconHtml('pencil', 12)} แก้ไขเทอม/ปี
+              </button>
             </div>
             <p style="font-size:0.78rem; color:var(--text-secondary); margin-top:4px;">
               ปุ่มปิดภาคเรียนจะคืนเงินฝากประจำ (+4%) & กองทุนบำนาญทั้งหมด และเก็บ Snapshot ถาวรไว้ในคลังประวัติก่อนเริ่มเทอม/ปีการศึกษาใหม่
@@ -96,6 +99,37 @@ export function renderAdminWeeklyTab(containerEl, bundle, reloadAdmin) {
     </div>
   `;
   refreshIcons();
+
+  document.getElementById('btn-adm-edit-term').onclick = async () => {
+    const r = await Swal.fire({
+      title: 'แก้ไขภาคเรียน / ปีการศึกษา',
+      html: `
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; text-align:left; font-size:0.82rem;">
+          <div>
+            <label>ภาคเรียนที่</label>
+            <select id="et-term" class="dungeon-input">
+              <option value="1" ${Number(curTerm) === 1 ? 'selected' : ''}>เทอม 1</option>
+              <option value="2" ${Number(curTerm) === 2 ? 'selected' : ''}>เทอม 2</option>
+            </select>
+          </div>
+          <div>
+            <label>ปีการศึกษา</label>
+            <input type="text" id="et-year" class="dungeon-input font-num" value="${escapeAttr(curYear)}" />
+          </div>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: 'บันทึก',
+      preConfirm: () => {
+        const yr = document.getElementById('et-year').value.trim();
+        if (!yr) { Swal.showValidationMessage('กรุณากรอกปีการศึกษา'); return false; }
+        return { termNo: document.getElementById('et-term').value, academicYear: yr };
+      }
+    });
+    if (r.isConfirmed) {
+      await runAdminCall(() => adminUpdateTermAndYear(r.value.termNo, r.value.academicYear), reloadAdmin);
+    }
+  };
 
   document.getElementById('btn-force-weekly').onclick = async () => {
     const c = await Swal.fire({

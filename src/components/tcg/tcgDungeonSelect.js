@@ -155,7 +155,8 @@ export async function renderDungeonTowerScreen(containerEl, { bundle, activeDeck
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;" class="font-num">
             <span class="badge-arcane badge-gold">${iconHtml('flame', 13)} Stamina ${curStamina}/20</span>
-            <span class="badge-arcane badge-cyan">คลาส: ${tcgProfile.class_selected && playerClass ? escapeHtml(playerClass.name) : 'ยังไม่เลือก'}</span>
+            <span class="badge-arcane badge-cyan">คลาส: ${tcgProfile.class_selected && playerClass ? escapeHtml(playerClass.name) : 'Novice'}</span>
+            ${bundle.rpgState?.drop_charm_active ? `<span class="badge-arcane badge-violet">${iconHtml('sparkles', 13)} เครื่องรางล่าบอส +2%</span>` : ''}
           </div>
         </div>
 

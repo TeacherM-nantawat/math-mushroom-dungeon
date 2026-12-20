@@ -45,11 +45,23 @@ export function renderCardMiniHtml(card, extraFooter = '') {
   `;
 }
 
-export function renderTcgGachaPane(containerEl, { rpg, tcgProfile = {}, classInfo = null, onReload }) {
+export function renderTcgGachaPane(containerEl, { rpg, tcgProfile = {}, classInfo = null, bundle = null, onReload }) {
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
   const coins = Number(tcgProfile.game_coins || 0);
-  const discPct = Number(classInfo?.pack_discount_pct || 0);
-  const luckBoost = Number(classInfo?.bonus_luck_pct || 0);
+  const clsOk = Boolean(tcgProfile.class_selected && classInfo && classInfo.is_stat_eligible !== false);
+  const eqSkills = Array.isArray(bundle?.equippedSkills) ? bundle.equippedSkills.filter(Boolean) : [];
+
+  let skillDisc = 0;
+  let skillLuck = 0;
+  eqSkills.forEach((sk) => {
+    const ev = sk.effect_value || {};
+    if (sk.effect_code === 'pack_discount' || sk.effect_code === 'wisdom_treasury') skillDisc += Number(ev.discount_pct || 0);
+    if (sk.effect_code === 'luck_and_mtc') skillLuck += Number(ev.drop_pct || 0);
+  });
+
+  const rawDisc = (clsOk ? Number(classInfo?.pack_discount_pct || 0) : 0) + skillDisc;
+  const discPct = Math.min(20, Math.max(0, rawDisc));
+  const luckBoost = (clsOk ? Number(classInfo?.bonus_luck_pct || 0) : 0) + skillLuck;
   const p1Price = Math.round(1000 * (1 - discPct / 100));
   const p5Price = Math.round(4500 * (1 - discPct / 100));
 
@@ -65,7 +77,7 @@ export function renderTcgGachaPane(containerEl, { rpg, tcgProfile = {}, classInf
       <h3 style="color:#fff; font-size:1.25rem; margin-bottom:4px;">สุ่มซองการ์ด Core Set 1.0</h3>
       <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:14px;">
         1 ซอง บรรจุการ์ด 5 ใบ (ใบที่ 5 การันตีระดับ R ขึ้นไปเสมอ!) &bull; แมตคอยของคุณ: <b class="font-num" style="color:var(--spore-cyan);">${fmt(coins)} MTC</b>
-        ${discPct > 0 ? `<br><span class="badge-arcane badge-gold" style="margin-top:4px;">ส่วนลดคลาส ${escapeHtml(classInfo.name)}: ลด ${discPct}%</span>` : ''}
+        ${discPct > 0 ? `<br><span class="badge-arcane badge-gold" style="margin-top:4px;">ส่วนลดพิเศษ (คลาส &amp; สกิล): ลด ${discPct}%</span>` : ''}
       </p>
 
       <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap; max-width:480px; margin:0 auto 18px;">
