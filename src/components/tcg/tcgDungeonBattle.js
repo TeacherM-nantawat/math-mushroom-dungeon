@@ -20,6 +20,7 @@ import {
 import { applyPlayerDomainEvent, grantPlayerMarksCapped, TARGET_DOMAIN_MARKS } from './tcgCardEffects.js';
 import { renderBossPortraitHtml, openBossInspectModal, renderDungeonTowerScreen } from './tcgDungeonSelect.js';
 import { escapeHtml, escapeAttr } from '../../lib/sanitize.js';
+import { runSpotlightTour, destroySpotlightTour } from '../../lib/spotlightTour.js';
 import { playSfx, setBgmTrack } from '../../lib/soundFx.js';
 import { showNewlyUnlockedPopup } from './mathWorldClassView.js';
 import { getClassArtByGender, getNoviceArtByGender } from '../../services/tcgService.js';
@@ -42,7 +43,12 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
   const renderTowerList = () => renderDungeonTowerScreen(containerEl, {
     bundle,
     activeDeck,
-    onStartBattle: launchPveBattle
+    onStartBattle: launchPveBattle,
+    onStartTutorial: () => launchTutorialPveBattle(containerEl, {
+      bundle,
+      profile,
+      onDone: () => renderTowerList()
+    })
   });
 
   const launchPveBattle = async (runId, dungeon, resumedState = null) => {
@@ -2272,4 +2278,436 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
   };
 
   renderTowerList();
+}
+
+export async function launchTutorialPveBattle(containerEl, { bundle = {}, profile = {}, mode = 'combat', onDone = () => {} } = {}) {
+  const isDomainDrill = mode === 'domain';
+  const { tcgProfile = {}, decks = [], cardMap = {}, allCards = [] } = bundle;
+  const activeDeck = decks.find((d) => d.id === tcgProfile.active_deck_id) || decks[0] || null;
+  const playerDisplayName = tcgProfile.character_name || profile?.english_name || profile?.full_name || 'ผู้เล่น';
+  const cardArtByCode = (code) => allCards.find((c) => c.card_code === code)?.art_url || '';
+  // สามารถนำลิงก์ Google Drive หรือ Path รูปภาพมาวางทับตรงนี้ได้เลยครับ (ถ้าปล่อยใช้ cardArtByCode จะดึงรูปการ์ดจริงในเกมมาแสดงให้อัตโนมัติ)
+  const TUTORIAL_CARD_ART_URLS = {
+    'TUT-DOM': cardArtByCode('DM-Y01'),
+    'TUT-U1': cardArtByCode('UN-Y01'),  // นักรบฝึกหัด
+    'TUT-SP1': cardArtByCode('SP-Y02'), // ศรเวทคณิตศาสตร์
+    'TUT-U2': cardArtByCode('UN-R02'),  // อัศวินเรขาคณิต
+    'TUT-SP2': cardArtByCode('SP-R02'), // พรฟื้นพลัง
+    'TUT-U3': cardArtByCode('UN-R01'),  // โกเล็มฝึกหัด
+    'TUT-D1': cardArtByCode('UN-Y02'),  // ผู้กล้าสมการ
+    'TUT-D2': cardArtByCode('UN-B04'),  // จอมเวทฝึกหัด
+    'TUT-D3': cardArtByCode('UN-B02')   // นักปราชญ์ฝึกหัด
+  };
+
+  const fallbackDom = allCards.find((c) => c.card_type === 'Domain Character' && !String(c.card_code || '').startsWith('DM-BS')) || {
+    id: 'tut_dom',
+    card_code: 'TUT-DOM',
+    name: 'ผู้พิทักษ์ฝึกหัด',
+    card_type: 'Domain Character',
+    color: 'Yellow',
+    rarity: 'C',
+    mana_cost: 0,
+    atk: 3,
+    hp: 30,
+    effect_type: 'domain_mark_spell',
+    domain_victory_text: 'ร่ายเวท Spell หรือลด HP บอสเหลือ 0',
+    description: 'ตัวละครหลักสำหรับโหมดฝึกหัด',
+    art_url: TUTORIAL_CARD_ART_URLS['TUT-DOM']
+  };
+  const pDomain = activeDeck && cardMap[activeDeck.domain_card_id] ? { ...cardMap[activeDeck.domain_card_id] } : { ...fallbackDom };
+
+  const tutDeckCards = [
+    { id: 'tut_u1', card_code: 'TUT-U1', name: 'นักรบฝึกหัด', card_type: 'Unit', color: pDomain.color || 'Yellow', rarity: 'C', mana_cost: 1, atk: 2, hp: 3, effect_type: 'none', description: 'Unit เริ่มต้นค่าร่าย 1 สำหรับฝึกโจมตี', art_url: TUTORIAL_CARD_ART_URLS['TUT-U1'], uid: 'tut_u1' },
+    { id: 'tut_sp1', card_code: 'TUT-SP1', name: 'ศรเวทคณิตศาสตร์', card_type: 'Spell', color: pDomain.color || 'Yellow', rarity: 'UC', mana_cost: 1, atk: 0, hp: 0, spell_timing: 'Normal', effect_type: 'damage_enemy_unit', effect_data: { damage: 4 }, description: 'ยิง 4 DMG ใส่ Unit ศัตรู 1 ตัว', art_url: TUTORIAL_CARD_ART_URLS['TUT-SP1'], uid: 'tut_sp1' },
+    { id: 'tut_u2', card_code: 'TUT-U2', name: 'อัศวินเรขาคณิต', card_type: 'Unit', color: pDomain.color || 'Yellow', rarity: 'C', mana_cost: 2, atk: 3, hp: 4, effect_type: 'none', description: 'Unit พลังสมดุล', art_url: TUTORIAL_CARD_ART_URLS['TUT-U2'], uid: 'tut_u2' },
+    { id: 'tut_sp2', card_code: 'TUT-SP2', name: 'พรฟื้นพลัง', card_type: 'Spell', color: pDomain.color || 'Yellow', rarity: 'C', mana_cost: 1, atk: 0, hp: 0, spell_timing: 'Instant', effect_type: 'heal_domain', effect_data: { heal: 3 }, description: '(Instant) ฟื้นฟู +3 HP ให้ Domain', art_url: TUTORIAL_CARD_ART_URLS['TUT-SP2'], uid: 'tut_sp2' },
+    { id: 'tut_u3', card_code: 'TUT-U3', name: 'โกเล็มฝึกหัด', card_type: 'Unit', color: pDomain.color || 'Yellow', rarity: 'C', mana_cost: 2, atk: 2, hp: 5, effect_type: 'none', description: 'Unit สายป้องกัน', art_url: TUTORIAL_CARD_ART_URLS['TUT-U3'], uid: 'tut_u3' }
+  ];
+  const tutDeck = [
+    { id: 'tut_d1', card_code: 'TUT-D1', name: 'ผู้กล้าสมการ', card_type: 'Unit', color: pDomain.color || 'Yellow', rarity: 'C', mana_cost: 1, atk: 2, hp: 2, effect_type: 'none', description: 'การ์ดจั่วรอบที่ 1', art_url: TUTORIAL_CARD_ART_URLS['TUT-D1'], uid: 'tut_d1' },
+    { id: 'tut_d2', card_code: 'TUT-D2', name: 'จอมเวทฝึกหัด', card_type: 'Unit', color: pDomain.color || 'Yellow', rarity: 'C', mana_cost: 2, atk: 3, hp: 3, effect_type: 'none', description: 'การ์ดจั่วรอบที่ 2', art_url: TUTORIAL_CARD_ART_URLS['TUT-D2'], uid: 'tut_d2' },
+    { id: 'tut_d3', card_code: 'TUT-D3', name: 'นักปราชญ์ฝึกหัด', card_type: 'Unit', color: pDomain.color || 'Yellow', rarity: 'C', mana_cost: 1, atk: 2, hp: 2, effect_type: 'none', description: 'การ์ดสำรอง', art_url: TUTORIAL_CARD_ART_URLS['TUT-D3'], uid: 'tut_d3' }
+  ];
+
+  const tutDungeon = {
+    floor: 1,
+    name: 'ลานฝึกซ้อมคณิตศาสตร์',
+    boss_name: 'สไลม์ฝึกหัด',
+    boss_color: 'Yellow',
+    difficulty: 'ฝึกหัด',
+    boss_atk: 1,
+    boss_hp: 5,
+    boss_art_url: '/ui/slime-token.png',
+    boss_skill_name: 'โหมดฝึกสอน',
+    boss_skill_desc: 'ด่านจำลองสำหรับเรียนรู้กติกา ไม่เสีย Stamina'
+  };
+
+  document.body.classList.add('tcg-in-battle');
+  setBgmTrack('battle');
+
+  const domainDrillHand = [
+    { id: 'tut_dm_sp', card_code: 'TUT-DM-SP', name: 'เวทเร่งพลัง Domain', card_type: 'Spell', color: pDomain.color || 'Yellow', rarity: 'SR', mana_cost: 1, atk: 0, hp: 0, spell_timing: 'Normal', effect_type: 'add_domain_mark_and_draw', effect_data: { marks: 1, count: 1 }, description: 'ได้รับ +1 Domain Mark ทันที และจั่วการ์ด 1 ใบ', art_url: TUTORIAL_CARD_ART_URLS['TUT-SP1'], uid: 'tut_dm_sp' },
+    { id: 'tut_dm_u2', card_code: 'TUT-U2', name: 'อัศวินเรขาคณิต', card_type: 'Unit', color: pDomain.color || 'Yellow', rarity: 'C', mana_cost: 2, atk: 3, hp: 4, effect_type: 'none', description: 'Unit พลังสมดุล', art_url: TUTORIAL_CARD_ART_URLS['TUT-U2'], uid: 'tut_dm_u2' }
+  ];
+  const domainDrillField = [
+    { id: 'tut_dm_u1', card_code: 'TUT-U1', name: 'นักรบทำลายล้าง', card_type: 'Unit', color: pDomain.color || 'Yellow', rarity: 'R', mana_cost: 2, atk: 4, hp: 4, curAtk: 4, curHp: 4, summonedThisTurn: false, attacked: false, effect_type: 'none', description: 'โจมตีแรง ≥4 หน่วยเพื่อเก็บ +1 Domain Mark!', art_url: TUTORIAL_CARD_ART_URLS['TUT-U1'], uid: 'tut_dm_u1' }
+  ];
+
+  const G = {
+    turn: isDomainDrill ? 3 : 1,
+    firstPlayer: 'player',
+    activeSide: 'player',
+    phase: isDomainDrill ? 'Main' : 'Draw',
+    selectedAttacker: null,
+    pendingSpell: null,
+    lastDrawnUid: null,
+    isLogOpen: false,
+    anim: { bannerText: '', bossSummonedIdx: -1, attackerKey: '', hitFlashKey: '', dmgKey: '', dmgText: '', isDrawingFly: false, reactionPrompt: '', diceOverlay: null },
+    logs: [isDomainDrill ? '[โหมดฝึก Domain Victory] สะสม Domain Mark อีก 2 หน่วยให้ครบ 7/7!' : '[โหมดฝึกหัด] ยินดีต้อนรับสู่สนามประลอง! ทำตามแสงสีทองทีละขั้นตอนเลยครับ'],
+    p: {
+      hp: 30, maxHp: 30, atk: Math.max(3, Number(pDomain.atk || 3)),
+      domain: { ...pDomain, atk: Math.max(3, Number(pDomain.atk || 3)) },
+      domainAttacked: false,
+      marks: isDomainDrill ? 5 : 0,
+      mana: isDomainDrill ? 5 : 1,
+      deck: tutDeck,
+      hand: isDomainDrill ? domainDrillHand : tutDeckCards,
+      field: isDomainDrill ? domainDrillField : [],
+      fieldCard: null, graveyard: []
+    },
+    b: {
+      hp: isDomainDrill ? 25 : 5,
+      maxHp: isDomainDrill ? 25 : 5,
+      atk: 1,
+      name: 'สไลม์ฝึกหัด',
+      mana: 1,
+      deck: [], hand: [], field: [], fieldCard: null, graveyard: []
+    },
+    ended: false
+  };
+
+  let spotCtrl = null;
+  const finishTutorial = async (completed = true) => {
+    if (G.ended) return;
+    G.ended = true;
+    destroySpotlightTour();
+    document.body.classList.remove('tcg-in-battle');
+    setBgmTrack('mathworld');
+    if (completed) {
+      playSfx('victory');
+      const res = await Swal.fire({
+        icon: 'success',
+        title: isDomainDrill ? 'Domain Victory! (7/7 Marks)' : 'ผ่านด่านฝึกหัดเรียบร้อย!',
+        width: 'min(94vw, 490px)',
+        html: isDomainDrill
+          ? `<div style="text-align:left; font-size:0.82rem; line-height:1.6; color:#e2e8f0;">
+               <b>ยอดเยี่ยมมาก!</b> คุณชนะด้วย <b>Domain Victory (7/7 Marks)</b> แม้บอสจะยังเหลือ HP อยู่ถึง ${G.b.hp} หน่วย!<br>
+               <ul style="padding-left:18px; margin-top:6px;">
+                 <li>แต่ละตัวละคร <b>Domain</b> มีเงื่อนไขเก็บ Mark ต่างกัน (แตะที่รูป Domain เพื่ออ่านได้)</li>
+                 <li><b>เพดานต่อรอบ:</b> รอบ 1–2 สูงสุด 1 Mark/รอบ | รอบ 3+ สูงสุด 2 Marks/รอบ</li>
+                 <li><b>ข้อควรระวัง:</b> หากโดนโจมตีตรงเข้า Domain ≥4 ดาเมจ จะเสีย -1 Mark!</li>
+               </ul>
+             </div>`
+          : `<div style="text-align:left; font-size:0.82rem; line-height:1.6; color:#e2e8f0;">
+               <b>สรุปหัวใจสำคัญที่เพิ่งลองเล่น:</b>
+               <ul style="padding-left:18px; margin-top:6px;">
+                 <li><b>ชนะได้ 2 แบบ:</b> ลด HP คู่แข่งเหลือ <b>0</b> หรือสะสมครบ <b>7 Domain Marks</b></li>
+                 <li><b>รอบที่ 1:</b> ผู้ได้เริ่มก่อนยังโจมตีไม่ได้ (ต้องกด End Turn ก่อน)</li>
+                 <li><b>เวท Instant (สีม่วง):</b> หากเหลือ Mana พอ สามารถร่ายสวนกลับในเทิร์นบอส/คู่แข่งได้!</li>
+               </ul>
+             </div>`,
+        showDenyButton: !isDomainDrill,
+        confirmButtonText: 'พร้อมลุยของจริงแล้ว!',
+        denyButtonText: 'ลองฝึกชนะแบบ Domain (7/7 Marks)',
+        confirmButtonColor: '#2dd4bf',
+        denyButtonColor: '#8b5cf6'
+      });
+      if (res.isDenied && !isDomainDrill) {
+        return launchTutorialPveBattle(containerEl, { bundle, profile, mode: 'domain', onDone });
+      }
+    }
+    onDone();
+  };
+
+  const renderTutBoard = () => {
+    if (G.ended || !document.body.contains(containerEl)) return;
+    const canAttackPhase = G.phase === 'Battle' && !(G.turn === 1 && G.firstPlayer === 'player');
+    const phaseTitle = G.phase === 'Draw' ? 'Draw Phase' : (G.phase === 'Main' ? 'Main Phase' : (G.phase === 'Battle' ? 'Battle Phase' : 'เทิร์นของบอส'));
+    const phaseSub = G.pendingSpell
+      ? `แตะ Unit ศัตรูเป้าหมายสำหรับ ${G.pendingSpell.card.name}`
+      : (G.selectedAttacker ? 'แตะที่บอสสไลม์ฝึกหัดเพื่อโจมตี!' : (G.phase === 'Draw' ? 'คลิกกองเด็คด้านซ้ายเพื่อจั่วการ์ด' : (G.phase === 'Main' ? 'ทำตามแสงนำทางสีทอง' : 'ทำตามแสงนำทางสีทอง')));
+
+    const renderUnitSlot = (u, i, isBossSide) => renderSharedArenaUnitSlotHtml(u, i, {
+      isOppSide: isBossSide,
+      isAtkTarget: Boolean(G.selectedAttacker),
+      isSpellTarget: isBossSide && G.pendingSpell?.targetSide === 'enemy',
+      isSummonNew: isBossSide && G.anim.bossSummonedIdx === i,
+      ready: !isBossSide && canAttackPhase && !u?.summonedThisTurn && !u?.attacked,
+      isSelected: !isBossSide && G.selectedAttacker?.type === 'unit' && G.selectedAttacker.idx === i,
+      showSwordBadge: !isBossSide && canAttackPhase && !u?.summonedThisTurn && !u?.attacked && !G.selectedAttacker,
+      rootAttr: isBossSide ? 'data-hit-boss-unit' : 'data-atk-unit',
+      inspectAttr: isBossSide ? 'data-inspect-boss-u' : 'data-inspect-my-u'
+    });
+
+    const sideRightHtml = `
+      ${G.phase === 'Draw' ? `<button type="button" class="btn-arcane arena-theme-btn" id="btn-side-draw">${iconHtml('layers', 15)} <span>จั่วการ์ด</span></button>` : ''}
+      ${G.phase === 'Main' && !G.pendingSpell ? `<button type="button" class="btn-arcane arena-theme-btn" id="btn-to-battle">${iconHtml('swords', 15)} <span>เข้า Battle</span></button>` : ''}
+      ${(G.phase === 'Main' || G.phase === 'Battle') && !G.pendingSpell ? `<button type="button" class="tavern-endturn-orb" id="btn-end-turn">${iconHtml('skip-forward', 16)}<span>END<br>TURN</span></button>` : ''}
+    `;
+
+    const handCardsHtml = renderSharedArenaHandHtml(G.p.hand, {
+      canPlayNormal: G.phase === 'Main' && !G.pendingSpell,
+      canPlayReaction: false,
+      dimWhenNotPlayable: true,
+      mana: G.p.mana,
+      isInstantPlayableFn: () => false,
+      lastDrawnUid: G.lastDrawnUid,
+      playAttr: 'data-play-hand',
+      inspectAttr: 'data-inspect-hand'
+    });
+
+    containerEl.innerHTML = renderSharedArenaBoardHtml({
+      logDrawerId: 'pve-left-log-drawer',
+      closeLogBtnId: 'btn-close-pve-log',
+      toggleLogBtnId: 'btn-toggle-pve-log',
+      isLogOpen: G.isLogOpen,
+      logs: G.logs,
+      isDrawingFly: G.anim.isDrawingFly,
+      diceOverlayHtml: '',
+      player: {
+        domain: G.p.domain,
+        hp: G.p.hp,
+        maxHp: G.p.maxHp,
+        atk: G.p.atk,
+        mana: G.p.mana,
+        deckCount: G.p.deck.length,
+        graveCount: G.p.graveyard.length,
+        handCount: G.p.hand.length,
+        headerHtml: `${escapeHtml(playerDisplayName)} <span style="color:#5eead4;">(โหมดฝึกหัด)</span>`,
+        lvBadgeText: 'TUTORIAL',
+        markLineHtml: `<span id="tut-domain-mark-badge" style="display:inline-flex; align-items:center; gap:4px;">${iconHtml('sparkles', 12)} Domain Mark <b>${G.p.marks} / ${TARGET_DOMAIN_MARKS}</b> &bull; รอบ ${G.turn}</span>`,
+        topInspectAttr: 'data-inspect-my-dom',
+        bottomInspectAttr: 'data-inspect-my-dom',
+        bottomDomId: 'player-domain-atk',
+        canDomainAttack: canAttackPhase && !G.p.domainAttacked,
+        isDomainSelected: G.selectedAttacker?.type === 'domain',
+        isAnyAttackerSelected: Boolean(G.selectedAttacker)
+      },
+      opp: {
+        handBackCount: 3,
+        boxId: 'boss-target-box',
+        isTargetable: Boolean(G.selectedAttacker),
+        boxTitle: 'บอสฝึกหัด',
+        headerHtml: `<span>สไลม์ฝึกหัด (บอสจำลอง)</span>`,
+        hp: G.b.hp,
+        maxHp: G.b.maxHp,
+        extraBarHtml: '',
+        metaLineHtml: `<span>ATK <b>1</b> &bull; ด่านซ้อม</span>`,
+        avatarHtml: renderBossPortraitHtml(tutDungeon),
+        surrenderBtnId: 'btn-surrender'
+      },
+      bannerHtml: `<div class="boss-turn-banner" style="background:rgba(45,212,191,0.16); border-color:#2dd4bf; color:#a7f3d0;">${iconHtml('compass', 15)} <span>โหมดฝึกสอน: กดตามกรอบแสงสีทองทีละขั้น</span></div>`,
+      phase: {
+        bannerClass: G.phase === 'Draw' ? 'is-draw-alert' : '',
+        iconName: G.phase === 'Battle' ? 'swords' : (G.phase === 'Draw' ? 'layers' : 'wand-sparkles'),
+        title: phaseTitle,
+        sub: phaseSub,
+        isDrawNow: G.phase === 'Draw',
+        isMainNow: G.phase === 'Main',
+        isBattleNow: G.phase === 'Battle'
+      },
+      deck: { btnId: 'btn-deck-draw', isDrawReady: G.phase === 'Draw', title: 'แตะเพื่อจั่วการ์ด' },
+      myGraveBtnId: 'btn-pve-my-grave',
+      mat: {
+        oppUnitsHtml: Array.from({ length: 5 }, (_, i) => renderUnitSlot(G.b.field[i], i, true)).join(''),
+        oppFieldId: 'btn-inspect-b-field',
+        oppFieldCard: null,
+        myUnitsHtml: Array.from({ length: 5 }, (_, i) => renderUnitSlot(G.p.field[i], i, false)).join(''),
+        myFieldId: 'btn-inspect-p-field',
+        myFieldCard: null
+      },
+      sideRightHtml,
+      hand: { leftBtnId: 'btn-pve-hand-left', scrollId: 'pve-hand-scroll', rightBtnId: 'btn-pve-hand-right', cardsHtml: handCardsHtml }
+    });
+    refreshIcons();
+    containerEl.classList.add('arena-board-host');
+
+    bindHandScrollControls(
+      document.getElementById('pve-hand-scroll'),
+      document.getElementById('btn-pve-hand-left'),
+      document.getElementById('btn-pve-hand-right')
+    );
+
+    document.getElementById('btn-surrender')?.addEventListener('click', () => finishTutorial(false));
+
+    if (G.phase === 'Draw') {
+      document.getElementById('btn-deck-draw')?.addEventListener('click', () => {
+        playSfx('draw');
+        const c = G.p.deck.shift();
+        if (c) {
+          G.p.hand.push(c);
+          G.lastDrawnUid = c.uid;
+        }
+        G.phase = 'Main';
+        renderTutBoard();
+        spotCtrl?.advance(G.turn === 1 ? 'tut_draw_1' : 'tut_draw_2');
+      });
+    }
+
+    if (G.phase === 'Main' && !G.pendingSpell) {
+      containerEl.querySelectorAll('[data-play-hand]').forEach((el) => {
+        el.onclick = () => {
+          const hIdx = Number(el.dataset.playHand);
+          const card = G.p.hand[hIdx];
+          if (!card || card.mana_cost > G.p.mana) return;
+          if (card.card_type === 'Unit') {
+            playSfx('cardPlay');
+            G.p.mana -= card.mana_cost;
+            G.p.hand.splice(hIdx, 1);
+            G.p.field.push({ ...card, curAtk: card.atk, curHp: card.hp, summonedThisTurn: true, attacked: false });
+            renderTutBoard();
+            spotCtrl?.advance('tut_summon_1');
+          } else if (card.card_type === 'Spell' && card.effect_type === 'add_domain_mark_and_draw') {
+            playSfx('spell');
+            G.p.mana -= card.mana_cost;
+            G.p.hand.splice(hIdx, 1);
+            G.p.graveyard.push(card);
+            G.p.marks = Math.min(TARGET_DOMAIN_MARKS, G.p.marks + 1);
+            const drawn = G.p.deck.shift();
+            if (drawn) G.p.hand.push(drawn);
+            renderTutBoard();
+            spotCtrl?.advance('tut_dm_card');
+          } else if (card.card_type === 'Spell' && card.effect_type === 'damage_enemy_unit' && G.b.field.length > 0) {
+            G.pendingSpell = { handIdx: hIdx, card, targetSide: 'enemy' };
+            renderTutBoard();
+            spotCtrl?.advance('tut_cast_spell');
+          }
+        };
+      });
+
+      document.getElementById('btn-to-battle')?.addEventListener('click', () => {
+        G.phase = 'Battle';
+        renderTutBoard();
+        spotCtrl?.advance(isDomainDrill ? 'tut_dm_battle' : 'tut_to_battle');
+      });
+
+      document.getElementById('btn-end-turn')?.addEventListener('click', async () => {
+        G.phase = 'BossTurn';
+        G.anim.bannerText = 'สไลม์ฝึกหัดส่งลูกสไลม์ลงสนาม!';
+        G.b.field.push({
+          id: 'tut_slime_m', card_code: 'SLIME-TOKEN', name: 'ลูกสไลม์ฝึกหัด',
+          card_type: 'Unit', color: 'Yellow', mana_cost: 1, atk: 1, hp: 2, curAtk: 1, curHp: 2,
+          art_url: '/ui/slime-token.png', summonedThisTurn: true, attacked: false, uid: 'tut_slime_m'
+        });
+        renderTutBoard();
+        await sleep(950);
+        if (G.ended) return;
+        G.turn = 2;
+        G.p.mana = Math.min(15, G.p.mana + 2);
+        G.p.field.forEach((u) => { u.summonedThisTurn = false; u.attacked = false; });
+        G.phase = 'Draw';
+        renderTutBoard();
+        spotCtrl?.advance('tut_end_1');
+      });
+    }
+
+    if (G.pendingSpell) {
+      containerEl.querySelectorAll('[data-hit-boss-unit]').forEach((el) => {
+        el.onclick = () => {
+          const tIdx = Number(el.dataset.hitBossUnit);
+          const { handIdx, card } = G.pendingSpell;
+          playSfx('spell');
+          G.p.mana -= card.mana_cost;
+          G.p.hand.splice(handIdx, 1);
+          G.p.graveyard.push(card);
+          if (G.b.field[tIdx]) {
+            G.b.field[tIdx].curHp -= 4;
+            G.b.field = G.b.field.filter((u) => u.curHp > 0);
+          }
+          G.p.marks = Math.min(TARGET_DOMAIN_MARKS, G.p.marks + 1);
+          G.pendingSpell = null;
+          renderTutBoard();
+          spotCtrl?.advance('tut_spell_target');
+        };
+      });
+    }
+
+    if (canAttackPhase) {
+      containerEl.querySelectorAll('[data-atk-unit]').forEach((el) => {
+        const i = Number(el.dataset.atkUnit);
+        const u = G.p.field[i];
+        if (u && !u.summonedThisTurn && !u.attacked) {
+          el.onclick = () => {
+            G.selectedAttacker = { type: 'unit', idx: i };
+            renderTutBoard();
+            spotCtrl?.advance(isDomainDrill ? 'tut_dm_unit' : 'tut_pick_unit');
+          };
+        }
+      });
+      if (!G.p.domainAttacked) {
+        document.getElementById('player-domain-atk')?.addEventListener('click', () => {
+          G.selectedAttacker = { type: 'domain', idx: -1 };
+          renderTutBoard();
+          spotCtrl?.advance('tut_pick_dom');
+        });
+      }
+    }
+
+    if (G.selectedAttacker) {
+      document.getElementById('boss-target-box')?.addEventListener('click', async () => {
+        const atk = G.selectedAttacker;
+        playSfx('attack');
+        if (atk.type === 'unit') {
+          const u = G.p.field[atk.idx];
+          u.attacked = true;
+          G.b.hp -= u.curAtk;
+          G.selectedAttacker = null;
+          if (isDomainDrill) {
+            G.p.marks = TARGET_DOMAIN_MARKS;
+            renderTutBoard();
+            await sleep(450);
+            return await finishTutorial(true);
+          }
+          renderTutBoard();
+          spotCtrl?.advance('tut_hit_boss_1');
+        } else {
+          G.p.domainAttacked = true;
+          G.b.hp = Math.max(0, G.b.hp - G.p.atk);
+          G.selectedAttacker = null;
+          renderTutBoard();
+          await sleep(450);
+          await finishTutorial(true);
+        }
+      });
+    }
+  };
+
+  renderTutBoard();
+
+  const tutorialSteps = isDomainDrill
+    ? [
+        { stepId: 'tut_dm_gauge', selector: '#tut-domain-mark-badge', icon: 'sparkles', color: '#fcd34d', hidePrev: true, title: 'วิธีชนะแบบ Domain Victory (7/7)', bodyHtml: 'ตอนนี้คุณมี <b>5/7 Marks</b> และบอสยังมี HP ถึง 25!<br>เราจะเอาชนะบอสทันทีโดยเก็บอีก <b>2 Marks</b> (อยู่รอบ 3 เก็บได้สูงสุด 2 Marks/รอบ)', nextLabel: 'เริ่มเก็บ 2 Marks!' },
+        { stepId: 'tut_dm_card', selector: '[data-play-hand="0"]', icon: 'wand-sparkles', color: '#c084fc', title: '1. ร่ายเวทเพิ่ม Domain Mark', bodyHtml: 'แตะการ์ด <b>เวทเร่งพลัง Domain</b> เพื่อรับ <b>+1 Mark</b> ทันที (เป็น 6/7)', requireAction: true, manualAdvance: true, actionText: 'แตะการ์ดเวทที่ส่องแสง!' },
+        { stepId: 'tut_dm_battle', selector: '#btn-to-battle', icon: 'swords', color: '#ef4444', title: '2. เข้า Battle เพื่อเก็บ Mark สุดท้าย!', bodyHtml: 'ตอนนี้ได้ <b>6/7 Marks</b> แล้ว! กด <b>เข้า Battle</b> เพื่อสั่ง Unit โจมตีแรง ≥4 หน่วย (ทำเงื่อนไข Domain)', requireAction: true, manualAdvance: true, actionText: 'กดปุ่มเข้า Battle!' },
+        { stepId: 'tut_dm_unit', selector: '[data-atk-unit="0"]', icon: 'swords', color: '#fcd34d', title: '3. เลือก Unit พลังโจมตี 4', bodyHtml: 'แตะที่ <b>นักรบทำลายล้าง (ATK 4)</b> เพื่อเล็งโจมตี', requireAction: true, manualAdvance: true, actionText: 'แตะ Unit ที่ส่องแสง!' },
+        { stepId: 'tut_dm_hit', selector: '#boss-target-box', icon: 'trophy', color: '#10b981', title: '4. ปิดฉาก Domain Victory (7/7)!', bodyHtml: 'จิ้มที่ <b>บอสสไลม์ฝึกหัด</b> เพื่อทำ 4 DMG และรับ Mark ที่ 7 ชนะทันทีแม้บอสยังไม่ตาย!', requireAction: true, manualAdvance: true, actionText: 'แตะที่บอสเพื่อชนะ!' }
+      ]
+    : [
+        { stepId: 'tut_draw_1', selector: '#btn-deck-draw', icon: 'layers', color: '#38bdf8', title: '1. ช่วงจั่วการ์ด (Draw Phase)', bodyHtml: 'เริ่มเทิร์น! แตะที่ <b>กองเด็คด้านซ้าย</b> เพื่อจั่วการ์ดเข้ามือ 1 ใบ', requireAction: true, manualAdvance: true, actionText: 'แตะกองเด็คที่ส่องแสงเลย!' },
+        { stepId: 'tut_summon_1', selector: '[data-play-hand="0"]', icon: 'shield', color: '#fcd34d', title: '2. อัญเชิญ Unit ลงสนาม', bodyHtml: 'แตะการ์ด <b>นักรบฝึกหัด</b> (ใช้ 1 Mana) เพื่อลงสนาม!<br><i>* Unit ที่เพิ่งลงจะยังโจมตีไม่ได้ในรอบแรก</i>', requireAction: true, manualAdvance: true, actionText: 'แตะการ์ดบนมือที่ส่องแสง!' },
+        { stepId: 'tut_end_1', selector: '#btn-end-turn', icon: 'skip-forward', color: '#f59e0b', title: '3. จบเทิร์นแรก (END TURN)', bodyHtml: 'กติการอบที่ 1: คนเริ่มก่อนยังโจมตีไม่ได้ กดปุ่ม <b>END TURN</b> เพื่อส่งเทิร์นให้บอส', requireAction: true, manualAdvance: true, actionText: 'กดปุ่ม END TURN ที่ส่องแสง!' },
+        { stepId: 'tut_draw_2', selector: '#btn-deck-draw', icon: 'layers', color: '#38bdf8', title: '4. เข้าเทิร์นที่ 2 — จั่วการ์ด!', bodyHtml: 'คุณได้รับ Mana เพิ่มเป็น 3 แล้ว! แตะที่ <b>กองเด็คด้านซ้าย</b> อีกครั้งเพื่อจั่วการ์ด', requireAction: true, manualAdvance: true, actionText: 'แตะกองเด็คที่ส่องแสง!' },
+        { stepId: 'tut_cast_spell', selector: '[data-play-hand="0"]', icon: 'wand-sparkles', color: '#c084fc', title: '5. ร่ายเวท Spell กำจัดศัตรู', bodyHtml: 'บอสส่งลูกสไลม์ออกมาขวาง! แตะการ์ดเวท <b>ศรเวทคณิตศาสตร์</b> (ใช้ 1 Mana)', requireAction: true, manualAdvance: true, actionText: 'แตะการ์ดเวทที่ส่องแสง!' },
+        { stepId: 'tut_spell_target', selector: '[data-hit-boss-unit="0"]', icon: 'crosshair', color: '#a855f7', title: '6. เลือกเป้าหมายของเวท', bodyHtml: 'จิ้มเลือกที่ <b>ลูกสไลม์ฝึกหัด</b> บนสนามเพื่อยิงทำลาย!', requireAction: true, manualAdvance: true, actionText: 'แตะลูกสไลม์ที่ส่องแสง!' },
+        { stepId: 'tut_explain_domain', selector: '#tut-domain-mark-badge', icon: 'sparkles', color: '#fcd34d', hidePrev: true, title: 'วิธีชนะอีกแบบ: Domain Victory!', bodyHtml: 'สังเกต <b>Domain Mark (1/7)</b> ตรงนี้! นอกจากตีลด HP บอสเหลือ 0 แล้ว หากทำตามเงื่อนไขของตัวละคร Domain จนครบ <b>7/7 Marks</b> ก็ชนะทันที!<br><i>(รอบ 1–2 เก็บได้สูงสุด 1/รอบ, รอบ 3+ สูงสุด 2/รอบ | หลังจบด่านนี้มีปุ่มให้ลองฝึกแบบ Domain ด้วย!)</i>', nextLabel: 'เข้าใจแล้ว ไปลุยต่อ!' },
+        { stepId: 'tut_to_battle', selector: '#btn-to-battle', icon: 'swords', color: '#ef4444', title: '7. เข้าสู่ Battle Phase', bodyHtml: 'ทางโล่งแล้ว! กดปุ่ม <b>เข้า Battle</b> เพื่อเตรียมสั่งโจมตี', requireAction: true, manualAdvance: true, actionText: 'กดปุ่มเข้า Battle ที่ส่องแสง!' },
+        { stepId: 'tut_pick_unit', selector: '[data-atk-unit="0"]', icon: 'swords', color: '#fcd34d', title: '8. เลือก Unit ที่มีสัญลักษณ์ดาบ', bodyHtml: 'นักรบที่ลงไว้ตั้งแต่รอบที่แล้วพร้อมรบแล้ว! แตะที่ <b>นักรบฝึกหัด</b>', requireAction: true, manualAdvance: true, actionText: 'แตะ Unit ของคุณที่ส่องแสง!' },
+        { stepId: 'tut_hit_boss_1', selector: '#boss-target-box', icon: 'flame', color: '#ef4444', title: '9. โจมตีบอส!', bodyHtml: 'เยี่ยม! ตอนนี้จิ้มที่ <b>บอสสไลม์ฝึกหัด</b> เพื่อสั่งโจมตีตรงได้เลย', requireAction: true, manualAdvance: true, actionText: 'แตะที่บอสสไลม์!' },
+        { stepId: 'tut_pick_dom', selector: '#player-domain-atk', icon: 'crown', color: '#fcd34d', title: '10. ตัวละครหลัก (Domain) ก็ตีได้!', bodyHtml: 'Domain ของคุณก็สั่งโจมตีได้เทิร์นละ 1 ครั้งเช่นกัน แตะที่ <b>กรอบ ATK ด้านล่าง</b> เลย!', requireAction: true, manualAdvance: true, actionText: 'แตะที่ Domain ของคุณ!' },
+        { stepId: 'tut_hit_boss_2', selector: '#boss-target-box', icon: 'trophy', color: '#10b981', title: '11. ปิดฉากคว้าชัยชนะ!', bodyHtml: 'จิ้มที่ <b>บอสสไลม์ฝึกหัด</b> อีกครั้งเพื่อลด HP บอสเหลือ 0!', requireAction: true, manualAdvance: true, actionText: 'แตะที่บอสเพื่อปิดเกม!' }
+      ];
+
+  spotCtrl = runSpotlightTour(tutorialSteps, {
+    onSkip: () => finishTutorial(false)
+  });
 }

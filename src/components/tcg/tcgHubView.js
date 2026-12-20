@@ -3,7 +3,7 @@ import { iconHtml, refreshIcons } from '../../lib/icons.js';
 import { onSessionReset } from '../../services/authService.js';
 import { getTcgBundle, getActivePveRun, setMathWorldCharacterName, setMathWorldGender, getClassArtByGender, getNoviceArtByGender, claimStarterDeck, getTcgMatchHistory, claimTcgLevelReward, topupMathCoins } from '../../services/tcgService.js';
 import { renderTcgGachaPane, renderTcgDeckAndVaultPane } from './tcgDeckAndShop.js';
-import { renderTcgDungeonPane } from './tcgDungeonBattle.js';
+import { renderTcgDungeonPane, launchTutorialPveBattle } from './tcgDungeonBattle.js';
 import { renderTcgPvpPane } from './tcgPvpArena.js';
 import { renderTcgMarketPane } from './tcgMarketView.js';
 import { renderMathWorldClassPane, openMwItemShopModal, showNewlyUnlockedPopup } from './mathWorldClassView.js';
@@ -169,46 +169,66 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
       });
     };
 
+    const startTutorialMode = () => {
+      renderSubModeShell('ด่านฝึกหัด: พาเล่นจริง (ฟรี 0 Stamina)', 'hub', (el) =>
+        launchTutorialPveBattle(el, {
+          bundle,
+          profile,
+          onDone: () => switchSub('hub')
+        })
+      );
+    };
+
     const openTcgGuideModal = () => {
       Swal.fire({
         title: 'คู่มือฉบับสมบูรณ์ Math World & Math TCG',
-        width: 'min(94vw, 720px)',
+        width: 'min(95vw, 720px)',
         html: `
-          <div style="text-align:left; font-size:0.82rem; line-height:1.65; max-height:60vh; overflow-y:auto; padding-right:6px; display:grid; gap:8px;">
-            <div style="background:rgba(7,10,16,0.72); border-left:3px solid #fcd34d; padding:9px 12px; border-radius:10px;">
+          <div style="text-align:left; font-size:0.81rem; line-height:1.6; max-height:60vh; overflow-y:auto; padding-right:6px; display:grid; gap:8px;">
+            <div style="background:rgba(7,10,16,0.75); border-left:3px solid #fcd34d; padding:9px 12px; border-radius:10px;">
               <b style="color:#fcd34d;">1. สกุลเงิน 2 โลก (MTB &rarr; MTC) &amp; กฎกันล้มละลาย:</b><br>
-              โลกจริงใช้ <b>MTB</b> ส่วนในเกมใช้ <b>แมตคอย (MTC)</b> เติมเข้าเกมได้ (โอนกลับไม่ได้) โดยต้องเหลือเงินสดโลกจริง ≥ 500 MTB, หนี้ ≤ 10,000 MTB, จำกัดสูงสุด 10,000 MTB/สัปดาห์ (เติมครั้งแรกได้โบนัส +20%)
+              โลกจริงใช้ <b>MTB</b> ส่วนในเกมใช้ <b>แมตคอย (MTC)</b> เติมเข้าเกมได้ทางเดียว ต้องเหลือเงินสดโลกจริง ≥ 500 MTB, หนี้ ≤ 10,000 MTB, จำกัดสูงสุด 10,000 MTB/สัปดาห์ (เติมครั้งแรกได้โบนัส +20%)
             </div>
-            <div style="background:rgba(7,10,16,0.72); border-left:3px solid #2dd4bf; padding:9px 12px; border-radius:10px;">
-              <b style="color:#2dd4bf;">2. ค่าพลัง, คลาส &amp; สกิลลับ (พกได้ 3 สกิล):</b><br>
-              ทุกครั้งที่เลเวลอัปจะได้ <b>+3 Stat Points</b> ไว้อัป <code>ATK / DEF / INT / LUK</code> เพื่อปลดล็อกคลาสและสกิลลับทั้งสายเพียวและสายผสม เลือกพกลงดันเจี้ยนได้สูงสุด <b>3 สกิล</b> <i>(ในโหมด PvP ไม่นำบัฟคลาสและสกิลมาคิดเพื่อความยุติธรรม)</i>
+            <div style="background:rgba(7,10,16,0.75); border-left:3px solid #2dd4bf; padding:9px 12px; border-radius:10px;">
+              <b style="color:#2dd4bf;">2. ตัวละคร, เพศ &amp; พลังลับ (Pure Mystery):</b><br>
+              &bull; เริ่มต้นเป็น <b>Novice</b> และเลือกเพศ <b>ชาย / หญิง</b> ได้ฟรีตลอดเวลา (ไม่มีผลต่อค่าพลัง)<br>
+              &bull; เลเวลอัปได้ <b>+3 Stat Points</b> (Lv.1–20 รวม 57 แต้ม) ไว้อัป <code>ATK / DEF / INT / LUK</code> เพื่อปลดล็อก <b>คลาส</b> และ <b>สกิลลับ</b> แบบไม่เปิดเผยเกณฑ์ล่วงหน้า<br>
+              &bull; พกสกิลลงดันเจี้ยนได้สูงสุด <b>3 สกิล</b> (ช่องว่างใส่ฟรี! เปลี่ยน/ถอดใช้ <i>บัตรเปลี่ยนสกิล</i>) <i>* ใน PvP 1v1 ไม่นำ Stat/คลาส/สกิลมาคิด</i>
             </div>
-            <div style="background:rgba(7,10,16,0.72); border-left:3px solid #38bdf8; padding:9px 12px; border-radius:10px;">
-              <b style="color:#38bdf8;">3. การจัดเด็ค 40 ใบ &amp; การ์ดบอส:</b><br>
-              เด็คมาตรฐานประกอบด้วย <b>Domain Character 1 ใบ + Main Deck 40 ใบ</b> (ชื่อเดียวกันใส่ได้สูงสุด 3 ใบ และสีต้องตรงกับ Domain) เปิดซอง 5 ใบการันตีระดับ R+ ใบที่ 5 และซื้อขายการ์ดกับเพื่อนในตลาดได้
+            <div style="background:rgba(7,10,16,0.75); border-left:3px solid #f472b6; padding:9px 12px; border-radius:10px;">
+              <b style="color:#f472b6;">3. ร้านค้าไอเทม Math World (ซื้อด้วย MTC):</b><br>
+              &bull; <b>บัตรเปลี่ยนสกิล (500 MTC):</b> ใช้เปลี่ยนหรือถอดสกิลจากช่องที่มีสกิลอยู่แล้ว<br>
+              &bull; <b>ใบสลับคลาส (800 MTC):</b> ใช้สลับไปสวมคลาสอื่นที่ค้นพบและ Stat ถึงเกณฑ์<br>
+              &bull; <b>คัมภีร์รีเซ็ตสเตตัส (2,500 MTC):</b> คืนแต้ม Stat ทั้งหมดกลับเป็นพอยต์เพื่ออัปสายใหม่<br>
+              &bull; <b>น้ำยาเห็ดฟื้นพลัง (400 MTC):</b> +4 Stamina ทันที (สูงสุด 3 ขวด/วัน) &bull; <b>เครื่องรางล่าบอส (600 MTC):</b> รอบถัดไปดรอปบอส +2%
             </div>
-            <div style="background:rgba(7,10,16,0.72); border-left:3px solid #c084fc; padding:9px 12px; border-radius:10px;">
-              <b style="color:#c084fc;">4. วิธีเล่น Math TCG &amp; เงื่อนไขชนะ 2 แบบ:</b><br>
-              &bull; <b>เริ่มเกม:</b> ทอยเหรียญหาคนเริ่มก่อน &rarr; Mulligan เปลี่ยนมือ (คนที่เริ่มก่อนห้ามตีในรอบที่ 1)<br>
-              &bull; <b>แต่ละเทิร์น:</b> Draw Phase (<u>แตะกองเด็คซ้ายเพื่อจั่ว</u>) &rarr; Main Phase (ลง Unit/Spell/Field) &rarr; Battle Phase (แตะการ์ดขอบทองแล้วจิ้มเป้าหมาย) &rarr; จบเทิร์น (มือเกิน 7 ใบต้องทิ้ง)<br>
-              &bull; <b>เวท Instant:</b> หากเหลือ Mana พอ สามารถร่ายสวนกลับในช่วงเทิร์นคู่ต่อสู้ได้<br>
-              &bull; <b>วิธีชนะ:</b> ลด HP คู่แข่งเหลือ 0 (<b>Combat Victory</b>) หรือสะสมครบ <b>7 Domain Marks</b> (<b>Domain Victory</b>)
+            <div style="background:rgba(7,10,16,0.75); border-left:3px solid #38bdf8; padding:9px 12px; border-radius:10px;">
+              <b style="color:#38bdf8;">4. เปิดซอง &amp; จัดเด็ค 40 ใบ:</b><br>
+              เด็คประกอบด้วย <b>Domain 1 ใบ + Main Deck 40 ใบ</b> (ซ้ำชื่อละไม่เกิน 3 ใบ และสีตรงกับ Domain) เปิดซอง 5 ใบการันตีใบที่ 5 ระดับ R+ และใช้ส่วนลดซองรวมจากคลาส+สกิลได้สูงสุด <b>20%</b>
             </div>
-            <div style="background:rgba(7,10,16,0.72); border-left:3px solid #10b981; padding:9px 12px; border-radius:10px;">
-              <b style="color:#10b981;">5. Stamina, PvP &amp; รางวัลความสุขโลกจริง:</b><br>
-              &bull; เข้าดันเจี้ยน PvE ใช้ <b>4 Stamina</b> (รีเซ็ต 20/20 ทุกวัน) เซฟเกมค้างไว้กลับมาเล่นต่อได้ และบอสมีโอกาสดรอปการ์ด Domain ประจำชั้น<br>
-              &bull; ห้อง PvP ใช้ค่าเข้า 1,000 MTC + 2 พลังงาน (คืนเงินหากยกเลิกก่อนเริ่ม) มีนาฬิกาจับ 90 วิ/ตา และระบบปิดห้องค้างอัตโนมัติ<br>
-              &bull; เล่นชนะรับ <b>+1 ความสุขในโลกจริง</b> (สูงสุดวันละ 2 ครั้ง)
+            <div style="background:rgba(7,10,16,0.75); border-left:3px solid #c084fc; padding:9px 12px; border-radius:10px;">
+              <b style="color:#c084fc;">5. ลำดับการเล่นในสนาม &amp; เงื่อนไขชนะ 2 แบบ:</b><br>
+              &bull; ทอยเหรียญหาคนเริ่มก่อน &rarr; Mulligan เปลี่ยนมือ <i>(คนเริ่มก่อนห้ามตีในรอบ 1)</i><br>
+              &bull; <b>Draw Phase:</b> แตะกองเด็คซ้ายเพื่อจั่ว &rarr; <b>Main Phase:</b> ลง Unit/Spell/Field &rarr; <b>Battle Phase:</b> แตะการ์ดขอบทองแล้วจิ้มเป้าหมาย &rarr; <b>End Turn</b> (มือเกิน 7 ใบต้องทิ้ง)<br>
+              &bull; <b>เวท Instant (สีม่วง):</b> ร่ายสวนกลับในเทิร์นคู่ต่อสู้ได้หากเหลือ Mana พอ<br>
+              &bull; <b>วิธีชนะ:</b> ลด HP คู่แข่งเหลือ 0 (<b>Combat Victory</b>) หรือสะสมครบ <b>7 Domain Marks</b> (<b>Domain Victory</b>: รอบ 1–2 เก็บได้สูงสุด 1/รอบ, รอบ 3+ สูงสุด 2/รอบ, โดนตีตรง ≥4 เสีย -1 Mark)
+            </div>
+            <div style="background:rgba(7,10,16,0.75); border-left:3px solid #10b981; padding:9px 12px; border-radius:10px;">
+              <b style="color:#10b981;">6. Stamina, PvP &amp; รางวัลความสุขโลกจริง:</b><br>
+              ลงดันเจี้ยน PvE ใช้ <b>4 Stamina</b> (รีเซ็ต 20/20 ทุกวัน) เซฟเล่นต่อได้ | ห้อง PvP ใช้ 1,000 MTC + 2 พลังงาน (90 วิ/ตา) | เล่นชนะรับ <b>+1 ความสุขในโลกจริง</b> (สูงสุดวันละ 2 ครั้ง)
             </div>
           </div>
         `,
         showDenyButton: true,
-        confirmButtonText: 'เข้าใจแล้ว',
-        denyButtonText: 'เปิดสอนเล่นทีละขั้น (Tour)',
-        confirmButtonColor: '#2dd4bf',
+        showCancelButton: true,
+        confirmButtonText: 'ลองเล่นด่านฝึกหัด (พาเล่นจริง!)',
+        denyButtonText: 'เปิดแสงแนะนำหน้าจอ',
+        cancelButtonText: 'ปิด',
+        confirmButtonColor: '#f59e0b',
         denyButtonColor: '#8b5cf6'
       }).then((res) => {
-        if (res.isDenied) openTcgTourModal();
+        if (res.isConfirmed) startTutorialMode();
+        else if (res.isDenied) openTcgTourModal({ onStartTutorial: startTutorialMode });
       });
     };
 
@@ -1002,7 +1022,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
       document.getElementById('btn-tcg-wl-card').onclick = openMatchHistoryModal;
       document.getElementById('btn-open-starter-modal')?.addEventListener('click', () => openStarterDeckSelectModal());
       document.getElementById('btn-mw-hub-shop')?.addEventListener('click', () => openMwItemShopModal({ bundle, onReload }));
-      document.getElementById('btn-tcg-open-tour').onclick = openTcgTourModal;
+      document.getElementById('btn-tcg-open-tour').onclick = () => openTcgTourModal({ onStartTutorial: startTutorialMode });
       document.getElementById('btn-tcg-open-guide').onclick = openTcgGuideModal;
       document.getElementById('btn-quick-pick-class')?.addEventListener('click', () => switchSub('class'));
       subView.querySelectorAll('[data-tcgtab]').forEach((b) => {
@@ -1189,17 +1209,9 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
 
     switchSub(activeTcgSubTab);
     (async () => {
-      if (activeTcgSubTab === 'hub') {
-        await new Promise((r) => setTimeout(r, 320));
-        if (!document.body.contains(subView)) return;
-        if (!Swal.isVisible()) {
-          try { await Promise.resolve(maybeShowTcgOnboarding(profile)); } catch (e) {}
-        }
-        while (Swal.isVisible() && document.body.contains(subView)) {
-          await new Promise((r) => setTimeout(r, 220));
-        }
-        if (!document.body.contains(subView)) return;
-      }
+      if (activeTcgSubTab !== 'hub') return;
+      await new Promise((r) => setTimeout(r, 300));
+      if (!document.body.contains(subView)) return;
 
       const hasNewUnlock = (rpgState?.newly_unlocked_classes?.length || 0) > 0 || (rpgState?.newly_unlocked_skills?.length || 0) > 0;
       if (hasNewUnlock && !Swal.isVisible()) {
@@ -1217,6 +1229,14 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
 
       if (!tcgProfile.starter_claimed && !Swal.isVisible() && document.body.contains(subView)) {
         await openStarterDeckSelectModal();
+        while (Swal.isVisible() && document.body.contains(subView)) {
+          await new Promise((r) => setTimeout(r, 200));
+        }
+        if (!document.body.contains(subView)) return;
+      }
+
+      if (!Swal.isVisible() && document.body.contains(subView)) {
+        await maybeShowTcgOnboarding(profile, { onStartTutorial: startTutorialMode });
       }
     })();
   } catch (err) {

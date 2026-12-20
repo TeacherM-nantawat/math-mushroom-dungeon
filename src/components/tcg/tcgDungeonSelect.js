@@ -93,7 +93,7 @@ export function openBossInspectModal(dungeon, G, allCards = []) {
   });
 }
 
-export async function renderDungeonTowerScreen(containerEl, { bundle, activeDeck, onStartBattle }) {
+export async function renderDungeonTowerScreen(containerEl, { bundle, activeDeck, onStartBattle, onStartTutorial = null }) {
   const { dungeons = [], tcgProfile, playerClass } = bundle;
   const curStamina = Number(tcgProfile.game_stamina ?? 20);
 
@@ -153,10 +153,11 @@ export async function renderDungeonTowerScreen(containerEl, { bundle, activeDeck
               ปลดล็อกถึง: <b style="color:var(--spore-cyan);">ชั้นที่ ${unlockedFloor}/${maxFloor}</b> &bull; ใช้ <b>4 Stamina</b> &bull; ชนะบอสฟื้น <b>+1 ความสุข</b> (2 ครั้ง/วัน)
             </p>
           </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;" class="font-num">
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;" class="font-num">
             <span class="badge-arcane badge-gold">${iconHtml('flame', 13)} Stamina ${curStamina}/20</span>
             <span class="badge-arcane badge-cyan">คลาส: ${tcgProfile.class_selected && playerClass ? escapeHtml(playerClass.name) : 'Novice'}</span>
             ${bundle.rpgState?.drop_charm_active ? `<span class="badge-arcane badge-violet">${iconHtml('sparkles', 13)} เครื่องรางล่าบอส +2%</span>` : ''}
+            ${typeof onStartTutorial === 'function' ? `<button type="button" class="btn-arcane" id="btn-dun-start-tutorial" style="padding:5px 11px; font-size:0.74rem;">${iconHtml('compass', 13)} ฝึกซ้อม (พาเล่นจริง)</button>` : ''}
           </div>
         </div>
 
@@ -290,6 +291,10 @@ export async function renderDungeonTowerScreen(containerEl, { bundle, activeDeck
       </div>
     `;
     refreshIcons();
+
+    document.getElementById('btn-dun-start-tutorial')?.addEventListener('click', () => {
+      if (typeof onStartTutorial === 'function') onStartTutorial();
+    });
 
     document.getElementById('btn-pve-resume-run')?.addEventListener('click', () => {
       if (savedRun && savedDun) onStartBattle(savedRun.id, savedDun, savedRun.game_state);
