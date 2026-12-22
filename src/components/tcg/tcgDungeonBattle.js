@@ -175,7 +175,9 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
       },
       b: {
         hp: Number(dungeon.boss_hp), maxHp: Number(dungeon.boss_hp), atk: Number(dungeon.boss_atk),
-        name: dungeon.boss_name, mana: 0, deck: bDeck, hand: bDeck.splice(0, 5), field: [], fieldCard: null, graveyard: [],
+        name: dungeon.boss_name,
+        mana: Number(dungeon.floor) >= 8 ? 2 : (Number(dungeon.floor) >= 5 ? 1 : 0),
+        deck: bDeck, hand: bDeck.splice(0, 5), field: [], fieldCard: null, graveyard: [],
         skillCode: dungeon.boss_skill_code || 'none',
         skillName: dungeon.boss_skill_name || '',
         skillDesc: dungeon.boss_skill_desc || '',
@@ -1048,9 +1050,66 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         addLog(`${G.b.name} จั่วการ์ด 1 ใบ`);
       }
 
-      // ขั้นที่ 2A: บอสเปิดใช้งาน Field Card (ถ้ามีและ Mana พอ)
+      const isHighFloorBoss = Number(dungeon.floor) >= 4 || ['ยาก', 'ยากมาก', 'บอสใหญ่'].includes(String(dungeon.difficulty || ''));
+      const getPlayerEffectiveHp = () => Number(G.p.hp || 0) + Number(G.p.tempShield || 0) + Number(G.p.reactionShield || 0);
+      const getBossDomainDirectDmg = () => (G.p.field.length > 0 ? Math.max(1, Math.ceil(G.b.atk * 0.5)) : G.b.atk);
+
+      const summonBossUnitsPass = async () => {
+        while (!G.ended && G.b.field.length < 5) {
+          const uIdx = G.b.hand
+            .map((c, idx) => ({ c, idx }))
+            .filter((x) => x.c.card_type === 'Unit' && x.c.mana_cost <= G.b.mana)
+            .sort((a, b) => a.c.mana_cost - b.c.mana_cost)[0]?.idx;
+          if (uIdx === undefined) break;
+
+          const u = G.b.hand.splice(uIdx, 1)[0];
+          G.b.mana -= u.mana_cost;
+
+          const fAtk = G.b.fieldCard?.effect_type === 'field_atk_boost' ? Number(G.b.fieldCard.effect_data?.atk || 1) : 0;
+          const fHp = G.b.fieldCard?.effect_type === 'field_hp_boost' ? Number(G.b.fieldCard.effect_data?.hp || 3) : 0;
+          const skillHp = G.b.skillCode === 'skill_pythagoras_wall' ? 2 : 0;
+          const unitObj = {
+            ...u,
+            curAtk: Number(u.atk) + fAtk + (u.effect_type === 'buff_self_atk' ? Number(u.effect_data?.atk || 1) : 0),
+            curHp: Number(u.hp) + fHp + skillHp,
+            summonedThisTurn: true,
+            attacked: false
+          };
+
+          if (u.effect_type === 'direct_damage_enemy') applyPlayerDamage(Number(u.effect_data?.damage || 1), false);
+          if (u.effect_type === 'heal_domain') G.b.hp = Math.min(G.b.maxHp, G.b.hp + Number(u.effect_data?.heal || 2));
+          if (u.effect_type === 'draw') drawCard('boss', Number(u.effect_data?.count || 1), false);
+          if (u.effect_type === 'heal_all_units') G.b.field.forEach((x) => { x.curHp += Number(u.effect_data?.heal || 2); });
+          if (u.effect_type === 'damage_enemy_unit' && G.p.field.length > 0) {
+            G.p.field[0].curHp -= Number(u.effect_data?.damage || 2);
+            G.p.field.filter((x) => x.curHp <= 0).forEach((x) => G.p.graveyard.push(x));
+            G.p.field = G.p.field.filter((x) => x.curHp > 0);
+          }
+          if (u.effect_type === 'damage_all_enemy_units' && G.p.field.length > 0) {
+            const aoeDmg = Number(u.effect_data?.damage || 2);
+            G.p.field.forEach((x) => { x.curHp -= aoeDmg; });
+            const deadAoe = G.p.field.filter((x) => x.curHp <= 0);
+            if (deadAoe.length > 0) G.p.lostUnitThisTurn = true;
+            deadAoe.forEach((x) => G.p.graveyard.push(x));
+            G.p.field = G.p.field.filter((x) => x.curHp > 0);
+          }
+
+          G.b.field.push(unitObj);
+          G.anim.bossSummonedIdx = G.b.field.length - 1;
+          G.anim.bannerText = `${G.b.name} อัญเชิญ ${u.name}! (${unitObj.curAtk}/${unitObj.curHp})`;
+          addLog(`${G.b.name} อัญเชิญ ${u.name} (${unitObj.curAtk}/${unitObj.curHp})`);
+          renderBoard();
+          await sleep(1150);
+          if (isBattleAborted()) return;
+          G.anim.bossSummonedIdx = -1;
+          if (G.p.hp <= 0) return await endGame(false, `${G.b.name} โค่นคุณด้วยพลังของ ${u.name}`);
+        }
+      };
+
+      // ขั้นที่ 2A: บอสเปิดใช้งาน Field Card (หากลง Field แล้วจะยังคงมี Unit หรือยังพอร่ายตัวอื่นได้ หรือยังไม่มี Unit ให้ลง)
+      const hasPlayableUnitNow = G.b.hand.some((c) => c.card_type === 'Unit' && c.mana_cost <= G.b.mana);
       const fIdx = G.b.hand.findIndex((c) => c.card_type === 'Field' && c.mana_cost <= G.b.mana && G.b.fieldCard?.card_code !== c.card_code);
-      if (fIdx >= 0) {
+      if (fIdx >= 0 && (G.b.field.length > 0 || !hasPlayableUnitNow || G.b.mana - G.b.hand[fIdx].mana_cost >= 2)) {
         const fCard = G.b.hand.splice(fIdx, 1)[0];
         G.b.mana -= fCard.mana_cost;
         if (G.b.fieldCard) G.b.graveyard.push(G.b.fieldCard);
@@ -1069,11 +1128,11 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         if (isBattleAborted()) return;
       }
 
-      const isHighFloorBoss = Number(dungeon.floor) >= 4 || ['ยาก', 'ยากมาก', 'บอสใหญ่'].includes(String(dungeon.difficulty || ''));
-      const getPlayerEffectiveHp = () => Number(G.p.hp || 0) + Number(G.p.reactionShield || 0);
-      const getBossDomainDirectDmg = () => (G.p.field.length > 0 ? Math.max(1, Math.ceil(G.b.atk * 0.5)) : G.b.atk);
+      // ขั้นที่ 2B: บอสอัญเชิญ Unit ก่อน (เพื่อไม่ให้เวทจั่วหรือเวททั่วไปกิน Mana หมดก่อนลง Unit)
+      await summonBossUnitsPass();
+      if (isBattleAborted()) return;
 
-      // ขั้นที่ 2B: บอสร่าย Spell ที่เข้าเงื่อนไข (สูงสุด 2 ใบต่อเทิร์น)
+      // ขั้นที่ 2C: บอสร่าย Spell ที่เข้าเงื่อนไข (สูงสุด 2 ใบต่อเทิร์น)
       let bossSpellsCast = 0;
       while (bossSpellsCast < 2 && !G.ended) {
         const playableSpells = G.b.hand
@@ -1131,48 +1190,9 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         if (G.p.hp <= 0) return await endGame(false, `${G.b.name} โค่นคุณด้วยเวท ${sp.name}`);
       }
 
-      // ขั้นที่ 2C: บอสอัญเชิญ Unit ทีละใบ (พร้อมผล Field & สกิลปีทาโกรัส)
-      while (!G.ended && G.b.field.length < 5) {
-        const uIdx = G.b.hand
-          .map((c, idx) => ({ c, idx }))
-          .filter((x) => x.c.card_type === 'Unit' && x.c.mana_cost <= G.b.mana)
-          .sort((a, b) => a.c.mana_cost - b.c.mana_cost)[0]?.idx;
-        if (uIdx === undefined) break;
-
-        const u = G.b.hand.splice(uIdx, 1)[0];
-        G.b.mana -= u.mana_cost;
-
-        const fAtk = G.b.fieldCard?.effect_type === 'field_atk_boost' ? Number(G.b.fieldCard.effect_data?.atk || 1) : 0;
-        const fHp = G.b.fieldCard?.effect_type === 'field_hp_boost' ? Number(G.b.fieldCard.effect_data?.hp || 3) : 0;
-        const skillHp = G.b.skillCode === 'skill_pythagoras_wall' ? 2 : 0;
-        const unitObj = {
-          ...u,
-          curAtk: Number(u.atk) + fAtk + (u.effect_type === 'buff_self_atk' ? Number(u.effect_data?.atk || 1) : 0),
-          curHp: Number(u.hp) + fHp + skillHp,
-          summonedThisTurn: true,
-          attacked: false
-        };
-
-        if (u.effect_type === 'direct_damage_enemy') G.p.hp -= Number(u.effect_data?.damage || 1);
-        if (u.effect_type === 'heal_domain') G.b.hp = Math.min(G.b.maxHp, G.b.hp + Number(u.effect_data?.heal || 2));
-        if (u.effect_type === 'draw') drawCard('boss', Number(u.effect_data?.count || 1), false);
-        if (u.effect_type === 'heal_all_units') G.b.field.forEach((x) => { x.curHp += Number(u.effect_data?.heal || 2); });
-        if (u.effect_type === 'damage_enemy_unit' && G.p.field.length > 0) {
-          G.p.field[0].curHp -= Number(u.effect_data?.damage || 2);
-          G.p.field.filter((x) => x.curHp <= 0).forEach((x) => G.p.graveyard.push(x));
-          G.p.field = G.p.field.filter((x) => x.curHp > 0);
-        }
-
-        G.b.field.push(unitObj);
-        G.anim.bossSummonedIdx = G.b.field.length - 1;
-        G.anim.bannerText = `${G.b.name} อัญเชิญ ${u.name}! (${unitObj.curAtk}/${unitObj.curHp})`;
-        addLog(`${G.b.name} อัญเชิญ ${u.name} (${unitObj.curAtk}/${unitObj.curHp})`);
-        renderBoard();
-        await sleep(1150);
-        if (isBattleAborted()) return;
-        G.anim.bossSummonedIdx = -1;
-        if (G.p.hp <= 0) return await endGame(false, `${G.b.name} โค่นคุณด้วยพลังของ ${u.name}`);
-      }
+      // ขั้นที่ 2D: หากได้จั่วการ์ดหรือ Mana เพิ่มจาก Spell ให้ลองลง Unit เพิ่มอีกรอบ
+      await summonBossUnitsPass();
+      if (isBattleAborted()) return;
 
       // ขั้นที่ 3: บอสโจมตีทีละตัว
       const canBossAttack = !(G.turn === 1 && G.firstPlayer === 'boss');

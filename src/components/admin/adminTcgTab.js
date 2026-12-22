@@ -244,7 +244,10 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
                     <span style="color:#f59e0b;">ATK ${d.boss_atk}</span>
                     <span style="color:#10b981;">HP ${d.boss_hp}</span>
                   </div>
-                  <button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem; width:100%;" data-adm-edit-dun="${d.floor}">ใส่รูป / แก้ไขบอส</button>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-top:auto;">
+                    <button class="btn-arcane" style="padding:4px 6px; font-size:0.7rem;" data-adm-view-dun-deck="${d.floor}">ดูเด็ค (${Array.isArray(d.boss_deck_config) ? d.boss_deck_config.reduce((s, e) => s + Number(e.qty || 0), 0) : 0})</button>
+                    <button class="btn-ghost" style="padding:4px 6px; font-size:0.7rem;" data-adm-edit-dun="${d.floor}">แก้ไขบอส</button>
+                  </div>
                 </div>
               `;
             }).join('') || '<p style="color:var(--text-muted);">ยังไม่มีชั้นดันเจี้ยน</p>'}
@@ -717,6 +720,39 @@ export async function renderAdminTcgTab(containerEl, bundle, reloadAdmin) {
           document.getElementById('global-loader').style.display = 'none';
           Swal.fire('ผิดพลาด', err.message, 'error');
         }
+      };
+    });
+
+    containerEl.querySelectorAll('[data-adm-view-dun-deck]').forEach((b) => {
+      b.onclick = () => {
+        const d = dungeons.find((x) => String(x.floor) === b.dataset.admViewDunDeck);
+        if (!d) return;
+        const cfg = Array.isArray(d.boss_deck_config) ? d.boss_deck_config : [];
+        const total = cfg.reduce((s, e) => s + Number(e.qty || 0), 0);
+        const rowsHtml = cfg.length === 0
+          ? '<p style="color:var(--text-muted); padding:16px;">ไม่ได้กำหนด boss_deck_config (ใช้ระบบสุ่ม Unit ตามสี 40 ใบ)</p>'
+          : cfg.map((el) => {
+              const c = cards.find((x) => x.card_code === el.card_code);
+              return `
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:rgba(7,10,16,0.75); border:1px solid var(--border-subtle); border-radius:9px; padding:7px 10px; text-align:left;">
+                  <div style="min-width:0; flex:1;">
+                    <b style="color:#fff; font-size:0.82rem;">${escapeHtml(c?.name || el.card_code)}</b>
+                    <div class="font-num" style="font-size:0.7rem; color:var(--text-secondary);">
+                      ${escapeHtml(el.card_code)} &bull; ${escapeHtml(c?.card_type || '?')} &bull; Mana ${Number(c?.mana_cost ?? 0)}
+                      ${c?.card_type === 'Unit' ? ` &bull; ATK ${c.atk} / HP ${c.hp}` : ''}
+                    </div>
+                  </div>
+                  <span class="badge-arcane badge-gold font-num">×${Number(el.qty || 0)}</span>
+                </div>
+              `;
+            }).join('');
+        Swal.fire({
+          title: `เด็คบอสชั้นที่ ${d.floor}: ${d.boss_name} (${total} ใบ)`,
+          width: 'min(94vw, 540px)',
+          html: `<div style="display:grid; gap:6px; max-height:55vh; overflow-y:auto;">${rowsHtml}</div>`,
+          confirmButtonText: 'ปิด',
+          confirmButtonColor: '#2dd4bf'
+        });
       };
     });
 
