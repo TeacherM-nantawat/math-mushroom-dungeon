@@ -20,7 +20,14 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   has_pin BOOLEAN NOT NULL DEFAULT FALSE,
   pin_hash TEXT DEFAULT '',
   use_academic BOOLEAN NOT NULL DEFAULT TRUE,
+  onboarding_flags JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.user_pin_secrets (
+  user_id UUID PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
+  pin_hash TEXT NOT NULL DEFAULT '',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -46,8 +53,20 @@ CREATE TABLE IF NOT EXISTS public.password_reset_requests (
   note TEXT DEFAULT '',
   matched_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'resolved', 'dismissed')),
+  reviewed_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  reviewed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS onboarding_flags JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.password_reset_requests ADD COLUMN IF NOT EXISTS reviewed_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL;
+ALTER TABLE public.password_reset_requests ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+
+INSERT INTO public.user_pin_secrets (user_id, pin_hash)
+SELECT id, pin_hash FROM public.profiles WHERE COALESCE(pin_hash, '') <> ''
+ON CONFLICT (user_id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash WHERE COALESCE(public.user_pin_secrets.pin_hash, '') = '';
+
+UPDATE public.profiles SET pin_hash = '' WHERE COALESCE(pin_hash, '') <> '';
 
 CREATE TABLE IF NOT EXISTS public.system_settings (
   id INTEGER PRIMARY KEY DEFAULT 1,
@@ -238,6 +257,7 @@ CREATE TRIGGER on_auth_user_created
 
 -- 4. RLS Policies (Phase 1)
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_pin_secrets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.registration_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.password_reset_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.system_settings ENABLE ROW LEVEL SECURITY;
@@ -296,6 +316,7 @@ AS $$
 DECLARE
   v_uid UUID := auth.uid();
   v_prof public.profiles%ROWTYPE;
+  v_hash TEXT := '';
 BEGIN
   IF v_uid IS NULL THEN RETURN jsonb_build_object('status','error','message','ยังไม่ได้เข้าสู่ระบบ'); END IF;
   IF p_pin IS NULL OR p_pin !~ '^\d{6}$' THEN
@@ -304,20 +325,24 @@ BEGIN
 
   SELECT * INTO v_prof FROM public.profiles WHERE id = v_uid FOR UPDATE;
   IF NOT FOUND THEN RETURN jsonb_build_object('status','error','message','ไม่พบข้อมูลผู้ใช้'); END IF;
+  SELECT COALESCE(NULLIF(s.pin_hash, ''), v_prof.pin_hash, '') INTO v_hash
+  FROM public.user_pin_secrets s WHERE s.user_id = v_uid;
+  IF v_hash IS NULL THEN v_hash := COALESCE(v_prof.pin_hash, ''); END IF;
 
   IF p_action = 'set' THEN
     IF v_prof.has_pin THEN
       RETURN jsonb_build_object('status','error','message','บัญชีนี้ตั้งรหัส PIN ไว้แล้ว');
     END IF;
-    UPDATE public.profiles
-    SET pin_hash = crypt(p_pin, gen_salt('bf')), has_pin = TRUE, updated_at = NOW()
-    WHERE id = v_uid;
+    INSERT INTO public.user_pin_secrets (user_id, pin_hash, updated_at)
+    VALUES (v_uid, crypt(p_pin, gen_salt('bf')), NOW())
+    ON CONFLICT (user_id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash, updated_at = NOW();
+    UPDATE public.profiles SET pin_hash = '', has_pin = TRUE, updated_at = NOW() WHERE id = v_uid;
     RETURN jsonb_build_object('status','success','message','ตั้งรหัส PIN 6 หลักเรียบร้อยแล้ว');
   ELSIF p_action = 'verify' THEN
-    IF NOT v_prof.has_pin OR COALESCE(v_prof.pin_hash, '') = '' THEN
+    IF NOT v_prof.has_pin OR v_hash = '' THEN
       RETURN jsonb_build_object('status','error','message','ยังไม่ได้ตั้งรหัส PIN');
     END IF;
-    IF v_prof.pin_hash = crypt(p_pin, v_prof.pin_hash) THEN
+    IF v_hash = crypt(p_pin, v_hash) THEN
       RETURN jsonb_build_object('status','success','message','ยืนยัน PIN สำเร็จ');
     END IF;
     RETURN jsonb_build_object('status','error','message','รหัส PIN 6 หลักไม่ถูกต้อง');
@@ -334,6 +359,7 @@ SET search_path = public
 AS $$
 BEGIN
   IF NOT public.is_admin() THEN RETURN jsonb_build_object('status','error','message','Admin Only'); END IF;
+  DELETE FROM public.user_pin_secrets WHERE user_id = p_target_uid;
   UPDATE public.profiles SET has_pin = FALSE, pin_hash = '', updated_at = NOW() WHERE id = p_target_uid;
   INSERT INTO public.admin_audit_logs (admin_id, action_type, target_info, detail)
   VALUES (auth.uid(), 'RESET_PIN', p_target_uid::TEXT, 'รีเซ็ต 2FA PIN ของนักเรียน');
@@ -367,16 +393,24 @@ AS $$
 DECLARE
   v_uid UUID := auth.uid();
   v_prof public.profiles%ROWTYPE;
+  v_hash TEXT := '';
 BEGIN
   IF v_uid IS NULL THEN RETURN jsonb_build_object('status','error','message','ยังไม่ได้เข้าสู่ระบบ'); END IF;
   IF p_new_pin IS NULL OR p_new_pin !~ '^\d{6}$' THEN
     RETURN jsonb_build_object('status','error','message','PIN ใหม่ต้องเป็นตัวเลข 6 หลัก');
   END IF;
   SELECT * INTO v_prof FROM public.profiles WHERE id = v_uid FOR UPDATE;
-  IF NOT v_prof.has_pin OR v_prof.pin_hash <> crypt(COALESCE(p_old_pin, ''), v_prof.pin_hash) THEN
+  SELECT COALESCE(NULLIF(s.pin_hash, ''), v_prof.pin_hash, '') INTO v_hash
+  FROM public.user_pin_secrets s WHERE s.user_id = v_uid;
+  IF v_hash IS NULL THEN v_hash := COALESCE(v_prof.pin_hash, ''); END IF;
+
+  IF NOT v_prof.has_pin OR v_hash = '' OR v_hash <> crypt(COALESCE(p_old_pin, ''), v_hash) THEN
     RETURN jsonb_build_object('status','error','message','PIN เดิมไม่ถูกต้อง');
   END IF;
-  UPDATE public.profiles SET pin_hash = crypt(p_new_pin, gen_salt('bf')), updated_at = NOW() WHERE id = v_uid;
+  INSERT INTO public.user_pin_secrets (user_id, pin_hash, updated_at)
+  VALUES (v_uid, crypt(p_new_pin, gen_salt('bf')), NOW())
+  ON CONFLICT (user_id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash, updated_at = NOW();
+  UPDATE public.profiles SET pin_hash = '', updated_at = NOW() WHERE id = v_uid;
   RETURN jsonb_build_object('status','success','message','เปลี่ยนรหัส PIN 6 หลักเรียบร้อยแล้ว!');
 END;
 $$;
@@ -645,4 +679,24 @@ GRANT EXECUTE ON FUNCTION public.rpc_admin_log_action(TEXT, TEXT, TEXT, JSONB) T
 GRANT EXECUTE ON FUNCTION public.rpc_admin_get_audit_logs(INTEGER) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_save_push_subscription(TEXT, TEXT, TEXT, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_mark_notifications_read(UUID[]) TO authenticated;
+CREATE OR REPLACE FUNCTION public.rpc_mark_onboarding_seen(p_key TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_clean TEXT := LEFT(TRIM(COALESCE(p_key, '')), 32);
+BEGIN
+  IF v_uid IS NULL OR v_clean = '' THEN RETURN jsonb_build_object('status','error'); END IF;
+  UPDATE public.profiles
+  SET onboarding_flags = COALESCE(onboarding_flags, '{}'::jsonb) || jsonb_build_object(v_clean, TRUE),
+      updated_at = NOW()
+  WHERE id = v_uid;
+  RETURN jsonb_build_object('status','success');
+END;
+$$;
+
 GRANT EXECUTE ON FUNCTION public.rpc_get_my_archives() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_mark_onboarding_seen(TEXT) TO authenticated;

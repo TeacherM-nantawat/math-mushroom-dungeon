@@ -243,7 +243,11 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
         <td data-label="เลือก" class="adm-td-check"><input type="checkbox" class="chk-stu" value="${escapeAttr(s.id)}" /></td>
         <td data-label="นักเรียน"><div><b>${escapeHtml(s.full_name)}</b><br><span class="font-num" style="font-size:0.72rem; color:var(--spore-cyan);">${escapeHtml(s.member_id)}</span></div></td>
         <td data-label="ชั้น/ห้อง">${escapeHtml(s.class_name)} ${escapeHtml(s.room || '')}</td>
-        <td data-label="ผลการเรียน" class="font-num"><div><b>${escapeHtml(s.academic.grade || '-')}</b> <span style="font-size:0.68rem; color:var(--text-secondary);">(${Number(s.academic.total_score || 0)})</span></div></td>
+        <td data-label="ผลการเรียน" class="font-num">
+          ${s.use_academic !== false
+            ? `<div><b>${escapeHtml(s.academic.grade || '-')}</b> <span style="font-size:0.68rem; color:var(--text-secondary);">(${Number(s.academic.total_score || 0)})</span></div>`
+            : `<span class="badge-arcane badge-gold" style="font-size:0.68rem;">ทดลอง</span>`}
+        </td>
         <td data-label="Net Worth" class="font-num" style="color:#10b981; font-weight:700;">${fmt(s.rpg.net_worth)} MTB</td>
         <td data-label="สถานะ RPG">
           <div class="adm-stat-chips font-num">
@@ -366,7 +370,14 @@ async function openEditScoreModal(student, reloadAdmin) {
         const m = Number(document.getElementById('es-mid').value) || 0;
         const f = Number(document.getElementById('es-fin').value) || 0;
         const sp = Number(document.getElementById('es-spc').value) || 0;
-        const sum = Math.round((m + f + sp) * 100) / 100;
+        const mFull = Number(document.getElementById('es-mid-full').value) || 0;
+        const fFull = Number(document.getElementById('es-fin-full').value) || 0;
+        const spFull = Number(document.getElementById('es-spc-full').value) || 0;
+        const fullSum = mFull + fFull + spFull;
+        const rawSum = m + f + sp;
+        const sum = fullSum > 0 && fullSum !== 100
+          ? Math.round(((rawSum / fullSum) * 100) * 100) / 100
+          : Math.round(rawSum * 100) / 100;
         document.getElementById('es-tot').value = String(sum);
         const gEl = document.getElementById('es-grade');
         gEl.value = calcGradeFromScore(sum);

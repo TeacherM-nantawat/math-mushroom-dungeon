@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS public.tcg_duel_rooms (
 
 ALTER TABLE public.tcg_duel_rooms ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Read duel rooms" ON public.tcg_duel_rooms;
-CREATE POLICY "Read duel rooms" ON public.tcg_duel_rooms FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Read duel rooms" ON public.tcg_duel_rooms FOR SELECT TO authenticated
+USING (status = 'waiting' OR auth.uid() = host_id OR auth.uid() = guest_id OR public.is_admin());
 
 ALTER TABLE public.tcg_duel_rooms REPLICA IDENTITY FULL;
 DO $$
@@ -289,14 +290,14 @@ BEGIN
         'uid', v_room.host_id, 'name', v_host_name, 'domain', v_h_built->'domain',
         'hp', (v_h_built->'domain'->>'hp')::INT, 'maxHp', (v_h_built->'domain'->>'hp')::INT,
         'atk', (v_h_built->'domain'->>'atk')::INT, 'domainAttacked', false,
-        'marks', 0, 'turnMarks', 0, 'reactionShield', 0, 'mana', 0,
+        'marks', 0, 'turnMarks', 0, 'redShield', 0, 'reactionShield', 0, 'lostUnitThisTurn', false, 'mana', 0,
         'deck', v_h_deck, 'hand', v_h_hand, 'field', '[]'::jsonb, 'fieldCard', NULL, 'graveyard', '[]'::jsonb
       ),
       'guest', jsonb_build_object(
         'uid', v_uid, 'name', v_guest_name, 'domain', v_g_built->'domain',
         'hp', (v_g_built->'domain'->>'hp')::INT, 'maxHp', (v_g_built->'domain'->>'hp')::INT,
         'atk', (v_g_built->'domain'->>'atk')::INT, 'domainAttacked', false,
-        'marks', 0, 'turnMarks', 0, 'reactionShield', 0, 'mana', 0,
+        'marks', 0, 'turnMarks', 0, 'redShield', 0, 'reactionShield', 0, 'lostUnitThisTurn', false, 'mana', 0,
         'deck', v_g_deck, 'hand', v_g_hand, 'field', '[]'::jsonb, 'fieldCard', NULL, 'graveyard', '[]'::jsonb
       )
     )
@@ -310,6 +311,60 @@ $$;
 CREATE OR REPLACE FUNCTION public.rpc_tcg_pvp_join_room_paid(p_room_code TEXT)
 RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$ BEGIN RETURN public.rpc_tcg_pvp_join_room_locked(p_room_code, ''); END; $$;
+
+CREATE OR REPLACE FUNCTION public._tcg_pvp_grant_mark(p_player JSONB, p_turn INT, p_amount INT DEFAULT 1)
+RETURNS JSONB
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  v_cur INT := COALESCE((p_player->>'marks')::INT, 0);
+  v_tmarks INT := COALESCE((p_player->>'turnMarks')::INT, 0);
+  v_cap INT := CASE WHEN COALESCE(p_turn, 1) <= 2 THEN 1 ELSE 2 END;
+  v_add INT;
+BEGIN
+  IF v_cur >= 7 OR v_tmarks >= v_cap THEN RETURN p_player; END IF;
+  v_add := LEAST(GREATEST(0, p_amount), v_cap - v_tmarks, 7 - v_cur);
+  IF v_add <= 0 THEN RETURN p_player; END IF;
+  RETURN jsonb_set(jsonb_set(p_player, '{marks}', to_jsonb(v_cur + v_add)), '{turnMarks}', to_jsonb(v_tmarks + v_add));
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public._tcg_pvp_heal_domain(p_player JSONB, p_raw_heal INT, p_turn INT, p_is_reaction BOOLEAN DEFAULT FALSE)
+RETURNS JSONB
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  v_hp INT := COALESCE((p_player->>'hp')::INT, 0);
+  v_max INT := COALESCE((p_player->>'maxHp')::INT, 30);
+  v_amt INT := GREATEST(0, COALESCE(p_raw_heal, 0));
+  v_direct INT := LEAST(GREATEST(0, v_max - v_hp), v_amt);
+  v_over INT := v_amt - v_direct;
+  v_dom_eff TEXT := COALESCE(p_player->'domain'->>'effect_type', '');
+  v_is_red BOOLEAN := (COALESCE(p_player->'domain'->>'color', '') = 'Red') OR (v_dom_eff IN ('domain_mark_survive','domain_mark_boss_03','domain_mark_boss_04','domain_mark_boss_08'));
+  v_red_sh INT := COALESCE((p_player->>'redShield')::INT, 0);
+  v_rx_sh INT := COALESCE((p_player->>'reactionShield')::INT, 0);
+  v_gain_red INT := 0;
+BEGIN
+  p_player := jsonb_set(p_player, '{hp}', to_jsonb(v_hp + v_direct));
+  IF v_over > 0 THEN
+    IF v_is_red THEN
+      v_gain_red := LEAST(5 - v_red_sh, v_over);
+      IF v_gain_red > 0 THEN p_player := jsonb_set(p_player, '{redShield}', to_jsonb(v_red_sh + v_gain_red)); END IF;
+      IF p_is_reaction AND v_over > v_gain_red THEN
+        p_player := jsonb_set(p_player, '{reactionShield}', to_jsonb(v_rx_sh + (v_over - v_gain_red)));
+      END IF;
+      IF v_over >= 2 AND v_dom_eff IN ('domain_mark_survive','domain_mark_boss_03','domain_mark_boss_04','domain_mark_boss_08') THEN
+        p_player := public._tcg_pvp_grant_mark(p_player, p_turn, 1);
+      END IF;
+    ELSIF p_is_reaction THEN
+      p_player := jsonb_set(p_player, '{reactionShield}', to_jsonb(v_rx_sh + v_over));
+    END IF;
+  END IF;
+  RETURN p_player;
+END;
+$$;
 
 CREATE OR REPLACE FUNCTION public.rpc_tcg_pvp_action(p_room_id UUID, p_action TEXT, p_payload JSONB DEFAULT '{}'::jsonb)
 RETURNS JSONB
@@ -326,10 +381,12 @@ DECLARE
   v_card JSONB; v_idx INT; v_tidx INT; v_sac_idx INT;
   v_arr JSONB[]; v_shuf JSONB; v_mul_idxs INT[]; v_keep_hand JSONB;
   v_draw_cnt INT; v_mana INT; v_mana_add INT; v_unit JSONB; v_eunit JSONB;
-  v_dmg INT; v_edmg INT; v_eff TEXT; v_ed JSONB; v_dom_eff TEXT;
-  v_marks INT; v_disc_idxs INT[]; v_next_side TEXT; v_next_turn INT;
-  v_dice INT; v_add_marks INT := 0; v_rx JSONB; v_shield INT; v_blocked INT;
-  v_first_dom_eff TEXT;
+  v_dmg INT; v_edmg INT; v_eff TEXT; v_ed JSONB; v_dom_eff TEXT; v_opp_dom_eff TEXT;
+  v_marks INT; v_before_marks INT; v_disc_idxs INT[]; v_next_side TEXT; v_next_turn INT;
+  v_dice INT; v_add_marks INT := 0; v_rx JSONB;
+  v_red_sh INT; v_rx_sh INT; v_blocked INT; v_timing TEXT;
+  v_first_dom_eff TEXT; v_atk_uid TEXT; v_atk_alive BOOLEAN;
+  v_distinct_colors INT;
 BEGIN
   IF v_uid IS NULL THEN RETURN jsonb_build_object('status','error','message','ยังไม่ได้เข้าสู่ระบบ'); END IF;
   SELECT * INTO v_room FROM public.tcg_duel_rooms WHERE id = p_room_id FOR UPDATE;
@@ -398,7 +455,7 @@ BEGIN
     RETURN jsonb_build_object('status','success');
   END IF;
 
-  -- สวนกลับ Instant Reaction (ฝ่ายตั้งรับ)
+  -- สวนกลับ Instant Reaction
   IF p_action IN ('react_pass', 'react_cast') THEN
     IF (v_st->>'reactionSide') <> v_me OR (v_st->'pendingReaction') IS NULL OR (v_st->'pendingReaction') = 'null'::jsonb THEN
       RETURN jsonb_build_object('status','error','message','ไม่ใช่จังหวะสวนกลับของคุณ');
@@ -407,21 +464,24 @@ BEGIN
 
     IF p_action = 'react_cast' THEN
       v_idx := (p_payload->>'hand_idx')::INT;
-      v_hand := v_p->'hand';
-      v_card := v_hand->v_idx;
-      IF v_card IS NULL OR COALESCE((v_card->>'mana_cost')::INT, 0) > COALESCE((v_p->>'mana')::INT, 0) THEN
-        RETURN jsonb_build_object('status','error','message','ไม่สามารถร่ายเวทนี้ได้');
+      v_hand := v_p->'hand'; v_card := v_hand->v_idx;
+      v_timing := LOWER(COALESCE(v_card->>'spell_timing', ''));
+      IF v_card IS NULL OR (v_card->>'card_type') <> 'Spell' OR NOT (v_timing LIKE '%instant%' OR v_timing LIKE '%counter%' OR v_timing LIKE '%quick%') THEN
+        RETURN jsonb_build_object('status','error','message','ช่วงสวนกลับใช้ได้เฉพาะเวท Instant เท่านั้น');
+      END IF;
+      IF COALESCE((v_card->>'mana_cost')::INT, 0) > COALESCE((v_p->>'mana')::INT, 0) THEN
+        RETURN jsonb_build_object('status','error','message','Mana ไม่เพียงพอ');
       END IF;
       v_p := jsonb_set(v_p, '{mana}', to_jsonb((v_p->>'mana')::INT - (v_card->>'mana_cost')::INT));
       SELECT COALESCE(jsonb_agg(elem), '[]'::jsonb) INTO v_hand FROM jsonb_array_elements(v_hand) WITH ORDINALITY AS t(elem, ord) WHERE (ord - 1)::INT <> v_idx;
       v_p := jsonb_set(jsonb_set(v_p, '{hand}', v_hand), '{graveyard}', COALESCE(v_p->'graveyard','[]'::jsonb) || jsonb_build_array(v_card));
-      v_eff := COALESCE(v_card->>'effect_type', 'none');
-      v_ed := COALESCE(v_card->'effect_data', '{}'::jsonb);
+      v_eff := COALESCE(v_card->>'effect_type', 'none'); v_ed := COALESCE(v_card->'effect_data', '{}'::jsonb);
       v_field := v_p->'field'; v_efield := v_e->'field'; v_deck := v_p->'deck';
-      v_marks := COALESCE((v_p->>'marks')::INT, 0);
+      v_dom_eff := COALESCE(v_p->'domain'->>'effect_type', '');
 
       IF v_eff = 'heal_domain' THEN
-        v_p := jsonb_set(v_p, '{hp}', to_jsonb(LEAST((v_p->>'maxHp')::INT, (v_p->>'hp')::INT + COALESCE((v_ed->>'heal')::INT, 5))));
+        v_p := public._tcg_pvp_heal_domain(v_p, COALESCE((v_ed->>'heal')::INT, 5), v_turn, TRUE);
+        IF v_dom_eff IN ('domain_mark_survive','domain_mark_boss_04') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
       ELSIF v_eff = 'gain_mana' THEN
         v_p := jsonb_set(v_p, '{mana}', to_jsonb(LEAST(15, (v_p->>'mana')::INT + COALESCE((v_ed->>'mana')::INT, 3))));
       ELSIF v_eff = 'direct_damage_enemy' THEN
@@ -432,28 +492,57 @@ BEGIN
       ELSIF v_eff = 'buff_unit_hp' AND jsonb_array_length(v_field) > 0 THEN
         v_tidx := LEAST(jsonb_array_length(v_field) - 1, GREATEST(0, COALESCE((p_payload->>'target_idx')::INT, 0)));
         v_p := jsonb_set(v_p, ARRAY['field', v_tidx::TEXT, 'curHp'], to_jsonb((v_field->v_tidx->>'curHp')::INT + COALESCE((v_ed->>'hp')::INT, 4)));
+        IF v_dom_eff IN ('domain_mark_survive','domain_mark_boss_04') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
+      ELSIF v_eff = 'buff_all_atk' THEN
+        SELECT COALESCE(jsonb_agg(jsonb_set(u, '{curAtk}', to_jsonb((u->>'curAtk')::INT + COALESCE((v_ed->>'atk')::INT,2)))), '[]'::jsonb) INTO v_field FROM jsonb_array_elements(v_field) u;
+        v_p := jsonb_set(v_p, '{field}', v_field);
+      ELSIF v_eff IN ('buff_all_hp','heal_all_units') THEN
+        SELECT COALESCE(jsonb_agg(jsonb_set(u, '{curHp}', to_jsonb((u->>'curHp')::INT + COALESCE((v_ed->>'hp')::INT, COALESCE((v_ed->>'heal')::INT,3))))), '[]'::jsonb) INTO v_field FROM jsonb_array_elements(v_field) u;
+        v_p := jsonb_set(v_p, '{field}', v_field);
+        IF jsonb_array_length(v_field) > 0 AND v_dom_eff IN ('domain_mark_survive','domain_mark_boss_04') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
       ELSIF v_eff = 'damage_enemy_unit' AND jsonb_array_length(v_efield) > 0 THEN
         v_tidx := LEAST(jsonb_array_length(v_efield) - 1, GREATEST(0, COALESCE((p_payload->>'target_idx')::INT, 0)));
         v_efield := jsonb_set(v_efield, ARRAY[v_tidx::TEXT, 'curHp'], to_jsonb((v_efield->v_tidx->>'curHp')::INT - COALESCE((v_ed->>'damage')::INT, 4)));
+        IF ((v_efield->v_tidx->>'curHp')::INT) <= 0 THEN
+          v_e := jsonb_set(v_e, '{lostUnitThisTurn}', 'true'::jsonb);
+          v_e := jsonb_set(v_e, '{graveyard}', COALESCE(v_e->'graveyard','[]'::jsonb) || jsonb_build_array(v_efield->v_tidx));
+          IF v_dom_eff IN ('domain_mark_damage','domain_mark_atk','domain_mark_boss_01') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
+        END IF;
         SELECT COALESCE(jsonb_agg(u), '[]'::jsonb) INTO v_efield FROM jsonb_array_elements(v_efield) u WHERE (u->>'curHp')::INT > 0;
         v_e := jsonb_set(v_e, '{field}', v_efield);
-      ELSIF v_eff = 'draw' THEN
+      ELSIF v_eff IN ('draw', 'add_domain_mark_and_draw') THEN
         v_draw_cnt := LEAST(COALESCE((v_ed->>'count')::INT,2), jsonb_array_length(v_deck));
         IF v_draw_cnt > 0 THEN
           SELECT v_p->'hand' || COALESCE(jsonb_agg(elem),'[]'::jsonb) INTO v_hand FROM (SELECT elem FROM jsonb_array_elements(v_deck) WITH ORDINALITY AS t(elem, ord) WHERE ord <= v_draw_cnt) s;
           SELECT COALESCE(jsonb_agg(elem),'[]'::jsonb) INTO v_deck FROM (SELECT elem FROM jsonb_array_elements(v_deck) WITH ORDINALITY AS t(elem, ord) WHERE ord > v_draw_cnt) s;
           v_p := jsonb_set(jsonb_set(v_p, '{hand}', v_hand), '{deck}', v_deck);
         END IF;
+        IF v_eff = 'add_domain_mark_and_draw' THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, COALESCE((v_ed->>'marks')::INT, 1)); END IF;
       ELSIF v_eff = 'damage_all_enemy_units' THEN
         SELECT COALESCE(jsonb_agg(jsonb_set(u, '{curHp}', to_jsonb((u->>'curHp')::INT - COALESCE((v_ed->>'damage')::INT,3)))), '[]'::jsonb) INTO v_efield FROM jsonb_array_elements(v_efield) u;
+        IF EXISTS(SELECT 1 FROM jsonb_array_elements(v_efield) u WHERE (u->>'curHp')::INT <= 0) THEN
+          v_e := jsonb_set(v_e, '{lostUnitThisTurn}', 'true'::jsonb);
+          IF v_dom_eff IN ('domain_mark_damage','domain_mark_atk','domain_mark_boss_01') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
+        END IF;
         SELECT COALESCE(jsonb_agg(u), '[]'::jsonb) INTO v_efield FROM jsonb_array_elements(v_efield) u WHERE (u->>'curHp')::INT > 0;
         v_e := jsonb_set(v_e, '{field}', v_efield);
+      ELSIF v_eff = 'add_domain_mark_and_buff' THEN
+        v_p := public._tcg_pvp_grant_mark(v_p, v_turn, COALESCE((v_ed->>'marks')::INT, 1));
+        v_p := jsonb_set(v_p, '{atk}', to_jsonb((v_p->>'atk')::INT + COALESCE((v_ed->>'atk')::INT, 2)));
+      ELSIF v_eff = 'add_domain_mark_and_heal' THEN
+        v_p := public._tcg_pvp_grant_mark(v_p, v_turn, COALESCE((v_ed->>'marks')::INT, 1));
+        v_p := public._tcg_pvp_heal_domain(v_p, COALESCE((v_ed->>'heal')::INT, 6), v_turn, TRUE);
       END IF;
 
-      IF COALESCE(v_p->'domain'->>'effect_type','') IN ('domain_mark_spell', 'domain_mark_boss_09') THEN
-        v_marks := LEAST(7, v_marks + 1);
-        v_p := jsonb_set(v_p, '{marks}', to_jsonb(v_marks));
+      IF v_eff NOT LIKE 'add_domain_mark%' THEN
+        IF v_dom_eff IN ('domain_mark_spell', 'domain_mark_boss_09') THEN
+          v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+        ELSIF v_dom_eff = 'domain_mark_boss_06' AND v_eff IN ('direct_damage_enemy','damage_enemy_unit','damage_all_enemy_units') THEN
+          v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+        END IF;
       END IF;
+
+      v_marks := COALESCE((v_p->>'marks')::INT, 0);
       v_logs := jsonb_build_array(format('[T%s] %s ร่าย Instant สวนกลับ: %s!', v_turn, v_p->>'name', v_card->>'name')) || v_logs;
       v_st := jsonb_set(jsonb_set(jsonb_set(v_st, ARRAY['players', v_me], v_p), ARRAY['players', v_opp], v_e), '{logs}', v_logs);
 
@@ -466,47 +555,92 @@ BEGIN
         RETURN jsonb_build_object('status','success','finished',true);
       END IF;
 
-      -- ถ้ามีเวท Instant อื่นเหลือให้ร่ายต่อได้ รอจนกว่าจะกด react_pass
       IF public._tcg_pvp_has_playable_instant(v_p, v_e) THEN
         UPDATE public.tcg_duel_rooms SET game_state = v_st, updated_at = NOW() WHERE id = p_room_id;
         RETURN jsonb_build_object('status','success');
       END IF;
     END IF;
 
-    -- จังหวะผ่านการสวนกลับ -> ดำเนินการโจมตีที่ค้างอยู่ให้จบ (ผู้โจมตีคือ v_opp, ผู้ตั้งรับคือ v_me)
     v_st := jsonb_set(jsonb_set(v_st, '{pendingReaction}', 'null'::jsonb), '{reactionSide}', 'null'::jsonb);
     IF (v_rx->>'kind') = 'attack' THEN
+      v_efield := v_e->'field';
+      v_atk_uid := COALESCE(v_rx->>'attacker_uid', '');
+      v_atk_alive := TRUE;
+      IF (v_rx->>'attacker_type') = 'unit' THEN
+        SELECT EXISTS(SELECT 1 FROM jsonb_array_elements(v_efield) u WHERE (u->>'uid') = v_atk_uid AND (u->>'curHp')::INT > 0) INTO v_atk_alive;
+      END IF;
+
+      IF NOT v_atk_alive THEN
+        v_logs := jsonb_build_array(format('[T%s] การโจมตีของ %s ถูกสกัดกั้น (Unit ถูกทำลายก่อนปะทะ!)', v_turn, v_e->>'name')) || v_logs;
+        v_st := jsonb_set(v_st, '{logs}', v_logs);
+        UPDATE public.tcg_duel_rooms SET game_state = v_st, updated_at = NOW() WHERE id = p_room_id;
+        RETURN jsonb_build_object('status','success');
+      END IF;
+
       v_dmg := (v_rx->>'dmg')::INT;
+      v_opp_dom_eff := COALESCE(v_e->'domain'->>'effect_type', '');
       IF (v_rx->>'target_type') = 'domain' THEN
-        v_shield := COALESCE((v_p->>'reactionShield')::INT, 0);
-        v_blocked := LEAST(v_shield, v_dmg);
+        v_red_sh := COALESCE((v_p->>'redShield')::INT, 0);
+        v_blocked := LEAST(v_red_sh, v_dmg);
         v_dmg := GREATEST(0, v_dmg - v_blocked);
-        v_p := jsonb_set(jsonb_set(v_p, '{reactionShield}', to_jsonb(v_shield - v_blocked)), '{hp}', to_jsonb((v_p->>'hp')::INT - v_dmg));
+        v_p := jsonb_set(v_p, '{redShield}', to_jsonb(v_red_sh - v_blocked));
+
+        v_rx_sh := COALESCE((v_p->>'reactionShield')::INT, 0);
+        v_blocked := LEAST(v_rx_sh, v_dmg);
+        v_dmg := GREATEST(0, v_dmg - v_blocked);
+        v_p := jsonb_set(jsonb_set(v_p, '{reactionShield}', to_jsonb(v_rx_sh - v_blocked)), '{hp}', to_jsonb((v_p->>'hp')::INT - v_dmg));
+
+        IF v_dmg >= 4 AND COALESCE((v_p->>'marks')::INT, 0) > 0 THEN
+          v_p := jsonb_set(v_p, '{marks}', to_jsonb(GREATEST(0, (v_p->>'marks')::INT - 1)));
+        END IF;
         v_logs := jsonb_build_array(format('[T%s] %s โจมตี Domain %s -%s HP', v_turn, v_e->>'name', v_p->>'name', v_dmg)) || v_logs;
       ELSE
         v_tidx := (v_rx->>'target_idx')::INT;
         v_field := v_p->'field';
-        v_efield := v_e->'field';
         IF v_field->v_tidx IS NOT NULL THEN
           v_eunit := v_field->v_tidx;
           v_edmg := (v_eunit->>'curAtk')::INT;
           v_eunit := jsonb_set(v_eunit, '{curHp}', to_jsonb((v_eunit->>'curHp')::INT - v_dmg));
           v_field := jsonb_set(v_field, ARRAY[v_tidx::TEXT], v_eunit);
-          IF (v_rx->>'attacker_type') = 'unit' AND v_efield->((v_rx->>'attacker_idx')::INT) IS NOT NULL THEN
-            v_idx := (v_rx->>'attacker_idx')::INT;
-            v_unit := jsonb_set(v_efield->v_idx, '{curHp}', to_jsonb((v_efield->v_idx->>'curHp')::INT - v_edmg));
-            v_efield := jsonb_set(v_efield, ARRAY[v_idx::TEXT], v_unit);
+          IF (v_eunit->>'curHp')::INT <= 0 THEN
+            v_p := jsonb_set(v_p, '{lostUnitThisTurn}', 'true'::jsonb);
+            v_p := jsonb_set(v_p, '{graveyard}', COALESCE(v_p->'graveyard','[]'::jsonb) || jsonb_build_array(v_eunit));
+            IF v_opp_dom_eff IN ('domain_mark_damage','domain_mark_atk','domain_mark_boss_01') THEN v_e := public._tcg_pvp_grant_mark(v_e, v_turn, 1); END IF;
+          END IF;
+
+          IF (v_rx->>'attacker_type') = 'unit' THEN
+            SELECT (ord - 1)::INT INTO v_idx FROM jsonb_array_elements(v_efield) WITH ORDINALITY AS t(elem, ord) WHERE (elem->>'uid') = v_atk_uid LIMIT 1;
+            IF v_idx IS NOT NULL THEN
+              v_unit := jsonb_set(v_efield->v_idx, '{curHp}', to_jsonb((v_efield->v_idx->>'curHp')::INT - v_edmg));
+              v_efield := jsonb_set(v_efield, ARRAY[v_idx::TEXT], v_unit);
+              IF (v_unit->>'curHp')::INT > 0 AND v_opp_dom_eff IN ('domain_mark_survive','domain_mark_boss_03','domain_mark_boss_08','domain_mark_boss_10') THEN
+                v_e := public._tcg_pvp_grant_mark(v_e, v_turn, 1);
+              ELSIF (v_unit->>'curHp')::INT <= 0 THEN
+                v_e := jsonb_set(v_e, '{lostUnitThisTurn}', 'true'::jsonb);
+                v_e := jsonb_set(v_e, '{graveyard}', COALESCE(v_e->'graveyard','[]'::jsonb) || jsonb_build_array(v_unit));
+              END IF;
+            END IF;
           END IF;
           SELECT COALESCE(jsonb_agg(u), '[]'::jsonb) INTO v_field FROM jsonb_array_elements(v_field) u WHERE (u->>'curHp')::INT > 0;
           SELECT COALESCE(jsonb_agg(u), '[]'::jsonb) INTO v_efield FROM jsonb_array_elements(v_efield) u WHERE (u->>'curHp')::INT > 0;
           v_p := jsonb_set(v_p, '{field}', v_field);
           v_e := jsonb_set(v_e, '{field}', v_efield);
-          v_logs := jsonb_build_array(format('[T%s] Unit ปะทะกัน (-%s)', v_turn, v_dmg)) || v_logs;
+          v_logs := jsonb_build_array(format('[T%s] Unit ปะทะกัน (-%s / -%s)', v_turn, v_dmg, v_edmg)) || v_logs;
         END IF;
       END IF;
+
+      IF (v_opp_dom_eff IN ('domain_mark_damage','domain_mark_atk') AND v_dmg >= 4)
+         OR (v_opp_dom_eff IN ('domain_mark_boss_02','domain_mark_boss_07','domain_mark_boss_10') AND v_dmg >= 5) THEN
+        v_e := public._tcg_pvp_grant_mark(v_e, v_turn, 1);
+      END IF;
+
       v_st := jsonb_set(jsonb_set(jsonb_set(v_st, ARRAY['players', v_me], v_p), ARRAY['players', v_opp], v_e), '{logs}', v_logs);
       IF (v_p->>'hp')::INT <= 0 THEN
         PERFORM public._tcg_finalize_pvp_match(p_room_id, (v_e->>'uid')::UUID, v_uid, v_st, 'Combat Victory');
+        RETURN jsonb_build_object('status','success','finished',true);
+      END IF;
+      IF COALESCE((v_e->>'marks')::INT, 0) >= 7 THEN
+        PERFORM public._tcg_finalize_pvp_match(p_room_id, (v_e->>'uid')::UUID, v_uid, v_st, 'Domain Victory');
         RETURN jsonb_build_object('status','success','finished',true);
       END IF;
     END IF;
@@ -514,20 +648,29 @@ BEGIN
     RETURN jsonb_build_object('status','success');
   END IF;
 
-  -- คำสั่งของผู้เล่นเจ้าของเทิร์น
   IF (v_st->>'activeSide') <> v_me THEN
     RETURN jsonb_build_object('status','error','message','ยังไม่ถึงเทิร์นของคุณ');
   END IF;
 
-  -- ทอยลูกเต๋า (Domain Dice Oracle)
+  -- ทอยลูกเต๋า (DM-BS05): 1-3 = +1 Mana | 4-5 = +1 Mark | 6 = +1 Mark & +1 Mana
   IF p_action = 'roll_dice' THEN
     IF v_phase <> 'Dice' THEN RETURN jsonb_build_object('status','error','message','ไม่อยู่ในช่วงทอยลูกเต๋า'); END IF;
     v_dice := FLOOR(random() * 6)::INT + 1;
-    IF v_dice = 6 THEN v_add_marks := 2;
-    ELSIF v_dice >= 3 THEN v_add_marks := 1;
-    ELSE v_p := jsonb_set(v_p, '{mana}', to_jsonb(LEAST(15, (v_p->>'mana')::INT + 1))); END IF;
-    v_marks := LEAST(7, COALESCE((v_p->>'marks')::INT, 0) + v_add_marks);
-    v_p := jsonb_set(v_p, '{marks}', to_jsonb(v_marks));
+    v_before_marks := COALESCE((v_p->>'marks')::INT, 0);
+    IF v_dice = 6 THEN
+      v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+      v_p := jsonb_set(v_p, '{mana}', to_jsonb(LEAST(15, (v_p->>'mana')::INT + 1)));
+    ELSIF v_dice >= 4 THEN
+      v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+      IF COALESCE((v_p->>'marks')::INT, 0) = v_before_marks THEN
+        v_p := jsonb_set(v_p, '{mana}', to_jsonb(LEAST(15, (v_p->>'mana')::INT + 1)));
+      END IF;
+    ELSE
+      v_p := jsonb_set(v_p, '{mana}', to_jsonb(LEAST(15, (v_p->>'mana')::INT + 1)));
+    END IF;
+    v_add_marks := COALESCE((v_p->>'marks')::INT, 0) - v_before_marks;
+    v_marks := COALESCE((v_p->>'marks')::INT, 0);
+
     v_logs := jsonb_build_array(format('[T%s] %s ทอยเต๋าได้ [%s] (+%s Mark)', v_turn, v_p->>'name', v_dice, v_add_marks)) || v_logs;
     v_phase := CASE WHEN (v_turn = 1 AND v_me = v_first) OR jsonb_array_length(v_p->'deck') = 0 THEN 'Main' ELSE 'Draw' END;
     v_st := jsonb_set(jsonb_set(jsonb_set(v_st, ARRAY['players', v_me], v_p), '{phase}', to_jsonb(v_phase)), '{logs}', v_logs);
@@ -539,7 +682,6 @@ BEGIN
     RETURN jsonb_build_object('status','success','dice',v_dice,'added_marks',v_add_marks);
   END IF;
 
-  -- จั่วการ์ดจากกองเด็ค (Draw Phase)
   IF p_action = 'draw_card' THEN
     IF v_phase <> 'Draw' THEN RETURN jsonb_build_object('status','error','message','ไม่อยู่ในช่วงจั่วการ์ด'); END IF;
     v_deck := v_p->'deck';
@@ -554,7 +696,6 @@ BEGIN
     RETURN jsonb_build_object('status','success');
   END IF;
 
-  -- ลงการ์ดใน Main Phase (รองรับ sacrifice_idx และ target_idx)
   IF p_action = 'play_card' THEN
     IF v_phase <> 'Main' THEN RETURN jsonb_build_object('status','error','message','ลงการ์ดได้เฉพาะช่วง Main Phase'); END IF;
     v_idx := (p_payload->>'hand_idx')::INT;
@@ -569,7 +710,7 @@ BEGIN
 
     v_deck := v_p->'deck'; v_field := v_p->'field'; v_efield := v_e->'field'; v_gy := v_p->'graveyard';
     v_eff := COALESCE(v_card->>'effect_type', 'none'); v_ed := COALESCE(v_card->'effect_data', '{}'::jsonb);
-    v_dom_eff := COALESCE(v_p->'domain'->>'effect_type', ''); v_marks := (v_p->>'marks')::INT;
+    v_dom_eff := COALESCE(v_p->'domain'->>'effect_type', '');
 
     IF (v_card->>'card_type') = 'Unit' THEN
       IF jsonb_array_length(v_field) >= 5 THEN
@@ -588,28 +729,45 @@ BEGIN
       v_p := jsonb_set(v_p, '{field}', v_field);
 
       IF v_eff = 'direct_damage_enemy' THEN v_e := jsonb_set(v_e, '{hp}', to_jsonb((v_e->>'hp')::INT - COALESCE((v_ed->>'damage')::INT,2)));
-      ELSIF v_eff = 'add_domain_mark' THEN v_marks := LEAST(7, v_marks + 1);
+      ELSIF v_eff = 'add_domain_mark' THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, COALESCE((v_ed->>'marks')::INT, 1));
       ELSIF v_eff = 'gain_mana' THEN v_p := jsonb_set(v_p, '{mana}', to_jsonb(LEAST(15, (v_p->>'mana')::INT + COALESCE((v_ed->>'mana')::INT,1))));
-      ELSIF v_eff = 'heal_domain' THEN v_p := jsonb_set(v_p, '{hp}', to_jsonb(LEAST((v_p->>'maxHp')::INT, (v_p->>'hp')::INT + COALESCE((v_ed->>'heal')::INT,3))));
+      ELSIF v_eff = 'heal_domain' THEN
+        v_p := public._tcg_pvp_heal_domain(v_p, COALESCE((v_ed->>'heal')::INT, 3), v_turn, FALSE);
+        IF v_dom_eff IN ('domain_mark_survive','domain_mark_boss_04') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
+      ELSIF v_eff = 'heal_all_units' THEN
+        SELECT COALESCE(jsonb_agg(jsonb_set(u, '{curHp}', to_jsonb((u->>'curHp')::INT + COALESCE((v_ed->>'heal')::INT, 2)))), '[]'::jsonb) INTO v_field FROM jsonb_array_elements(v_p->'field') u;
+        v_p := jsonb_set(v_p, '{field}', v_field);
+        IF jsonb_array_length(v_field) > 0 AND v_dom_eff IN ('domain_mark_survive','domain_mark_boss_04') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
       ELSIF v_eff = 'draw' THEN
         v_draw_cnt := LEAST(COALESCE((v_ed->>'count')::INT,1), jsonb_array_length(v_deck));
         IF v_draw_cnt > 0 THEN
           SELECT v_p->'hand' || COALESCE(jsonb_agg(elem),'[]'::jsonb) INTO v_hand FROM (SELECT elem FROM jsonb_array_elements(v_deck) WITH ORDINALITY AS t(elem, ord) WHERE ord <= v_draw_cnt) s;
           SELECT COALESCE(jsonb_agg(elem),'[]'::jsonb) INTO v_deck FROM (SELECT elem FROM jsonb_array_elements(v_deck) WITH ORDINALITY AS t(elem, ord) WHERE ord > v_draw_cnt) s;
           v_p := jsonb_set(jsonb_set(v_p, '{hand}', v_hand), '{deck}', v_deck);
-          IF v_dom_eff IN ('domain_mark_spell','domain_mark_boss_05','domain_mark_boss_10') THEN v_marks := LEAST(7, v_marks + 1); END IF;
+          IF v_dom_eff = 'domain_mark_boss_05' THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
         END IF;
       ELSIF v_eff = 'damage_enemy_unit' AND jsonb_array_length(v_efield) > 0 THEN
         v_tidx := LEAST(jsonb_array_length(v_efield) - 1, GREATEST(0, COALESCE((p_payload->>'target_idx')::INT, 0)));
         v_efield := jsonb_set(v_efield, ARRAY[v_tidx::TEXT, 'curHp'], to_jsonb((v_efield->v_tidx->>'curHp')::INT - COALESCE((v_ed->>'damage')::INT,2)));
+        IF ((v_efield->v_tidx->>'curHp')::INT) <= 0 THEN
+          v_e := jsonb_set(v_e, '{lostUnitThisTurn}', 'true'::jsonb);
+          v_e := jsonb_set(v_e, '{graveyard}', COALESCE(v_e->'graveyard','[]'::jsonb) || jsonb_build_array(v_efield->v_tidx));
+          IF v_dom_eff IN ('domain_mark_damage','domain_mark_atk','domain_mark_boss_01') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
+        END IF;
         SELECT COALESCE(jsonb_agg(u), '[]'::jsonb) INTO v_efield FROM jsonb_array_elements(v_efield) u WHERE (u->>'curHp')::INT > 0;
         v_e := jsonb_set(v_e, '{field}', v_efield);
       ELSIF v_eff = 'damage_all_enemy_units' THEN
         SELECT COALESCE(jsonb_agg(jsonb_set(u, '{curHp}', to_jsonb((u->>'curHp')::INT - COALESCE((v_ed->>'damage')::INT,2)))), '[]'::jsonb) INTO v_efield FROM jsonb_array_elements(v_efield) u;
+        IF EXISTS(SELECT 1 FROM jsonb_array_elements(v_efield) u WHERE (u->>'curHp')::INT <= 0) THEN
+          v_e := jsonb_set(v_e, '{lostUnitThisTurn}', 'true'::jsonb);
+          IF v_dom_eff IN ('domain_mark_damage','domain_mark_atk','domain_mark_boss_01') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
+        END IF;
         SELECT COALESCE(jsonb_agg(u), '[]'::jsonb) INTO v_efield FROM jsonb_array_elements(v_efield) u WHERE (u->>'curHp')::INT > 0;
         v_e := jsonb_set(v_e, '{field}', v_efield);
       END IF;
-      IF v_dom_eff = 'domain_mark_boss_01' AND (v_card->>'mana_cost')::INT <= 2 THEN v_marks := LEAST(7, v_marks + 1); END IF;
+      IF v_dom_eff = 'domain_mark_boss_01' AND (v_card->>'mana_cost')::INT <= 2 THEN
+        v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+      END IF;
       v_logs := jsonb_build_array(format('[T%s] %s ลง Unit: %s', v_turn, v_p->>'name', v_card->>'name')) || v_logs;
 
     ELSIF (v_card->>'card_type') = 'Field' THEN
@@ -626,41 +784,71 @@ BEGIN
           SELECT COALESCE(jsonb_agg(elem),'[]'::jsonb) INTO v_deck FROM (SELECT elem FROM jsonb_array_elements(v_deck) WITH ORDINALITY AS t(elem, ord) WHERE ord > v_draw_cnt) s;
           v_p := jsonb_set(jsonb_set(v_p, '{hand}', v_hand), '{deck}', v_deck);
         END IF;
-        IF v_eff = 'add_domain_mark_and_draw' THEN v_marks := LEAST(7, v_marks + 1); END IF;
+        IF v_eff = 'add_domain_mark_and_draw' THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, COALESCE((v_ed->>'marks')::INT, 1)); END IF;
       ELSIF v_eff = 'gain_mana' THEN v_p := jsonb_set(v_p, '{mana}', to_jsonb(LEAST(15, (v_p->>'mana')::INT + COALESCE((v_ed->>'mana')::INT,3))));
       ELSIF v_eff = 'direct_damage_enemy' THEN v_e := jsonb_set(v_e, '{hp}', to_jsonb((v_e->>'hp')::INT - COALESCE((v_ed->>'damage')::INT,5)));
-      ELSIF v_eff = 'heal_domain' THEN v_p := jsonb_set(v_p, '{hp}', to_jsonb(LEAST((v_p->>'maxHp')::INT, (v_p->>'hp')::INT + COALESCE((v_ed->>'heal')::INT,5))));
+      ELSIF v_eff = 'heal_domain' THEN
+        v_p := public._tcg_pvp_heal_domain(v_p, COALESCE((v_ed->>'heal')::INT,5), v_turn, FALSE);
+        IF v_dom_eff IN ('domain_mark_survive','domain_mark_boss_04') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
       ELSIF v_eff = 'buff_all_atk' THEN
         SELECT COALESCE(jsonb_agg(jsonb_set(u, '{curAtk}', to_jsonb((u->>'curAtk')::INT + COALESCE((v_ed->>'atk')::INT,2)))), '[]'::jsonb) INTO v_field FROM jsonb_array_elements(v_field) u;
         v_p := jsonb_set(v_p, '{field}', v_field);
       ELSIF v_eff IN ('buff_all_hp','heal_all_units') THEN
         SELECT COALESCE(jsonb_agg(jsonb_set(u, '{curHp}', to_jsonb((u->>'curHp')::INT + COALESCE((v_ed->>'hp')::INT, COALESCE((v_ed->>'heal')::INT,3))))), '[]'::jsonb) INTO v_field FROM jsonb_array_elements(v_field) u;
         v_p := jsonb_set(v_p, '{field}', v_field);
+        IF jsonb_array_length(v_field) > 0 AND v_dom_eff IN ('domain_mark_survive','domain_mark_boss_04') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
+        IF COALESCE((v_ed->>'draw')::INT, 0) > 0 THEN
+          v_draw_cnt := LEAST((v_ed->>'draw')::INT, jsonb_array_length(v_p->'deck'));
+          IF v_draw_cnt > 0 THEN
+            SELECT v_p->'hand' || COALESCE(jsonb_agg(elem),'[]'::jsonb) INTO v_hand FROM (SELECT elem FROM jsonb_array_elements(v_p->'deck') WITH ORDINALITY AS t(elem, ord) WHERE ord <= v_draw_cnt) s;
+            SELECT COALESCE(jsonb_agg(elem),'[]'::jsonb) INTO v_deck FROM (SELECT elem FROM jsonb_array_elements(v_p->'deck') WITH ORDINALITY AS t(elem, ord) WHERE ord > v_draw_cnt) s;
+            v_p := jsonb_set(jsonb_set(v_p, '{hand}', v_hand), '{deck}', v_deck);
+          END IF;
+        END IF;
       ELSIF v_eff = 'buff_unit_atk' AND jsonb_array_length(v_field) > 0 THEN
         v_tidx := LEAST(jsonb_array_length(v_field) - 1, GREATEST(0, COALESCE((p_payload->>'target_idx')::INT, 0)));
         v_p := jsonb_set(v_p, ARRAY['field', v_tidx::TEXT, 'curAtk'], to_jsonb((v_field->v_tidx->>'curAtk')::INT + COALESCE((v_ed->>'atk')::INT,3)));
       ELSIF v_eff = 'buff_unit_hp' AND jsonb_array_length(v_field) > 0 THEN
         v_tidx := LEAST(jsonb_array_length(v_field) - 1, GREATEST(0, COALESCE((p_payload->>'target_idx')::INT, 0)));
         v_p := jsonb_set(v_p, ARRAY['field', v_tidx::TEXT, 'curHp'], to_jsonb((v_field->v_tidx->>'curHp')::INT + COALESCE((v_ed->>'hp')::INT,4)));
+        IF v_dom_eff IN ('domain_mark_survive','domain_mark_boss_04') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
       ELSIF v_eff = 'damage_enemy_unit' AND jsonb_array_length(v_efield) > 0 THEN
         v_tidx := LEAST(jsonb_array_length(v_efield) - 1, GREATEST(0, COALESCE((p_payload->>'target_idx')::INT, 0)));
         v_efield := jsonb_set(v_efield, ARRAY[v_tidx::TEXT, 'curHp'], to_jsonb((v_efield->v_tidx->>'curHp')::INT - COALESCE((v_ed->>'damage')::INT,4)));
+        IF ((v_efield->v_tidx->>'curHp')::INT) <= 0 THEN
+          v_e := jsonb_set(v_e, '{lostUnitThisTurn}', 'true'::jsonb);
+          v_e := jsonb_set(v_e, '{graveyard}', COALESCE(v_e->'graveyard','[]'::jsonb) || jsonb_build_array(v_efield->v_tidx));
+          IF v_dom_eff IN ('domain_mark_damage','domain_mark_atk','domain_mark_boss_01') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
+        END IF;
         SELECT COALESCE(jsonb_agg(u), '[]'::jsonb) INTO v_efield FROM jsonb_array_elements(v_efield) u WHERE (u->>'curHp')::INT > 0;
         v_e := jsonb_set(v_e, '{field}', v_efield);
       ELSIF v_eff = 'damage_all_enemy_units' THEN
         SELECT COALESCE(jsonb_agg(jsonb_set(u, '{curHp}', to_jsonb((u->>'curHp')::INT - COALESCE((v_ed->>'damage')::INT,3)))), '[]'::jsonb) INTO v_efield FROM jsonb_array_elements(v_efield) u;
+        IF EXISTS(SELECT 1 FROM jsonb_array_elements(v_efield) u WHERE (u->>'curHp')::INT <= 0) THEN
+          v_e := jsonb_set(v_e, '{lostUnitThisTurn}', 'true'::jsonb);
+          IF v_dom_eff IN ('domain_mark_damage','domain_mark_atk','domain_mark_boss_01') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
+        END IF;
         SELECT COALESCE(jsonb_agg(u), '[]'::jsonb) INTO v_efield FROM jsonb_array_elements(v_efield) u WHERE (u->>'curHp')::INT > 0;
         v_e := jsonb_set(v_e, '{field}', v_efield);
       ELSIF v_eff = 'add_domain_mark_and_buff' THEN
-        v_marks := LEAST(7, v_marks + 1); v_p := jsonb_set(v_p, '{atk}', to_jsonb((v_p->>'atk')::INT + COALESCE((v_ed->>'atk')::INT,2)));
+        v_p := public._tcg_pvp_grant_mark(v_p, v_turn, COALESCE((v_ed->>'marks')::INT, 1));
+        v_p := jsonb_set(v_p, '{atk}', to_jsonb((v_p->>'atk')::INT + COALESCE((v_ed->>'atk')::INT,2)));
       ELSIF v_eff = 'add_domain_mark_and_heal' THEN
-        v_marks := LEAST(7, v_marks + 1); v_p := jsonb_set(v_p, '{hp}', to_jsonb(LEAST((v_p->>'maxHp')::INT, (v_p->>'hp')::INT + COALESCE((v_ed->>'heal')::INT,6))));
+        v_p := public._tcg_pvp_grant_mark(v_p, v_turn, COALESCE((v_ed->>'marks')::INT, 1));
+        v_p := public._tcg_pvp_heal_domain(v_p, COALESCE((v_ed->>'heal')::INT,6), v_turn, FALSE);
       END IF;
-      IF v_dom_eff IN ('domain_mark_spell','domain_mark_boss_09') AND v_eff NOT LIKE 'add_domain_mark%' THEN v_marks := LEAST(7, v_marks + 1); END IF;
+
+      IF v_eff NOT LIKE 'add_domain_mark%' THEN
+        IF v_dom_eff IN ('domain_mark_spell','domain_mark_boss_09') THEN
+          v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+        ELSIF v_dom_eff = 'domain_mark_boss_06' AND v_eff IN ('direct_damage_enemy','damage_enemy_unit','damage_all_enemy_units') THEN
+          v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+        END IF;
+      END IF;
       v_logs := jsonb_build_array(format('[T%s] %s ร่าย Spell: %s', v_turn, v_p->>'name', v_card->>'name')) || v_logs;
     END IF;
 
-    v_p := jsonb_set(v_p, '{marks}', to_jsonb(v_marks));
+    v_marks := COALESCE((v_p->>'marks')::INT, 0);
     v_st := jsonb_set(jsonb_set(jsonb_set(v_st, ARRAY['players', v_me], v_p), ARRAY['players', v_opp], v_e), '{logs}', v_logs);
     IF (v_e->>'hp')::INT <= 0 THEN
       PERFORM public._tcg_finalize_pvp_match(p_room_id, v_uid, (v_e->>'uid')::UUID, v_st, 'Combat Victory');
@@ -684,31 +872,30 @@ BEGIN
   IF p_action = 'attack' THEN
     IF v_phase <> 'Battle' THEN RETURN jsonb_build_object('status','error','message','ต้องเข้าสู่ Battle Phase ก่อน'); END IF;
     v_field := v_p->'field'; v_efield := v_e->'field';
-    v_dom_eff := COALESCE(v_p->'domain'->>'effect_type', ''); v_marks := (v_p->>'marks')::INT;
+    v_dom_eff := COALESCE(v_p->'domain'->>'effect_type', '');
 
     IF (p_payload->>'attacker_type') = 'domain' THEN
       IF (v_p->>'domainAttacked')::BOOLEAN THEN RETURN jsonb_build_object('status','error','message','Domain โจมตีไปแล้ว'); END IF;
-      v_dmg := (v_p->>'atk')::INT; v_p := jsonb_set(v_p, '{domainAttacked}', 'true'::jsonb);
+      v_dmg := (v_p->>'atk')::INT + CASE WHEN v_dom_eff = 'domain_mark_survive' AND (v_p->>'hp')::INT >= 25 THEN 1 ELSE 0 END;
+      v_atk_uid := '';
+      v_p := jsonb_set(v_p, '{domainAttacked}', 'true'::jsonb);
     ELSE
       v_idx := (p_payload->>'attacker_idx')::INT; v_unit := v_field->v_idx;
       IF v_unit IS NULL OR (v_unit->>'summonedThisTurn')::BOOLEAN OR (v_unit->>'attacked')::BOOLEAN THEN
         RETURN jsonb_build_object('status','error','message','Unit นี้ยังไม่พร้อมโจมตี');
       END IF;
       v_dmg := (v_unit->>'curAtk')::INT;
+      v_atk_uid := COALESCE(v_unit->>'uid', '');
       v_field := jsonb_set(v_field, ARRAY[v_idx::TEXT, 'attacked'], 'true'::jsonb);
       v_p := jsonb_set(v_p, '{field}', v_field);
     END IF;
 
-    IF v_dmg >= 4 AND v_dom_eff IN ('domain_mark_damage','domain_mark_atk','domain_mark_boss_02','domain_mark_boss_07','domain_mark_boss_10') THEN
-      v_marks := LEAST(7, v_marks + 1); v_p := jsonb_set(v_p, '{marks}', to_jsonb(v_marks));
-    END IF;
-
-    -- หากฝ่ายรับมีเวท Instant ที่ร่ายสวนกลับได้ เปิด Reaction Window ทันที
     IF public._tcg_pvp_has_playable_instant(v_e, v_p) THEN
       v_rx := jsonb_build_object(
         'kind', 'attack',
         'attacker_type', p_payload->>'attacker_type',
         'attacker_idx', COALESCE((p_payload->>'attacker_idx')::INT, -1),
+        'attacker_uid', v_atk_uid,
         'target_type', p_payload->>'target_type',
         'target_idx', COALESCE((p_payload->>'target_idx')::INT, 0),
         'dmg', v_dmg,
@@ -720,7 +907,19 @@ BEGIN
     END IF;
 
     IF (p_payload->>'target_type') = 'domain' THEN
-      v_e := jsonb_set(v_e, '{hp}', to_jsonb((v_e->>'hp')::INT - v_dmg));
+      v_red_sh := COALESCE((v_e->>'redShield')::INT, 0);
+      v_blocked := LEAST(v_red_sh, v_dmg);
+      v_dmg := GREATEST(0, v_dmg - v_blocked);
+      v_e := jsonb_set(v_e, '{redShield}', to_jsonb(v_red_sh - v_blocked));
+
+      v_rx_sh := COALESCE((v_e->>'reactionShield')::INT, 0);
+      v_blocked := LEAST(v_rx_sh, v_dmg);
+      v_dmg := GREATEST(0, v_dmg - v_blocked);
+      v_e := jsonb_set(jsonb_set(v_e, '{reactionShield}', to_jsonb(v_rx_sh - v_blocked)), '{hp}', to_jsonb((v_e->>'hp')::INT - v_dmg));
+
+      IF v_dmg >= 4 AND COALESCE((v_e->>'marks')::INT, 0) > 0 THEN
+        v_e := jsonb_set(v_e, '{marks}', to_jsonb(GREATEST(0, (v_e->>'marks')::INT - 1)));
+      END IF;
       v_logs := jsonb_build_array(format('[T%s] %s โจมตี Domain %s -%s HP', v_turn, v_p->>'name', v_e->>'name', v_dmg)) || v_logs;
     ELSE
       v_tidx := (p_payload->>'target_idx')::INT; v_eunit := v_efield->v_tidx;
@@ -728,20 +927,34 @@ BEGIN
       v_edmg := (v_eunit->>'curAtk')::INT;
       v_eunit := jsonb_set(v_eunit, '{curHp}', to_jsonb((v_eunit->>'curHp')::INT - v_dmg));
       v_efield := jsonb_set(v_efield, ARRAY[v_tidx::TEXT], v_eunit);
+      IF (v_eunit->>'curHp')::INT <= 0 THEN
+        v_e := jsonb_set(v_e, '{lostUnitThisTurn}', 'true'::jsonb);
+        v_e := jsonb_set(v_e, '{graveyard}', COALESCE(v_e->'graveyard','[]'::jsonb) || jsonb_build_array(v_eunit));
+        IF v_dom_eff IN ('domain_mark_damage','domain_mark_atk','domain_mark_boss_01') THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
+      END IF;
       IF (p_payload->>'attacker_type') = 'unit' THEN
         v_unit := jsonb_set(v_field->v_idx, '{curHp}', to_jsonb((v_field->v_idx->>'curHp')::INT - v_edmg));
         v_field := jsonb_set(v_field, ARRAY[v_idx::TEXT], v_unit);
         IF (v_unit->>'curHp')::INT > 0 AND v_dom_eff IN ('domain_mark_survive','domain_mark_boss_03','domain_mark_boss_08','domain_mark_boss_10') THEN
-          v_marks := LEAST(7, v_marks + 1);
+          v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+        ELSIF (v_unit->>'curHp')::INT <= 0 THEN
+          v_p := jsonb_set(v_p, '{lostUnitThisTurn}', 'true'::jsonb);
+          v_p := jsonb_set(v_p, '{graveyard}', COALESCE(v_p->'graveyard','[]'::jsonb) || jsonb_build_array(v_unit));
         END IF;
       END IF;
       v_logs := jsonb_build_array(format('[T%s] Unit ปะทะกัน (-%s / -%s)', v_turn, v_dmg, v_edmg)) || v_logs;
     END IF;
 
+    IF (v_dom_eff IN ('domain_mark_damage','domain_mark_atk') AND v_dmg >= 4)
+       OR (v_dom_eff IN ('domain_mark_boss_02','domain_mark_boss_07','domain_mark_boss_10') AND v_dmg >= 5) THEN
+      v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+    END IF;
+
     SELECT COALESCE(jsonb_agg(u), '[]'::jsonb) INTO v_field FROM jsonb_array_elements(v_field) u WHERE (u->>'curHp')::INT > 0;
     SELECT COALESCE(jsonb_agg(u), '[]'::jsonb) INTO v_efield FROM jsonb_array_elements(v_efield) u WHERE (u->>'curHp')::INT > 0;
-    v_p := jsonb_set(jsonb_set(v_p, '{field}', v_field), '{marks}', to_jsonb(v_marks));
+    v_p := jsonb_set(v_p, '{field}', v_field);
     v_e := jsonb_set(v_e, '{field}', v_efield);
+    v_marks := COALESCE((v_p->>'marks')::INT, 0);
     v_st := jsonb_set(jsonb_set(jsonb_set(v_st, ARRAY['players', v_me], v_p), ARRAY['players', v_opp], v_e), '{logs}', v_logs);
 
     IF (v_e->>'hp')::INT <= 0 THEN
@@ -757,13 +970,6 @@ BEGIN
   END IF;
 
   IF p_action = 'end_turn' THEN
-    IF (v_p->>'marks')::INT >= 7 THEN
-      v_logs := jsonb_build_array(format('Domain Victory! %s สะสมครบ 7 Domain Marks!', v_p->>'name')) || v_logs;
-      v_st := jsonb_set(v_st, '{logs}', v_logs);
-      PERFORM public._tcg_finalize_pvp_match(p_room_id, v_uid, (v_e->>'uid')::UUID, v_st, 'Domain Victory');
-      RETURN jsonb_build_object('status','success','finished',true);
-    END IF;
-
     SELECT ARRAY(SELECT jsonb_array_elements_text(COALESCE(p_payload->'discard_indices','[]'::jsonb))::INT) INTO v_disc_idxs;
     v_hand := v_p->'hand';
     IF array_length(v_disc_idxs, 1) > 0 THEN
@@ -777,10 +983,41 @@ BEGIN
       RETURN jsonb_build_object('status','error','message','การ์ดบนมือเกิน 7 ใบ กรุณาเลือกทิ้ง');
     END IF;
 
+    -- เงื่อนไขเก็บ Domain Mark ช่วง End Turn (ตรงกับ tcgCardEffects.js)
+    v_dom_eff := COALESCE(v_p->'domain'->>'effect_type', '');
+    IF v_dom_eff = 'domain_mark_spell' AND jsonb_array_length(v_p->'hand') > jsonb_array_length(v_e->'hand') THEN
+      v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+    ELSIF v_dom_eff = 'domain_mark_boss_03' AND jsonb_array_length(v_p->'field') >= 2 THEN
+      v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+    ELSIF v_dom_eff = 'domain_mark_boss_04' AND jsonb_array_length(v_p->'field') >= 1 AND jsonb_array_length(v_p->'field') >= jsonb_array_length(v_e->'field') THEN
+      v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+    ELSIF v_dom_eff = 'domain_mark_boss_06' AND (v_p->'fieldCard') IS NOT NULL AND (v_p->'fieldCard') <> 'null'::jsonb THEN
+      v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+    ELSIF v_dom_eff = 'domain_mark_boss_08' AND (v_p->>'hp')::INT >= 15 AND NOT COALESCE((v_p->>'lostUnitThisTurn')::BOOLEAN, FALSE) THEN
+      v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1);
+    ELSIF v_dom_eff = 'domain_mark_boss_10' THEN
+      SELECT COUNT(DISTINCT u->>'color')::INT INTO v_distinct_colors FROM jsonb_array_elements(v_p->'field') u;
+      IF COALESCE(v_distinct_colors, 0) >= 2 THEN v_p := public._tcg_pvp_grant_mark(v_p, v_turn, 1); END IF;
+    END IF;
+
+    IF COALESCE((v_p->>'marks')::INT, 0) >= 7 THEN
+      v_logs := jsonb_build_array(format('Domain Victory! %s สะสมครบ 7 Domain Marks!', v_p->>'name')) || v_logs;
+      v_st := jsonb_set(jsonb_set(v_st, ARRAY['players', v_me], v_p), '{logs}', v_logs);
+      PERFORM public._tcg_finalize_pvp_match(p_room_id, v_uid, (v_e->>'uid')::UUID, v_st, 'Domain Victory');
+      RETURN jsonb_build_object('status','success','finished',true);
+    END IF;
+
     v_next_side := v_opp;
     v_next_turn := CASE WHEN v_next_side = v_first THEN v_turn + 1 ELSE v_turn END;
     v_mana_add := LEAST(10, v_next_turn) + CASE WHEN (v_e->'fieldCard'->>'effect_type')='field_mana_boost' THEN 1 ELSE 0 END;
-    v_e := jsonb_set(jsonb_set(jsonb_set(v_e, '{mana}', to_jsonb(LEAST(15, (v_e->>'mana')::INT + v_mana_add))), '{domainAttacked}', 'false'::jsonb), '{reactionShield}', '0'::jsonb);
+    v_e := jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(
+      v_e,
+      '{mana}', to_jsonb(LEAST(15, (v_e->>'mana')::INT + v_mana_add))),
+      '{domainAttacked}', 'false'::jsonb),
+      '{reactionShield}', '0'::jsonb),
+      '{turnMarks}', '0'::jsonb),
+      '{lostUnitThisTurn}', 'false'::jsonb);
+
     SELECT COALESCE(jsonb_agg(jsonb_set(jsonb_set(u, '{summonedThisTurn}', 'false'::jsonb), '{attacked}', 'false'::jsonb)), '[]'::jsonb)
       INTO v_efield FROM jsonb_array_elements(v_e->'field') u;
     v_e := jsonb_set(v_e, '{field}', v_efield);
@@ -941,14 +1178,10 @@ GRANT EXECUTE ON FUNCTION public.rpc_tcg_pvp_action(UUID, TEXT, JSONB) TO authen
 GRANT EXECUTE ON FUNCTION public.rpc_tcg_pvp_claim_afk(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_mw_claim_pvp_match_reward(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_admin_list_active_pvp_rooms() TO authenticated;
+GRANT EXECUTE ON FUNCTION public._tcg_pvp_grant_mark(JSONB, INT, INT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public._tcg_pvp_heal_domain(JSONB, INT, INT, BOOLEAN) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_admin_force_close_pvp_room(UUID) TO authenticated;
-```
 
----
-
-### หมายเหตุสำหรับ `pg_cron` (ถ้าโปรเจกต์ของคุณเปิดใช้ Extension `pg_cron` ใน Supabase)
-สามารถรันส่วนนี้ต่อท้ายที่ SQL Editor เพิ่มเติมได้ครับ (หรือปล่อยให้ `rpc_check_auto_schedules()` ทำงานอัตโนมัติเวลาเข้าเว็บก็ได้ 100%):
-```sql
 DO $$
 BEGIN
   CREATE EXTENSION IF NOT EXISTS pg_cron;

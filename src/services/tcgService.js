@@ -414,11 +414,23 @@ export async function claimTcgLevelReward(level) {
 }
 
 // --- ตลาดซื้อขายการ์ดระหว่างผู้เล่น ---
-export async function getMarketListings() {
-  const { data, error } = await supabase
+export async function getMarketListings(userId = null) {
+  let uid = userId;
+  if (!uid) {
+    const { data: uData } = await supabase.auth.getUser();
+    uid = uData?.user?.id || null;
+  }
+  let q = supabase
     .from('tcg_market_listings')
     .select('*')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(150);
+  if (uid) {
+    q = q.or(`status.eq.active,seller_id.eq.${uid},buyer_id.eq.${uid}`);
+  } else {
+    q = q.eq('status', 'active');
+  }
+  const { data, error } = await q;
   if (error) throw error;
   return data || [];
 }

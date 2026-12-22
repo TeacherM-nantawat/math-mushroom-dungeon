@@ -217,6 +217,7 @@ export async function adminCreateLottoPeriod(periodCode, closeAt = null) {
   };
   const { error } = await supabase.from('lotto_periods').insert(payload);
   if (error) throw error;
+  await adminLogAction('CREATE_LOTTO_PERIOD', payload.period_code, 'เปิดงวดสลากกินแบ่งห้องเรียนใหม่');
 }
 
 export async function adminSetUseAcademic(userId, useAcademic) {

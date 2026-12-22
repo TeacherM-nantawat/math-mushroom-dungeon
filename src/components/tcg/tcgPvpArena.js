@@ -411,7 +411,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           value: 1,
           tone: '',
           title: `${payload.rollerName || 'คู่ต่อสู้'} กำลังทอยลูกเต๋า...`,
-          sub: 'ลุ้น 1-2 (+1 Mana) / 3-5 (+1 Mark) / 6 (+1 Mark & +1 Mana)!'
+          sub: 'ลุ้น 1-3 (+1 Mana) / 4-5 (+1 Mark) / 6 (+1 Mark & +1 Mana)!'
         };
         renderRoomState(currentRoom);
         oppDiceRollTimer = setInterval(() => {
@@ -780,7 +780,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       const bannerHtml = isMyTurn && st.phase === 'Dice' && !pvpDiceOverlay ? `
         <div class="reaction-banner" style="border-color:#fcd34d; background:linear-gradient(135deg, rgba(245,158,11,0.28), rgba(56,189,248,0.22));">
           ${iconHtml('dices', 17)}
-          <span><b>สกิล ${escapeHtml(me.domain.name)}:</b> ทอยเต๋าเริ่มเทิร์น (1-2 = +1 Mana | 3-5 = +1 Mark | 6 = +1 Mark & +1 Mana)</span>
+          <span><b>สกิล ${escapeHtml(me.domain.name)}:</b> ทอยเต๋าเริ่มเทิร์น (1-3 = +1 Mana | 4-5 = +1 Mark | 6 = +1 Mark & +1 Mana)</span>
           <button type="button" class="btn-gold" style="padding:5px 14px; font-size:0.78rem;" id="btn-pvp-banner-roll-dice">
             ${iconHtml('dices', 15)} ทอยลูกเต๋าเลย!
           </button>
@@ -838,6 +838,9 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
         ` : ''}
       `;
 
+      const getPvpDomAtk = (pObj) => Number(pObj?.atk || 0)
+        + (pObj?.domain?.effect_type === 'domain_mark_survive' && Number(pObj?.hp || 0) >= 25 ? 1 : 0);
+
       const handCardsHtml = renderSharedArenaHandHtml(me.hand, {
         canPlayNormal: isMyTurn && !hasPendingReaction && st.phase === 'Main' && !pendingSpell,
         canPlayReaction: isMyReaction && !pendingSpell,
@@ -860,7 +863,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           domain: me.domain,
           hp: me.hp,
           maxHp: me.maxHp,
-          atk: me.atk,
+          atk: getPvpDomAtk(me),
           mana: me.mana,
           deckCount: me.deck.length,
           graveCount: (me.graveyard || []).length,
@@ -868,7 +871,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           headerHtml: escapeHtml(me.name),
           lvBadgeText: 'YOU',
           markLineHtml: `
-            ${iconHtml('sparkles', 12)} Mark <b>${me.marks}/7</b> &bull; รอบ ${st.turn} &bull;
+            ${iconHtml('sparkles', 12)} Mark <b>${me.marks}/7</b> &bull; รอบ ${st.turn}${(Number(me.redShield || 0) + Number(me.reactionShield || 0)) > 0 ? ` &bull; <b style="color:#5eead4;">โล่ ${Number(me.redShield || 0) + Number(me.reactionShield || 0)}</b>` : ''} &bull;
             <span id="pvp-turn-timer-badge" style="color:${remTurnSec <= 15 ? '#ef4444' : '#fcd34d'}; font-weight:700;">⏱ <b id="pvp-turn-timer-val">${remTurnSec}</b>s</span>
           `,
           topInspectAttr: 'data-pvp-inspect-my-dom',
@@ -886,7 +889,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           headerHtml: escapeHtml(opp.name),
           hp: opp.hp,
           maxHp: opp.maxHp,
-          metaLineHtml: `<span>Mark <b>${opp.marks}/7</b> &bull; ATK <b>${opp.atk}</b></span> <button type="button" class="arena-grave-chip" id="btn-pvp-opp-grave">${iconHtml('skull', 10)} สุสาน ${(opp.graveyard || []).length}</button>`,
+          metaLineHtml: `<span>Mark <b>${opp.marks}/7</b> &bull; ATK <b>${getPvpDomAtk(opp)}</b></span> <button type="button" class="arena-grave-chip" id="btn-pvp-opp-grave">${iconHtml('skull', 10)} สุสาน ${(opp.graveyard || []).length}</button>`,
           avatarHtml: `
             <div class="arena-avatar-ring tcg-color-${escapeAttr(opp.domain.color)}" data-pvp-inspect-opp-dom="1" style="cursor:pointer;">
               ${renderPvpArtHtml(opp.domain, 22)}
@@ -993,11 +996,11 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
       });
       containerEl.querySelector('[data-pvp-inspect-my-dom]')?.addEventListener('click', (e) => {
         e.stopPropagation();
-        openPvpCardInspect({ ...me.domain, curAtk: me.atk, curHp: me.hp });
+        openPvpCardInspect({ ...me.domain, curAtk: getPvpDomAtk(me), curHp: me.hp });
       });
       containerEl.querySelector('[data-pvp-inspect-opp-dom]')?.addEventListener('click', (e) => {
         e.stopPropagation();
-        openPvpCardInspect({ ...opp.domain, curAtk: opp.atk, curHp: opp.hp });
+        openPvpCardInspect({ ...opp.domain, curAtk: getPvpDomAtk(opp), curHp: opp.hp });
       });
       if (me.fieldCard) {
         document.getElementById('btn-pvp-my-field')?.addEventListener('click', (e) => { e.stopPropagation(); openPvpCardInspect(me.fieldCard); });
@@ -1022,7 +1025,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
             value: 1,
             tone: '',
             title: `${me.domain.name} กำลังทอยลูกเต๋า...`,
-            sub: 'ลุ้น 1-2 (+1 Mana) / 3-5 (+1 Mark) / 6 (+2 Marks)!'
+            sub: 'ลุ้น 1-3 (+1 Mana) / 4-5 (+1 Mark) / 6 (+1 Mark & +1 Mana)!'
           };
           renderRoomState(currentRoom);
 
@@ -1230,7 +1233,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
           };
         });
       } else {
-        document.getElementById('pvp-opp-domain').onclick = () => openPvpCardInspect({ ...opp.domain, curAtk: opp.atk, curHp: opp.hp });
+        document.getElementById('pvp-opp-domain').onclick = () => openPvpCardInspect({ ...opp.domain, curAtk: getPvpDomAtk(opp), curHp: opp.hp });
       }
     };
 

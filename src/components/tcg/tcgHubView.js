@@ -59,6 +59,14 @@ function exitLandscapeFullscreen() {
   } catch (e) {}
 }
 
+async function toggleLandscapeFullscreen() {
+  if (document.fullscreenElement) {
+    exitLandscapeFullscreen();
+  } else {
+    await requestLandscapeFullscreen();
+  }
+}
+
 export async function renderMathTcgModule(containerEl, { profile, rpg, onReload, onExitTcg }) {
   containerEl.innerHTML = `<div class="tcg-immersive-shell"><div class="dungeon-panel" style="margin:auto;"><p style="color:var(--text-secondary);">กำลังเข้าสู่ Math World...</p></div></div>`;
 
@@ -823,7 +831,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
         };
         syncAllBgmButtons();
       }
-      document.getElementById('btn-tcg-fullscreen').onclick = requestLandscapeFullscreen;
+      document.getElementById('btn-tcg-fullscreen').onclick = toggleLandscapeFullscreen;
       document.getElementById('btn-tcg-exit-home').onclick = () => {
         setBgmTrack('real');
         exitLandscapeFullscreen();
@@ -1179,7 +1187,7 @@ export async function renderMathTcgModule(containerEl, { profile, rpg, onReload,
         };
         syncAllBgmButtons();
       }
-      document.getElementById('btn-sub-fullscreen').onclick = requestLandscapeFullscreen;
+      document.getElementById('btn-sub-fullscreen').onclick = toggleLandscapeFullscreen;
       document.getElementById('btn-sub-exit-home').onclick = () => {
         setBgmTrack('real');
         exitLandscapeFullscreen();

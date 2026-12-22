@@ -291,6 +291,7 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
                   { k: 'Yellow', lbl: 'เหลือง' },
                   { k: 'Red', lbl: 'แดง' },
                   { k: 'Blue', lbl: 'น้ำเงิน' },
+                  { k: 'White', lbl: 'ขาว' },
                   { k: 'Multicolor', lbl: 'หลายสี' }
                 ].map((x) => `<button type="button" class="deck-filter-pill ${filterColor === x.k ? 'active' : ''}" data-f-color="${x.k}">${x.lbl}</button>`).join('')}
               </div>
@@ -328,7 +329,7 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
               <div style="font-size:0.65rem; color:#fcd34d;">DOMAIN CHARACTER</div>
               <select id="db-domain-select" class="dungeon-input" style="padding:4px 8px; font-size:0.76rem; margin-top:2px;">
                 ${ownedDomains.length === 0 ? '<option value="">ยังไม่มี Domain</option>' :
-                  ownedDomains.map((d) => `<option value="${d.id}" ${draftDomainId === d.id ? 'selected' : ''}>${d.name} (${d.color})</option>`).join('')}
+                  ownedDomains.map((d) => `<option value="${escapeAttr(d.id)}" ${draftDomainId === d.id ? 'selected' : ''}>${escapeHtml(d.name)} (${escapeHtml(d.color)})</option>`).join('')}
               </select>
             </div>
           </div>
@@ -533,7 +534,7 @@ export function renderTcgDeckAndVaultPane(containerEl, { profile, bundle, onRelo
       };
 
       // รอบที่ 1: จัดสมดุลตามสัดส่วน (ให้ Multicolor ดึงสลับสีด้วย)
-      const colorsOrder = targetDomain.color === 'Multicolor' ? ['Yellow', 'Red', 'Blue'] : [targetDomain.color];
+      const colorsOrder = targetDomain.color === 'Multicolor' ? ['Yellow', 'Red', 'Blue', 'White'] : [targetDomain.color];
       ['Field', 'Unit', 'Spell'].forEach((tName) => {
         const targetQty = quotas[tName] || 0;
         let round = 0;

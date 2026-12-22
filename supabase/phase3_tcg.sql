@@ -8,15 +8,23 @@ CREATE TABLE IF NOT EXISTS public.math_world_classes (
   name TEXT NOT NULL,
   title_en TEXT DEFAULT '',
   base_group TEXT NOT NULL,
+  category_group TEXT DEFAULT '',
   tier INTEGER NOT NULL DEFAULT 1,
   req_level INTEGER NOT NULL DEFAULT 1,
+  req_atk INTEGER NOT NULL DEFAULT 0,
+  req_def INTEGER NOT NULL DEFAULT 0,
+  req_int INTEGER NOT NULL DEFAULT 0,
+  req_luk INTEGER NOT NULL DEFAULT 0,
   upgrade_cost NUMERIC NOT NULL DEFAULT 0,
   icon_name TEXT DEFAULT 'swords',
   accent_color TEXT DEFAULT '#2dd4bf',
   description TEXT DEFAULT '',
   pve_summary TEXT DEFAULT '',
   econ_summary TEXT DEFAULT '',
+  class_bonus_desc TEXT DEFAULT '',
+  class_bonus JSONB NOT NULL DEFAULT '{}'::jsonb,
   pic_url TEXT DEFAULT '',
+  pic_url_female TEXT DEFAULT '',
   bonus_hp INTEGER NOT NULL DEFAULT 0,
   bonus_atk INTEGER NOT NULL DEFAULT 0,
   bonus_start_mana INTEGER NOT NULL DEFAULT 0,
@@ -29,9 +37,37 @@ CREATE TABLE IF NOT EXISTS public.math_world_classes (
   extra_draw_second BOOLEAN NOT NULL DEFAULT FALSE
 );
 
+CREATE TABLE IF NOT EXISTS public.mw_skills (
+  code TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  skill_type TEXT NOT NULL DEFAULT 'passive' CHECK (skill_type IN ('active', 'passive')),
+  effect_code TEXT NOT NULL,
+  effect_value JSONB NOT NULL DEFAULT '{}'::jsonb,
+  branch_label TEXT DEFAULT '',
+  description TEXT DEFAULT '',
+  pic_url TEXT DEFAULT '',
+  req_level INTEGER NOT NULL DEFAULT 1,
+  req_atk INTEGER NOT NULL DEFAULT 0,
+  req_def INTEGER NOT NULL DEFAULT 0,
+  req_int INTEGER NOT NULL DEFAULT 0,
+  req_luk INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS public.mw_items (
+  code TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  price_mtc NUMERIC NOT NULL DEFAULT 500,
+  icon_name TEXT DEFAULT 'package',
+  pic_url TEXT DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS public.tcg_player_profiles (
   user_id UUID PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
   character_name TEXT DEFAULT '',
+  character_gender TEXT,
   tcg_level INTEGER NOT NULL DEFAULT 1,
   tcg_exp INTEGER NOT NULL DEFAULT 0,
   title_tcg TEXT NOT NULL DEFAULT 'ผู้ถือสำรับฝึกหัด',
@@ -41,9 +77,22 @@ CREATE TABLE IF NOT EXISTS public.tcg_player_profiles (
   active_deck_id UUID,
   starter_claimed BOOLEAN NOT NULL DEFAULT FALSE,
   game_coins NUMERIC NOT NULL DEFAULT 1000,
-  class_code TEXT DEFAULT 'SWORD_1',
+  class_code TEXT DEFAULT NULL,
   class_selected BOOLEAN NOT NULL DEFAULT FALSE,
   class_progress JSONB NOT NULL DEFAULT '{}'::jsonb,
+  stat_atk INTEGER NOT NULL DEFAULT 0,
+  stat_def INTEGER NOT NULL DEFAULT 0,
+  stat_int INTEGER NOT NULL DEFAULT 0,
+  stat_luk INTEGER NOT NULL DEFAULT 0,
+  stat_points INTEGER NOT NULL DEFAULT 0,
+  discovered_classes JSONB NOT NULL DEFAULT '[]'::jsonb,
+  discovered_skills JSONB NOT NULL DEFAULT '[]'::jsonb,
+  seen_classes JSONB NOT NULL DEFAULT '[]'::jsonb,
+  seen_skills JSONB NOT NULL DEFAULT '[]'::jsonb,
+  equipped_skills JSONB NOT NULL DEFAULT '[null, null, null]'::jsonb,
+  drop_charm_active BOOLEAN NOT NULL DEFAULT FALSE,
+  elixir_used_today INTEGER NOT NULL DEFAULT 0,
+  elixir_last_date DATE,
   game_stamina INTEGER NOT NULL DEFAULT 20,
   stamina_last_reset DATE,
   weekly_topup_spent NUMERIC NOT NULL DEFAULT 0,
@@ -53,6 +102,37 @@ CREATE TABLE IF NOT EXISTS public.tcg_player_profiles (
   relax_bonus_count INTEGER NOT NULL DEFAULT 0,
   relax_bonus_date DATE
 );
+
+CREATE TABLE IF NOT EXISTS public.mw_user_items (
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  item_code TEXT NOT NULL REFERENCES public.mw_items(code) ON DELETE CASCADE,
+  quantity INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, item_code)
+);
+
+ALTER TABLE public.math_world_classes ADD COLUMN IF NOT EXISTS category_group TEXT DEFAULT '';
+ALTER TABLE public.math_world_classes ADD COLUMN IF NOT EXISTS req_atk INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.math_world_classes ADD COLUMN IF NOT EXISTS req_def INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.math_world_classes ADD COLUMN IF NOT EXISTS req_int INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.math_world_classes ADD COLUMN IF NOT EXISTS req_luk INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.math_world_classes ADD COLUMN IF NOT EXISTS class_bonus_desc TEXT DEFAULT '';
+ALTER TABLE public.math_world_classes ADD COLUMN IF NOT EXISTS class_bonus JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.math_world_classes ADD COLUMN IF NOT EXISTS pic_url_female TEXT DEFAULT '';
+
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS character_gender TEXT;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS stat_atk INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS stat_def INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS stat_int INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS stat_luk INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS stat_points INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS discovered_classes JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS discovered_skills JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS seen_classes JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS seen_skills JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS equipped_skills JSONB NOT NULL DEFAULT '[null, null, null]'::jsonb;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS drop_charm_active BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS elixir_used_today INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.tcg_player_profiles ADD COLUMN IF NOT EXISTS elixir_last_date DATE;
 
 CREATE TABLE IF NOT EXISTS public.tcg_cards (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -188,10 +268,27 @@ BEGIN
   END LOOP;
 END $$;
 
+ALTER TABLE public.mw_skills ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mw_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mw_user_items ENABLE ROW LEVEL SECURITY;
+
 DROP POLICY IF EXISTS "Read classes" ON public.math_world_classes;
 CREATE POLICY "Read classes" ON public.math_world_classes FOR SELECT TO authenticated USING (true);
 DROP POLICY IF EXISTS "Admin write classes" ON public.math_world_classes;
 CREATE POLICY "Admin write classes" ON public.math_world_classes FOR ALL TO authenticated USING (public.is_admin());
+
+DROP POLICY IF EXISTS "Read mw skills" ON public.mw_skills;
+CREATE POLICY "Read mw skills" ON public.mw_skills FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "Admin write mw skills" ON public.mw_skills;
+CREATE POLICY "Admin write mw skills" ON public.mw_skills FOR ALL TO authenticated USING (public.is_admin());
+
+DROP POLICY IF EXISTS "Read mw items" ON public.mw_items;
+CREATE POLICY "Read mw items" ON public.mw_items FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "Admin write mw items" ON public.mw_items;
+CREATE POLICY "Admin write mw items" ON public.mw_items FOR ALL TO authenticated USING (public.is_admin());
+
+DROP POLICY IF EXISTS "Own or admin mw user items" ON public.mw_user_items;
+CREATE POLICY "Own or admin mw user items" ON public.mw_user_items FOR SELECT TO authenticated USING (auth.uid() = user_id OR public.is_admin());
 
 DROP POLICY IF EXISTS "Read tcg profiles" ON public.tcg_player_profiles;
 CREATE POLICY "Read tcg profiles" ON public.tcg_player_profiles FOR SELECT TO authenticated USING (true);
@@ -226,18 +323,99 @@ CREATE POLICY "Own or admin match history" ON public.tcg_match_history FOR SELEC
 DROP POLICY IF EXISTS "Read market listings" ON public.tcg_market_listings;
 CREATE POLICY "Read market listings" ON public.tcg_market_listings FOR SELECT TO authenticated USING (true);
 
--- 2. SEED 8 คลาสตัวละคร Math World (4 สาย x 2 ขั้น)
-INSERT INTO public.math_world_classes (code, name, title_en, base_group, tier, req_level, upgrade_cost, icon_name, accent_color, description, pve_summary, econ_summary, bonus_hp, bonus_atk, bonus_start_mana, bonus_unit_atk, bonus_spell_dmg, bonus_mtc_pct, bonus_exp_pct, bonus_luck_pct, pack_discount_pct, extra_draw_second)
+-- 2. SEED 19 คลาสตัวละคร Math World (Pure Mystery: ปลดล็อกตาม Lv + Stat)
+INSERT INTO public.math_world_classes
+  (code, name, title_en, base_group, category_group, tier, req_level, req_atk, req_def, req_int, req_luk, upgrade_cost, icon_name, accent_color, description, pve_summary, econ_summary, class_bonus_desc, class_bonus, bonus_hp, bonus_atk, bonus_start_mana, bonus_unit_atk, bonus_spell_dmg, bonus_mtc_pct, bonus_exp_pct, bonus_luck_pct, pack_discount_pct, extra_draw_second)
 VALUES
-  ('SWORD_1', 'นักดาบฝึกหัด', 'Blade Initiate', 'SWORD', 1, 1, 200, 'swords', '#f59e0b', 'นักรบสายบุกทะลวง เสริมพลังชีวิตและพลังโจมตีพื้นฐาน', '+5 HP & +1 Domain ATK', '+10% MTC ดันเจี้ยน', 5, 1, 0, 0, 0, 10, 0, 0, 0, FALSE),
-  ('SWORD_2', 'อัศวินสมการ', 'Algebra Knight', 'SWORD', 2, 5, 1500, 'crown', '#fbbf24', 'ยอดอัศวินผู้ปลดปล่อยพลังโจมตีให้ยูนิตทั้งสนาม', '+10 HP, +2 Domain ATK & +1 Unit ATK', '+20% MTC ดันเจี้ยน', 10, 2, 0, 1, 0, 20, 0, 0, 0, FALSE),
-  ('MAGE_1', 'นักเวทสมการ', 'Arcane Calculator', 'MAGE', 1, 1, 200, 'wand-sparkles', '#8b5cf6', 'จอมเวทผู้เร่งมานาตั้งต้นและเพิ่มความรุนแรงเวทมนตร์', '+1 Start Mana & +1 Spell DMG', '+10% EXP ดันเจี้ยน', 0, 0, 1, 0, 1, 0, 10, 0, 0, FALSE),
-  ('MAGE_2', 'จอมปราชญ์เวท', 'Grand Mathematician', 'MAGE', 2, 5, 1500, 'sparkles', '#c084fc', 'มหาปราชญ์ผู้ควบคุมพลังงานเวทและเร่ง EXP', '+2 Start Mana & +2 Spell DMG', '+25% EXP ดันเจี้ยน', 0, 0, 2, 0, 2, 0, 25, 0, 0, FALSE),
-  ('MERCHANT_1', 'พ่อค้าเห็ด', 'Mushroom Merchant', 'MERCHANT', 1, 1, 200, 'coins', '#10b981', 'พ่อค้าหัวใส ลดราคาซองการ์ดและเพิ่มรายได้จากดันเจี้ยน', '+4 HP เริ่มต้น', 'ลดราคาซอง 10% & +15% MTC', 4, 0, 0, 0, 0, 15, 0, 0, 10, FALSE),
-  ('MERCHANT_2', 'เจ้าสัวดันเจี้ยน', 'Dungeon Tycoon', 'MERCHANT', 2, 5, 1500, 'gem', '#34d399', 'มหาเศรษฐีแห่ง Math World ซื้อซองคุ้มสุดและรับทรัพย์ทวีคูณ', '+8 HP & +1 Start Mana', 'ลดราคาซอง 20% & +30% MTC', 8, 0, 1, 0, 0, 30, 0, 0, 20, FALSE),
-  ('RANGER_1', 'นักสำรวจเลข', 'Number Ranger', 'RANGER', 1, 1, 200, 'compass', '#38bdf8', 'พรานจอมพเนจร หากเริ่มหลังจั่วเพิ่มและมีดวงเปิดซองสูง', '+1 เริ่มหลังจั่ว & +1 Unit ATK', '+5% โชคเปิดซอง', 0, 0, 0, 1, 0, 0, 0, 5, 0, TRUE),
-  ('RANGER_2', 'เทพพยากรณ์', 'Probability Oracle', 'RANGER', 2, 5, 1500, 'clover', '#2dd4bf', 'ผู้มองเห็นความน่าจะเป็น โชคเปิดซองพุ่งสูงและคุมเกมเหนือชั้น', '+1 เริ่มหลังจั่ว, +1 Start Mana & +1 ATK', '+12% โชคเปิดซอง & +15% EXP', 0, 1, 1, 1, 0, 0, 15, 12, 0, TRUE)
-ON CONFLICT (code) DO NOTHING;
+  ('SWORD_1', 'นักดาบฝึกหัด', 'Blade Initiate', 'SWORD', 'สายดาบ (ATK)', 1, 2, 3, 0, 0, 0, 0, 'swords', '#f59e0b', 'นักรบสายบุกทะลวง เสริมพลังโจมตีพื้นฐานของ Domain', '+3 HP & +1 Domain ATK', '+10% MTC ดันเจี้ยน', '+3 HP, +1 ATK, ดันเจี้ยน +10% MTC', '{"domain_max_hp":3}', 3, 1, 0, 0, 0, 10, 0, 0, 0, FALSE),
+  ('SWORD_2', 'อัศวินสมการ', 'Algebra Knight', 'SWORD', 'สายดาบ (ATK)', 2, 5, 9, 2, 0, 0, 0, 'crown', '#fbbf24', 'ยอดอัศวินผู้เสริมพลังโจมตีให้ยูนิตและ Domain', '+6 HP, +1 ATK, +1 Unit ATK', '+15% MTC ดันเจี้ยน', '+6 HP, +1 ATK, +1 Unit ATK, +15% MTC', '{"domain_max_hp":6}', 6, 1, 0, 1, 0, 15, 0, 0, 0, FALSE),
+  ('SWORD_3', 'ราชันย์คมดาบ', 'Apex Blademaster', 'SWORD', 'สายดาบ (ATK)', 3, 10, 18, 4, 0, 0, 0, 'flame', '#ef4444', 'จอมทัพผู้ปิดฉากศัตรูด้วยดาบแรกอันรุนแรง', '+8 HP, +2 ATK, ตี Domain แรก +2 DMG', '+20% MTC ดันเจี้ยน', '+8 HP, +2 ATK, ตี Domain แรก +2 DMG, +20% MTC', '{"domain_max_hp":8,"first_domain_atk_dmg":2}', 8, 2, 0, 1, 0, 20, 0, 0, 0, FALSE),
+
+  ('GUARD_1', 'ผู้พิทักษ์ป้อม', 'Bastion Guard', 'GUARD', 'สายป้องกัน (DEF)', 1, 2, 0, 3, 0, 0, 0, 'shield', '#10b981', 'ปราการเหล็กกล้า เปิดสนามด้วยโล่ป้องกันชั่วคราว', '+5 HP & โล่เริ่มเกม +2', '+5% MTC ดันเจี้ยน', '+5 HP, โล่เริ่มเกม +2, +5% MTC', '{"domain_max_hp":5,"start_shield":2}', 5, 0, 0, 0, 0, 5, 0, 0, 0, FALSE),
+  ('GUARD_2', 'อัศวินโล่แก้ว', 'Aegis Paladin', 'GUARD', 'สายป้องกัน (DEF)', 2, 5, 2, 9, 0, 0, 0, 'shield-check', '#34d399', 'อัศวินผู้พิทักษ์ เพิ่มโล่และ HP ให้ Unit ตัวแรก', '+8 HP, โล่ +4, Unit แรก +2 HP', '+10% MTC ดันเจี้ยน', '+8 HP, โล่เริ่มเกม +4, Unit ตัวแรก +2 HP', '{"domain_max_hp":8,"start_shield":4,"first_unit_hp":2}', 8, 0, 0, 0, 0, 10, 0, 0, 0, FALSE),
+  ('GUARD_3', 'มหาปราการเทสเซอแรคต์', 'Citadel Titan', 'GUARD', 'สายป้องกัน (DEF)', 3, 10, 4, 18, 0, 0, 0, 'castle', '#2dd4bf', 'ป้อมปราการไร้พ่าย ทนทานทุกการโจมตีในดันเจี้ยน', '+12 HP, โล่ +6, Unit แรก +3 HP', '+15% MTC ดันเจี้ยน', '+12 HP, โล่เริ่มเกม +6, Unit ตัวแรก +3 HP', '{"domain_max_hp":12,"start_shield":6,"first_unit_hp":3}', 12, 0, 0, 0, 0, 15, 0, 0, 0, FALSE),
+
+  ('MAGE_1', 'นักเวทสมการ', 'Arcane Calculator', 'MAGE', 'สายเวท (INT)', 1, 2, 0, 0, 3, 0, 0, 'wand-sparkles', '#8b5cf6', 'จอมเวทผู้เร่งมานาตั้งต้นและเพิ่มความแรงเวท', '+1 Start Mana & +1 Spell DMG', '+10% EXP ดันเจี้ยน', '+1 Start Mana, +1 Spell DMG, +10% EXP', '{}', 0, 0, 1, 0, 1, 0, 10, 0, 0, FALSE),
+  ('MAGE_2', 'จอมปราชญ์เวท', 'Grand Mathematician', 'MAGE', 'สายเวท (INT)', 2, 5, 0, 0, 9, 2, 0, 'sparkles', '#a78bfa', 'ปราชญ์ผู้ควบคุมกระแสมานา ร่ายเวทแรกฟื้นฟู Domain', '+1 Mana, +2 Spell DMG, เวทแรกฮีล +3', '+15% EXP ดันเจี้ยน', '+1 Start Mana, +2 Spell DMG, เวทแรกฮีล +3 HP', '{"first_spell_heal_domain":3}', 0, 0, 1, 0, 2, 0, 15, 0, 0, FALSE),
+  ('MAGE_3', 'มหาเทพคณิตศาสตร์', 'Archmage of Infinity', 'MAGE', 'สายเวท (INT)', 3, 10, 0, 0, 18, 4, 0, 'orbit', '#c084fc', 'ผู้หยั่งรู้อนันต์ เวทแรกรีมานาและเพิ่มดาเมจมหาศาล', '+2 Mana, +2 Spell DMG, เวทแรก +1 Mana', '+25% EXP ดันเจี้ยน', '+2 Start Mana, +2 Spell DMG, เวทแรก +1 Mana, +25% EXP', '{"first_spell_mana":1}', 0, 0, 2, 0, 2, 0, 25, 0, 0, FALSE),
+
+  ('RANGER_1', 'นักสำรวจเลข', 'Number Ranger', 'RANGER', 'สายโชค (LUK)', 1, 2, 0, 0, 0, 3, 0, 'compass', '#38bdf8', 'นักสำรวจผู้คล่องตัว เริ่มหลังได้เปรียบและลดราคาซอง', '+1 เริ่มหลังจั่ว, +1 Unit ATK', 'ลดซอง 5%, โชคซอง +5%', '+1 เริ่มหลังจั่ว, +1 Unit ATK, ลดซอง 5%, โชค +5%', '{"go_second_draw":1}', 0, 0, 0, 1, 0, 0, 0, 5, 5, TRUE),
+  ('MERCHANT_1', 'พ่อค้าเห็ด', 'Mushroom Merchant', 'MERCHANT', 'สายโชค & การค้า', 1, 3, 0, 2, 0, 4, 0, 'coins', '#10b981', 'พ่อค้าหัวใส ลดราคาซองการ์ดและเพิ่มรายได้จากดันเจี้ยน', '+3 HP เริ่มต้น', 'ลดราคาซอง 10% & +15% MTC', '+3 HP, ลดราคาซอง 10%, +15% MTC ดันเจี้ยน', '{"domain_max_hp":3}', 3, 0, 0, 0, 0, 15, 0, 5, 10, FALSE),
+  ('MERCHANT_2', 'เจ้าสัวดันเจี้ยน', 'Dungeon Tycoon', 'MERCHANT', 'สายโชค & การค้า', 2, 6, 0, 5, 0, 9, 0, 'gem', '#34d399', 'มหาเศรษฐีปราการทอง ส่วนลดซองและโบนัสรายได้สูงสุด', '+6 HP, โล่ +3', 'ลดราคาซอง 18%, +25% MTC, โชค +8%', '+6 HP, โล่เริ่มเกม +3, ลดซอง 18%, +25% MTC', '{"domain_max_hp":6,"start_shield":3}', 6, 0, 0, 0, 0, 25, 0, 8, 18, FALSE),
+  ('RANGER_2', 'เทพพยากรณ์', 'Probability Oracle', 'RANGER', 'สายโชค (LUK)', 2, 10, 0, 0, 4, 18, 0, 'clover', '#2dd4bf', 'ผู้มองเห็นความน่าจะเป็น โชคเปิดซองสูงและคุมเกมเหนือชั้น', '+1 Mana, +1 ATK, เริ่มหลังจั่ว+1', 'ลดซอง 18%, โชคซอง +15%', '+1 Mana, +1 ATK, เริ่มหลังจั่ว+1, ลดซอง 18%, โชค +15%', '{"go_second_draw":1,"go_second_mana":1}', 0, 1, 1, 1, 0, 0, 10, 15, 18, TRUE),
+
+  ('HYB_SPELLBLADE', 'อัศวินเวทมนตร์', 'Spellblade', 'HYB_SB', 'สายผสม (Hybrid)', 2, 5, 6, 0, 6, 0, 0, 'zap', '#f472b6', 'ผสานดาบและเวท ร่ายเวทแรกยิงบอสทันที 2 DMG', '+4 HP, +1 ATK, +1 Spell DMG, เวทแรกยิงบอส 2', '+10% EXP & +10% MTC', '+4 HP, +1 ATK, +1 Spell DMG, เวทแรกยิงบอส 2 DMG', '{"domain_max_hp":4,"first_spell_boss_dmg":2}', 4, 1, 0, 0, 1, 10, 10, 0, 0, FALSE),
+  ('HYB_IRONMAGE', 'จอมเวทเกราะเหล็ก', 'Iron Archon', 'HYB_IM', 'สายผสม (Hybrid)', 2, 5, 0, 6, 6, 0, 0, 'shield', '#60a5fa', 'จอมเวทสายป้องกัน เปิดโล่และฮีลเมื่อร่ายเวทแรก', '+5 HP, โล่ +3, +1 Mana, เวทแรกฮีล +3', '+12% EXP', '+5 HP, โล่ +3, +1 Start Mana, เวทแรกฮีล +3 HP', '{"domain_max_hp":5,"start_shield":3,"first_spell_heal_domain":3}', 5, 0, 1, 0, 0, 0, 12, 0, 0, FALSE),
+  ('HYB_TREASURE', 'นักล่าสมบัติ', 'Treasure Hunter', 'HYB_TH', 'สายผสม (Hybrid)', 2, 5, 6, 0, 0, 6, 0, 'gem', '#fbbf24', 'นักล่าขุมทรัพย์สายโจมตีไว ลดราคาซองและรวย MTC', '+1 ATK, +1 Unit ATK, ตี Domain แรก +1', 'ลดซอง 10%, +20% MTC, โชค +8%', '+1 ATK, +1 Unit ATK, ลดซอง 10%, +20% MTC, โชค +8%', '{"first_domain_atk_dmg":1}', 0, 1, 0, 1, 0, 20, 0, 8, 10, FALSE),
+  ('HYB_BERSERK', 'เบอร์เซิร์กเกราะหนา', 'Juggernaut', 'HYB_BK', 'สายผสม (Hybrid)', 2, 5, 6, 6, 0, 0, 0, 'swords', '#fb7185', 'นักรบคลั่งผู้ทนทาน เสริมพลังทั้ง Domain และ Unit', '+7 HP, +1 ATK, Unit แรก +2 HP, โล่ +2', '+15% MTC ดันเจี้ยน', '+7 HP, +1 ATK, โล่ +2, Unit ตัวแรก +2 HP', '{"domain_max_hp":7,"start_shield":2,"first_unit_hp":2}', 7, 1, 0, 0, 0, 15, 0, 0, 0, FALSE),
+  ('HYB_ORACLE_MAGE', 'ปราชญ์พยากรณ์', 'Chrono Seer', 'HYB_OM', 'สายผสม (Hybrid)', 2, 5, 0, 0, 6, 6, 0, 'sparkles', '#38bdf8', 'นักทำนายอนาคต ควบคุมทั้งมานา โชค และจั่วการ์ด', '+1 Mana, +1 Spell DMG, เริ่มหลังจั่ว+1', 'ลดซอง 10%, +15% EXP, โชค +10%', '+1 Start Mana, +1 Spell DMG, เริ่มหลังจั่ว+1, โชค +10%', '{"go_second_draw":1}', 0, 0, 1, 0, 1, 0, 15, 10, 10, TRUE),
+  ('LEGEND_OMEGA', 'ผู้พิชิตโอเมก้า', 'Omega Sovereign', 'OMEGA', 'คลาสตำนาน (All-Stat)', 3, 12, 8, 8, 8, 8, 0, 'crown', '#fef08a', 'คลาสลับสูงสุดแห่งสมดุลทั้ง 4 ค่าพลัง', '+10 HP, +2 ATK, +1 Mana, +1 Spell DMG, โล่ +4', 'ลดซอง 20%, +25% MTC/EXP, โชค +15%', '+10 HP, +2 ATK, +1 Mana, +1 Spell, โล่ +4, ลดซอง 20%', '{"domain_max_hp":10,"start_shield":4,"first_domain_atk_dmg":2,"go_second_draw":1}', 10, 2, 1, 1, 1, 25, 25, 15, 20, TRUE)
+ON CONFLICT (code) DO UPDATE SET
+  name = EXCLUDED.name, title_en = EXCLUDED.title_en, base_group = EXCLUDED.base_group, category_group = EXCLUDED.category_group,
+  tier = EXCLUDED.tier, req_level = EXCLUDED.req_level, req_atk = EXCLUDED.req_atk, req_def = EXCLUDED.req_def,
+  req_int = EXCLUDED.req_int, req_luk = EXCLUDED.req_luk, icon_name = EXCLUDED.icon_name, accent_color = EXCLUDED.accent_color,
+  description = EXCLUDED.description, pve_summary = EXCLUDED.pve_summary, econ_summary = EXCLUDED.econ_summary,
+  class_bonus_desc = EXCLUDED.class_bonus_desc, class_bonus = EXCLUDED.class_bonus,
+  bonus_hp = EXCLUDED.bonus_hp, bonus_atk = EXCLUDED.bonus_atk, bonus_start_mana = EXCLUDED.bonus_start_mana,
+  bonus_unit_atk = EXCLUDED.bonus_unit_atk, bonus_spell_dmg = EXCLUDED.bonus_spell_dmg,
+  bonus_mtc_pct = EXCLUDED.bonus_mtc_pct, bonus_exp_pct = EXCLUDED.bonus_exp_pct,
+  bonus_luck_pct = EXCLUDED.bonus_luck_pct, pack_discount_pct = EXCLUDED.pack_discount_pct,
+  extra_draw_second = EXCLUDED.extra_draw_second;
+
+-- 2B. SEED 30 สกิลลับ Math World (Passive & Active)
+INSERT INTO public.mw_skills (code, name, skill_type, effect_code, effect_value, branch_label, description, req_level, req_atk, req_def, req_int, req_luk, sort_order)
+VALUES
+  ('SK_ATK_01', 'คมดาบเปิดศึก', 'passive', 'first_unit_atk', '{"atk":1}', 'สาย ATK ขั้น 1', 'Unit ตัวแรกที่ลงสนามในแต่ละด่านได้รับ +1 ATK', 1, 2, 0, 0, 0, 1),
+  ('SK_ATK_02', 'ศรเวทพิฆาต', 'active', 'active_dmg_enemy_unit', '{"dmg":2}', 'สาย ATK ขั้น 2', '(Active 1/ด่าน) ยิง 2 DMG ใส่ Unit ศัตรูเป้าหมาย 1 ตัว', 2, 5, 0, 0, 0, 2),
+  ('SK_ATK_03', 'คมหอกราชันย์', 'passive', 'first_domain_atk_dmg', '{"dmg":2}', 'สาย ATK ขั้น 3', 'การโจมตีครั้งแรกของ Domain ในแต่ละด่านแรงขึ้น +2 DMG', 4, 8, 0, 0, 0, 3),
+  ('SK_ATK_04', 'พลังราชสีห์', 'passive', 'domain_atk', '{"atk":1}', 'สาย ATK ขั้น 4', 'Domain Character ได้รับ +1 ATK ถาวรในดันเจี้ยน', 6, 12, 0, 0, 0, 4),
+  ('SK_ATK_05', 'จู่โจมสายฟ้าแลบ', 'active', 'active_boss_dmg_mana', '{"dmg":2,"mana":1}', 'สาย ATK ขั้น 5', '(Active 1/ด่าน) ยิง 2 DMG ใส่บอสโดยตรงและรับ +1 Mana', 8, 16, 0, 0, 0, 5),
+
+  ('SK_DEF_01', 'เกราะสปอร์เริ่มต้น', 'passive', 'start_shield', '{"shield":2}', 'สาย DEF ขั้น 1', 'เริ่มด่านได้รับโล่ป้องกันความเสียหายชั่วคราว +2 หน่วย', 1, 0, 2, 0, 0, 6),
+  ('SK_DEF_02', 'ปราการชีวิต', 'passive', 'domain_max_hp', '{"hp":4}', 'สาย DEF ขั้น 2', 'เพิ่ม HP สูงสุดและ HP ตั้งต้นของ Domain +4 หน่วย', 2, 0, 5, 0, 0, 7),
+  ('SK_DEF_03', 'ฟื้นฟูทัพหน้า', 'active', 'active_heal_all_units', '{"heal":2}', 'สาย DEF ขั้น 3', '(Active 1/ด่าน) ฟื้นฟู +2 HP ให้ Unit ฝ่ายเราทุกตัวบนสนาม', 4, 0, 8, 0, 0, 8),
+  ('SK_DEF_04', 'โล่อีจิสพิทักษ์', 'passive', 'first_direct_dmg_reduce', '{"reduce":2}', 'สาย DEF ขั้น 4', 'ลดความเสียหายจากการโดนโจมตีตรงครั้งแรกในด่านลง 2 หน่วย', 6, 0, 12, 0, 0, 9),
+  ('SK_DEF_05', 'พรแห่งปราสาท', 'active', 'active_heal_domain', '{"heal":4}', 'สาย DEF ขั้น 5', '(Active 1/ด่าน) ฟื้นฟูพลังชีวิตให้ Domain +4 HP ทันที', 8, 0, 16, 0, 0, 10),
+
+  ('SK_INT_01', 'กระแสมานาแรก', 'passive', 'turn1_mana', '{"mana":1}', 'สาย INT ขั้น 1', 'เริ่มเกมได้รับ +1 Mana เพิ่มเติมทันที', 1, 0, 0, 2, 0, 11),
+  ('SK_INT_02', 'ร่ายเวทเฉียบคม', 'passive', 'first_spell_power', '{"power":1}', 'สาย INT ขั้น 2', 'Spell ใบแรกที่ร่ายในด่านแรงขึ้น/ฮีลแรงขึ้น +1 หน่วย', 2, 0, 0, 5, 0, 12),
+  ('SK_INT_03', 'บ่อน้ำมานา', 'active', 'active_gain_mana', '{"mana":1}', 'สาย INT ขั้น 3', '(Active 1/ด่าน) ได้รับ +1 Mana ทันทีใน Main Phase', 4, 0, 0, 8, 0, 13),
+  ('SK_INT_04', 'เปิดคัมภีร์ลับ', 'active', 'active_draw', '{"draw":1}', 'สาย INT ขั้น 4', '(Active 1/ด่าน) จั่วการ์ดเพิ่ม +1 ใบทันที', 6, 0, 0, 12, 0, 14),
+  ('SK_INT_05', 'ดาบเวทเรืองแสง', 'passive', 'first_spell_domain_atk_turn', '{"atk":1}', 'สาย INT ขั้น 5', 'เมื่อร่าย Spell ใบแรกของด่าน Domain ได้ +1 ATK ในเทิร์นนั้น', 8, 0, 0, 16, 0, 15),
+
+  ('SK_LUK_01', 'ก้าวพริบตา (Quick Footwork)', 'passive', 'go_second_draw', '{}', 'สาย LUK ขั้น 1', 'หากเริ่มเล่นทีหลังในรอบที่ 1 จั่วการ์ดเพิ่ม +1 ใบ', 1, 0, 0, 0, 2, 16),
+  ('SK_LUK_02', 'บัตรส่วนลดกิลด์', 'passive', 'pack_discount', '{"discount_pct":5}', 'สาย LUK ขั้น 2', 'รับส่วนลดราคาเปิดซองการ์ดเพิ่มอีก 5% (รวมสูงสุด 20%)', 2, 0, 0, 0, 5, 17),
+  ('SK_LUK_03', 'ทอยเต๋ามานา', 'active', 'active_dice_mana', '{"low_mana":1,"high_mana":2}', 'สาย LUK ขั้น 3', '(Active 1/ด่าน) ทอยเต๋า 1-6 (ออก 4-6 รับ +2 Mana, 1-3 รับ +1 Mana)', 4, 0, 0, 0, 8, 18),
+  ('SK_LUK_04', 'ดวงมหาเฮงล่าบอส', 'passive', 'luck_and_mtc', '{"drop_pct":2,"mtc_pct":5}', 'สาย LUK ขั้น 4', 'เพิ่มโอกาสดรอปการ์ดบอส +2% และโบนัส MTC +5% จากดันเจี้ยน', 6, 0, 0, 0, 12, 19),
+  ('SK_LUK_05', 'ลูกเต๋าสังหาร', 'active', 'active_dice_dmg_unit', '{"low_dmg":1,"high_dmg":2}', 'สาย LUK ขั้น 5', '(Active 1/ด่าน) ทอยเต๋า 1-6 (ออก 4-6 ยิง 2 DMG, 1-3 ยิง 1 DMG ใส่ Unit ศัตรู)', 8, 0, 0, 0, 16, 20),
+
+  ('SK_HYB_01', 'ดูดซับพลังชีวิต', 'active', 'active_unit_dmg_heal_domain', '{"dmg":1,"heal":2}', 'สายผสม (ATK+DEF)', '(Active 1/ด่าน) ยิง 1 DMG ใส่ Unit ศัตรู และฮีล Domain +2 HP', 3, 4, 4, 0, 0, 21),
+  ('SK_HYB_02', 'ยิงเวทสกัด', 'active', 'active_draw_and_dmg_unit', '{"draw":1,"dmg":1}', 'สายผสม (ATK+INT)', '(Active 1/ด่าน) จั่วการ์ด 1 ใบ และยิง 1 DMG ใส่ Unit ศัตรู', 3, 4, 0, 4, 0, 22),
+  ('SK_HYB_03', 'อุปกรณ์ปล้นสะดม', 'passive', 'plunder_gear', '{"unit_atk":1}', 'สายผสม (ATK+LUK)', 'Unit ตัวแรกของด่านได้ +1 ATK และเพิ่มความมั่นคงแนวหน้า', 3, 4, 0, 0, 4, 23),
+  ('SK_HYB_04', 'ป้อมปราการทัพแรก', 'passive', 'domain_hp_first_unit_hp', '{"domain_hp":2,"unit_hp":1}', 'สายผสม (DEF+INT)', 'Domain ได้ +2 HP และ Unit ตัวแรกของด่านได้ +1 HP', 3, 0, 4, 4, 0, 24),
+  ('SK_HYB_05', 'คลังปัญญากิลด์', 'passive', 'wisdom_treasury', '{"hp":2,"discount_pct":5}', 'สายผสม (DEF+LUK)', 'Domain ได้ +2 HP และลดราคาเปิดซองการ์ดอีก 5%', 3, 0, 4, 0, 4, 25),
+  ('SK_HYB_06', 'สมดุลแห่งคณิตศาสตร์', 'passive', 'harmony_of_math', '{"hp":2,"mana":1}', 'สายผสม (INT+LUK)', 'Domain ได้ +2 HP และเริ่มเกมด้วย +1 Mana', 3, 0, 0, 4, 4, 26),
+  ('SK_HYB_07', 'พิพากษาแสงศักดิ์สิทธิ์', 'active', 'active_heal_domain_boss_dmg', '{"heal":2,"dmg":1}', 'สายผสม (DEF+ATK+INT)', '(Active 1/ด่าน) ฮีล Domain +2 HP และยิง 1 DMG ใส่บอส', 5, 4, 4, 4, 0, 27),
+  ('SK_HYB_08', 'ออร่าไตรภาคี', 'passive', 'tri_force_aura', '{"hp":3,"mana":1}', 'สายผสม 3 ค่าพลัง', 'Domain ได้ +3 HP และเริ่มเกมด้วย +1 Mana', 6, 5, 5, 5, 0, 28),
+  ('SK_HYB_09', 'โล่ทองคำนิรันดร์', 'passive', 'domain_max_hp', '{"hp":6}', 'สายผสม ระดับสูง', 'เพิ่ม HP สูงสุดของ Domain +6 หน่วย', 8, 6, 8, 0, 4, 29),
+  ('SK_LEG_01', 'เจตจำนงแห่งโอเมก้า', 'passive', 'domain_atk', '{"atk":2}', 'สกิลตำนาน (All-Stat)', 'Domain Character ได้รับ +2 ATK ถาวรในดันเจี้ยน', 10, 7, 7, 7, 7, 30)
+ON CONFLICT (code) DO UPDATE SET
+  name = EXCLUDED.name, skill_type = EXCLUDED.skill_type, effect_code = EXCLUDED.effect_code,
+  effect_value = EXCLUDED.effect_value, branch_label = EXCLUDED.branch_label, description = EXCLUDED.description,
+  req_level = EXCLUDED.req_level, req_atk = EXCLUDED.req_atk, req_def = EXCLUDED.req_def,
+  req_int = EXCLUDED.req_int, req_luk = EXCLUDED.req_luk, sort_order = EXCLUDED.sort_order;
+
+-- 2C. SEED 5 ไอเทมร้านค้า Math World
+INSERT INTO public.mw_items (code, name, description, price_mtc, icon_name, sort_order)
+VALUES
+  ('MW_SKILL_TICKET', 'บัตรเปลี่ยนสกิล', 'ใช้สำหรับเปลี่ยนหรือถอดสกิลออกจากช่องที่มีสกิลติดตั้งอยู่แล้ว 1 ครั้ง', 500, 'ticket', 1),
+  ('MW_CLASS_SCROLL', 'ใบสลับคลาส', 'ใช้สลับไปสวมใส่คลาสสายอื่นที่ค้นพบและ Stat ถึงเกณฑ์แล้ว', 800, 'scroll-text', 2),
+  ('MW_STAT_RESET', 'คัมภีร์รีเซ็ตสเตตัส', 'คืนแต้ม ATK/DEF/INT/LUK ทั้งหมดกลับเป็นพอยต์เพื่ออัปสายใหม่ (ประวัติการค้นพบคงอยู่)', 2500, 'rotate-ccw', 3),
+  ('MW_STAMINA_ELIXIR', 'น้ำยาเห็ดฟื้นพลัง', 'ฟื้นฟู +4 Stamina ทันที (ใช้งานได้สูงสุด 3 ขวดต่อวัน)', 400, 'flask-conical', 4),
+  ('MW_DROP_CHARM', 'เครื่องรางล่าบอส', 'เพิ่มโอกาสดรอปการ์ด Domain บอส +2% สำหรับการชนะดันเจี้ยนรอบถัดไป', 600, 'sparkles', 5)
+ON CONFLICT (code) DO UPDATE SET
+  name = EXCLUDED.name, description = EXCLUDED.description, price_mtc = EXCLUDED.price_mtc,
+  icon_name = EXCLUDED.icon_name, sort_order = EXCLUDED.sort_order;
 
 -- 3. SEED การ์ด CORE SET 1.0 (48 ใบ) + BOSS DOMAIN CARDS (10 ใบ)
 INSERT INTO public.tcg_cards
@@ -297,7 +475,7 @@ VALUES
   -- BOSS DOMAIN DROPS (10 ใบประจำชั้นดันเจี้ยน)
   ('DM-BS01', 'Fraction Slime Lord', 'Domain Character', 'Yellow', 'Number & Algebra', 'R', 0, 2, 26, '', 'domain_mark_boss_01', '{"target_marks":7}', 'สะสมครบ 7 Marks (อัญเชิญ Unit ค่าร่าย<=2 หรือทำลาย Unit ศัตรู)', 'ราชาสไลม์เศษส่วน แยกตัวและบุกไว', 600),
   ('DM-BS02', 'Equa-Goblin Strategist', 'Domain Character', 'Yellow', 'Number & Algebra', 'R', 0, 3, 27, '', 'domain_mark_boss_02', '{"target_marks":7}', 'สะสมครบ 7 Marks (ตีแรง >= 5 หรือใช้ Mana เหลือ 0)', 'ก็อบลินสมการ จ้าวแห่งการคำนวณต้นทุน', 600),
-  ('DM-BS03', 'Pythagoras Sentinel', 'Domain Character', 'Red', 'Geometry', 'R', 0, 2, 32, '', 'domain_mark_boss_03', '{"target_marks":7}', 'สะสมครบ 7 Marks (Unit รอดสู้ หรือจบเทิร์นมี Unit >= 3)', 'โกเล็มมุมฉาก ผู้สร้างปราการเรขาคณิต', 600),
+  ('DM-BS03', 'Pythagoras Sentinel', 'Domain Character', 'Red', 'Geometry', 'R', 0, 2, 32, '', 'domain_mark_boss_03', '{"target_marks":7}', 'สะสมครบ 7 Marks (Unit รอดสู้ หรือจบเทิร์นมี Unit >= 2)', 'โกเล็มมุมฉาก ผู้สร้างปราการเรขาคณิต', 600),
   ('DM-BS04', 'Symmetry Paladin', 'Domain Character', 'Red', 'Geometry', 'SR', 0, 3, 33, '', 'domain_mark_boss_04', '{"target_marks":7}', 'สะสมครบ 7 Marks (ฟื้นฟู HP หรือจบเทิร์นมี Unit >= คู่แข่ง)', 'อัศวินทรงกลมแห่งสมมาตรสมบูรณ์', 1200),
   ('DM-BS05', 'Dice Oracle Seer', 'Domain Character', 'Blue', 'Statistics & Probability', 'SR', 0, 2, 28, '', 'domain_mark_boss_05', '{"target_marks":7}', 'สะสมครบ 7 Marks (ทอยเต๋าเริ่มเทิร์น 3-6 หรือจั่วการ์ดเพิ่ม)', 'ผู้หยั่งรู้แต้มลูกเต๋าแห่งโชคชะตา', 1200),
   ('DM-BS06', 'Gaussian Archmage', 'Domain Character', 'Blue', 'Statistics & Probability', 'SR', 0, 3, 29, '', 'domain_mark_boss_06', '{"target_marks":7}', 'สะสมครบ 7 Marks (ร่ายเวทโจมตี หรือจบเทิร์นมี Field)', 'จอมเวทระฆังคว่ำ ผู้ควบคุมสนาม', 1200),
@@ -308,19 +486,24 @@ VALUES
 ON CONFLICT (card_code) DO NOTHING;
 
 -- 4. SEED 10 ดันเจี้ยน (พร้อมสกิลบอส & การ์ด Domain Drop)
-INSERT INTO public.tcg_dungeons (floor, name, boss_name, boss_color, boss_hp, boss_atk, difficulty, reward_cash, reward_exp, reward_packs, boss_domain_card_code, boss_skill_code, boss_skill_name, boss_skill_desc)
+INSERT INTO public.tcg_dungeons (floor, name, boss_name, boss_color, boss_hp, boss_atk, difficulty, reward_cash, reward_exp, reward_packs, boss_domain_card_code, boss_skill_code, boss_skill_name, boss_skill_desc, boss_deck_config)
 VALUES
-  (1, 'ชั้นที่ 1: โพรงเห็ดฝึกหัด', 'สไลม์เศษส่วน', 'Yellow', 18, 2, 'ง่ายมาก', 1000, 40, 1, 'DM-BS01', 'skill_fraction_split', 'แบ่งครึ่งเศษส่วน (1/2)', 'เมื่อ HP เหลือ <= ครึ่งหนึ่ง ฟื้นฟู +2 HP และเรียกลูกสไลม์ (2/2)'),
-  (2, 'ชั้นที่ 2: สะพานเลขคณิต', 'ก็อบลินสมการ', 'Yellow', 22, 2, 'ง่าย', 1500, 60, 1, 'DM-BS02', 'skill_balance_x', 'ย้ายข้างสมการ', 'ทุกเทิร์นคู่ บอสรับ +1 Mana และ +1 ATK ให้ยูนิตที่อ่อนสุด'),
-  (3, 'ชั้นที่ 3: ป้อมปราการสามเหลี่ยม', 'โกเล็มปีทาโกรัส', 'Red', 28, 2, 'ปานกลาง', 2200, 90, 1, 'DM-BS03', 'skill_pythagoras_wall', 'เกราะด้านตรงข้ามมุมฉาก', 'ยูนิตฝั่งบอสทุกตัวที่อัญเชิญได้รับ +2 HP'),
-  (4, 'ชั้นที่ 4: ห้องกระจกสมมาตร', 'อัศวินทรงกลม', 'Red', 32, 3, 'ยาก', 3000, 120, 2, 'DM-BS04', 'skill_mirror_reflect', 'สะท้อนแกนสมมาตร', 'เมื่อตีตรงใส่บอส ผู้เล่นสะท้อนรับความเสียหาย 1 หน่วย'),
-  (5, 'ชั้นที่ 5: หอคอยความน่าจะเป็น', 'นักพยากรณ์ลูกเต๋า', 'Blue', 30, 3, 'ยาก', 4000, 160, 2, 'DM-BS05', 'skill_dice_oracle', 'ทอยเต๋าพยากรณ์ (1-6)', 'เริ่มเทิร์นบอสทอยเต๋า (1-2 ฮีล+3, 3-4 จั่ว+1, 5-6 ยิง-2)'),
-  (6, 'ชั้นที่ 6: วังวนโค้งปกติ', 'จอมเวทเกาส์เซียน', 'Blue', 35, 3, 'ยาก', 5200, 200, 2, 'DM-BS06', 'skill_bell_curve', 'คลื่นการแจกแจงปกติ', 'ทุกๆ 3 เทิร์น บอสฟื้น +2 HP และยิงยูนิตผู้เล่นทุกตัว -2 HP'),
-  (7, 'ชั้นที่ 7: วิหารแฟกทอเรียล', 'มังกรทวีคูณ', 'Yellow', 40, 4, 'ยากมาก', 7000, 260, 3, 'DM-BS07', 'skill_factorial_fury', 'คำรามแฟกทอเรียล n!', 'ทุกเทิร์นคู่ บอสได้รับ +1 ATK ถาวร (สูงสุด +4)'),
-  (8, 'ชั้นที่ 8: ปราสาทเทสเซอแรคต์', 'ราชาสี่มิติ', 'Red', 48, 4, 'ยากมาก', 9000, 340, 3, 'DM-BS08', 'skill_tesseract_armor', 'กำแพงไฮเปอร์คิวบ์ 4 มิติ', 'ลดความเสียหายทุกครั้งที่บอสโดนโจมตีลง 1 หน่วย (ขั้นต่ำ 1)'),
-  (9, 'ชั้นที่ 9: เขตแดนทฤษฎีบทเบย์', 'สฟิงซ์สถิติ', 'Blue', 52, 5, 'ยากมาก', 12000, 450, 4, 'DM-BS09', 'skill_bayes_curse', 'ปรับความน่าจะเป็นตามเงื่อนไข', 'ดูด -1 Mana ผู้เล่นและฟื้นฟู +1 HP ทุกเทิร์น'),
-  (10, 'ชั้นที่ 10: บัลลังก์จอมราชันย์เห็ดคณิตศาสตร์', 'Arith-Omega Overlord', 'Multicolor', 65, 6, 'บอสใหญ่', 20000, 700, 5, 'DM-BS10', 'skill_omega_overlord', 'กฎแห่งโอเมก้า', 'ฟื้น +2 HP, เสริมยูนิต +1 ATK และเทิร์นคู่ยิงผู้เล่น -1 HP')
-ON CONFLICT (floor) DO NOTHING;
+  (1, 'ชั้นที่ 1: โพรงเห็ดฝึกหัด', 'สไลม์เศษส่วน', 'Yellow', 18, 2, 'ง่ายมาก', 1000, 40, 1, 'DM-BS01', 'skill_fraction_split', 'แบ่งครึ่งเศษส่วน (1/2)', 'เมื่อ HP เหลือ <= ครึ่งหนึ่ง ฟื้นฟู +2 HP และเรียกลูกสไลม์ (2/2)', '[{"card_code":"UN-Y01","qty":12},{"card_code":"UN-Y02","qty":10},{"card_code":"UN-Y03","qty":10},{"card_code":"SP-Y01","qty":4},{"card_code":"SP-Y02","qty":4}]'::jsonb),
+  (2, 'ชั้นที่ 2: สะพานเลขคณิต', 'ก็อบลินสมการ', 'Yellow', 22, 2, 'ง่าย', 1500, 60, 1, 'DM-BS02', 'skill_balance_x', 'ย้ายข้างสมการ', 'ทุกเทิร์นคู่ บอสรับ +1 Mana และ +1 ATK ให้ยูนิตที่อ่อนสุด', '[{"card_code":"UN-Y01","qty":8},{"card_code":"UN-Y02","qty":8},{"card_code":"UN-Y04","qty":8},{"card_code":"SP-Y01","qty":6},{"card_code":"SP-Y02","qty":6},{"card_code":"FD-Y01","qty":4}]'::jsonb),
+  (3, 'ชั้นที่ 3: ป้อมปราการสามเหลี่ยม', 'โกเล็มปีทาโกรัส', 'Red', 28, 2, 'ปานกลาง', 2200, 90, 1, 'DM-BS03', 'skill_pythagoras_wall', 'เกราะด้านตรงข้ามมุมฉาก', 'ยูนิตฝั่งบอสทุกตัวที่อัญเชิญได้รับ +2 HP', '[{"card_code":"UN-R01","qty":8},{"card_code":"UN-R02","qty":8},{"card_code":"UN-R04","qty":8},{"card_code":"UN-R05","qty":6},{"card_code":"SP-R01","qty":6},{"card_code":"FD-R01","qty":4}]'::jsonb),
+  (4, 'ชั้นที่ 4: ห้องกระจกสมมาตร', 'อัศวินทรงกลม', 'Red', 32, 3, 'ยาก', 3000, 120, 2, 'DM-BS04', 'skill_mirror_reflect', 'สะท้อนแกนสมมาตร', 'เมื่อตีตรงใส่บอส ผู้เล่นสะท้อนรับความเสียหาย 1 หน่วย', '[{"card_code":"UN-R02","qty":8},{"card_code":"UN-R03","qty":8},{"card_code":"UN-R05","qty":8},{"card_code":"UN-R06","qty":6},{"card_code":"SP-R02","qty":6},{"card_code":"FD-R01","qty":4}]'::jsonb),
+  (5, 'ชั้นที่ 5: หอคอยความน่าจะเป็น', 'นักพยากรณ์ลูกเต๋า', 'Blue', 30, 3, 'ยาก', 4000, 160, 2, 'DM-BS05', 'skill_dice_oracle', 'ทอยเต๋าพยากรณ์ (1-6)', 'เริ่มเทิร์นบอสทอยเต๋า (1-2 ฮีล+3, 3-4 จั่ว+1, 5-6 ยิง-2)', '[{"card_code":"UN-B01","qty":8},{"card_code":"UN-B03","qty":8},{"card_code":"UN-B04","qty":8},{"card_code":"SP-B01","qty":6},{"card_code":"SP-B02","qty":6},{"card_code":"FD-B01","qty":4}]'::jsonb),
+  (6, 'ชั้นที่ 6: วังวนโค้งปกติ', 'จอมเวทเกาส์เซียน', 'Blue', 35, 3, 'ยาก', 5200, 200, 2, 'DM-BS06', 'skill_bell_curve', 'คลื่นการแจกแจงปกติ', 'ทุกๆ 3 เทิร์น บอสฟื้น +2 HP และยิงยูนิตผู้เล่นทุกตัว -2 HP', '[{"card_code":"UN-B02","qty":8},{"card_code":"UN-B04","qty":8},{"card_code":"UN-B06","qty":6},{"card_code":"SP-B02","qty":8},{"card_code":"SP-B04","qty":6},{"card_code":"FD-B01","qty":4}]'::jsonb),
+  (7, 'ชั้นที่ 7: วิหารแฟกทอเรียล', 'มังกรทวีคูณ', 'Yellow', 40, 4, 'ยากมาก', 7000, 260, 3, 'DM-BS07', 'skill_factorial_fury', 'คำรามแฟกทอเรียล n!', 'ทุกเทิร์นคู่ บอสได้รับ +1 ATK ถาวร (สูงสุด +4)', '[{"card_code":"UN-Y04","qty":8},{"card_code":"UN-Y05","qty":8},{"card_code":"UN-Y07","qty":8},{"card_code":"UN-Y08","qty":4},{"card_code":"SP-Y03","qty":6},{"card_code":"SP-Y04","qty":6}]'::jsonb),
+  (8, 'ชั้นที่ 8: ปราสาทเทสเซอแรคต์', 'ราชาสี่มิติ', 'Red', 48, 4, 'ยากมาก', 9000, 340, 3, 'DM-BS08', 'skill_tesseract_armor', 'กำแพงไฮเปอร์คิวบ์ 4 มิติ', 'ลดความเสียหายทุกครั้งที่บอสโดนโจมตีลง 1 หน่วย (ขั้นต่ำ 1)', '[{"card_code":"UN-R04","qty":8},{"card_code":"UN-R06","qty":8},{"card_code":"UN-R07","qty":8},{"card_code":"UN-R08","qty":6},{"card_code":"SP-R03","qty":6},{"card_code":"FD-R01","qty":4}]'::jsonb),
+  (9, 'ชั้นที่ 9: เขตแดนทฤษฎีบทเบย์', 'สฟิงซ์สถิติ', 'Blue', 52, 5, 'ยากมาก', 12000, 450, 4, 'DM-BS09', 'skill_bayes_curse', 'ปรับความน่าจะเป็นตามเงื่อนไข', 'ดูด -1 Mana ผู้เล่นและฟื้นฟู +1 HP ทุกเทิร์น', '[{"card_code":"UN-B05","qty":8},{"card_code":"UN-B06","qty":8},{"card_code":"UN-B08","qty":6},{"card_code":"SP-B03","qty":6},{"card_code":"SP-B04","qty":8},{"card_code":"FD-B01","qty":4}]'::jsonb),
+  (10, 'ชั้นที่ 10: บัลลังก์จอมราชันย์เห็ดคณิตศาสตร์', 'Arith-Omega Overlord', 'Multicolor', 65, 6, 'บอสใหญ่', 20000, 700, 5, 'DM-BS10', 'skill_omega_overlord', 'กฎแห่งโอเมก้า', 'ฟื้น +2 HP, เสริมยูนิต +1 ATK และเทิร์นคู่ยิงผู้เล่น -1 HP', '[{"card_code":"UN-Y08","qty":5},{"card_code":"UN-R08","qty":5},{"card_code":"UN-B08","qty":5},{"card_code":"UN-Y07","qty":6},{"card_code":"UN-R07","qty":6},{"card_code":"SP-Y04","qty":5},{"card_code":"SP-B04","qty":5},{"card_code":"FD-Y01","qty":3}]'::jsonb)
+ON CONFLICT (floor) DO UPDATE SET
+  boss_deck_config = CASE
+    WHEN jsonb_array_length(COALESCE(public.tcg_dungeons.boss_deck_config, '[]'::jsonb)) = 0
+    THEN EXCLUDED.boss_deck_config
+    ELSE public.tcg_dungeons.boss_deck_config
+  END;
 
 -- 5. RPCs Math World (Stamina, Name, Class, Topup, Level Rewards)
 CREATE OR REPLACE FUNCTION public.rpc_mw_refresh_stamina()
@@ -363,6 +546,368 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public._mw_sync_unlocks(p_user_id UUID)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_tp public.tcg_player_profiles%ROWTYPE;
+  v_disc_cls TEXT[];
+  v_disc_sk TEXT[];
+  v_new_cls JSONB := '[]'::jsonb;
+  v_new_sk JSONB := '[]'::jsonb;
+  v_c RECORD;
+  v_s RECORD;
+BEGIN
+  SELECT * INTO v_tp FROM public.tcg_player_profiles WHERE user_id = p_user_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('classes','[]'::jsonb,'skills','[]'::jsonb); END IF;
+
+  SELECT ARRAY(SELECT jsonb_array_elements_text(COALESCE(v_tp.discovered_classes, '[]'::jsonb))) INTO v_disc_cls;
+  SELECT ARRAY(SELECT jsonb_array_elements_text(COALESCE(v_tp.discovered_skills, '[]'::jsonb))) INTO v_disc_sk;
+
+  FOR v_c IN
+    SELECT * FROM public.math_world_classes
+    WHERE v_tp.tcg_level >= req_level
+      AND v_tp.stat_atk >= req_atk AND v_tp.stat_def >= req_def
+      AND v_tp.stat_int >= req_int AND v_tp.stat_luk >= req_luk
+    ORDER BY tier ASC, req_level ASC, code ASC
+  LOOP
+    IF NOT (v_c.code = ANY(v_disc_cls)) THEN
+      v_disc_cls := array_append(v_disc_cls, v_c.code);
+      v_new_cls := v_new_cls || jsonb_build_array(to_jsonb(v_c));
+    END IF;
+  END LOOP;
+
+  FOR v_s IN
+    SELECT * FROM public.mw_skills
+    WHERE v_tp.tcg_level >= req_level
+      AND v_tp.stat_atk >= req_atk AND v_tp.stat_def >= req_def
+      AND v_tp.stat_int >= req_int AND v_tp.stat_luk >= req_luk
+    ORDER BY sort_order ASC, code ASC
+  LOOP
+    IF NOT (v_s.code = ANY(v_disc_sk)) THEN
+      v_disc_sk := array_append(v_disc_sk, v_s.code);
+      v_new_sk := v_new_sk || jsonb_build_array(to_jsonb(v_s));
+    END IF;
+  END LOOP;
+
+  UPDATE public.tcg_player_profiles
+  SET discovered_classes = to_jsonb(COALESCE(v_disc_cls, ARRAY[]::TEXT[])),
+      discovered_skills = to_jsonb(COALESCE(v_disc_sk, ARRAY[]::TEXT[]))
+  WHERE user_id = p_user_id;
+
+  RETURN jsonb_build_object('classes', v_new_cls, 'skills', v_new_sk);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_mw_get_rpg_state()
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_today DATE := (NOW() AT TIME ZONE 'Asia/Bangkok')::DATE;
+  v_tp public.tcg_player_profiles%ROWTYPE;
+  v_disc_cls_arr TEXT[];
+  v_disc_sk_arr TEXT[];
+  v_seen_cls_arr TEXT[];
+  v_seen_sk_arr TEXT[];
+  v_classes_json JSONB;
+  v_skills_json JSONB;
+  v_inv_json JSONB;
+  v_eq_cls JSONB := NULL;
+  v_new_cls JSONB := '[]'::jsonb;
+  v_new_sk JSONB := '[]'::jsonb;
+  v_elixir_used INTEGER := 0;
+BEGIN
+  IF v_uid IS NULL THEN RETURN jsonb_build_object('status','error','message','Unauthorized'); END IF;
+  INSERT INTO public.tcg_player_profiles (user_id) VALUES (v_uid) ON CONFLICT (user_id) DO NOTHING;
+  PERFORM public._mw_sync_unlocks(v_uid);
+  SELECT * INTO v_tp FROM public.tcg_player_profiles WHERE user_id = v_uid;
+
+  SELECT ARRAY(SELECT jsonb_array_elements_text(COALESCE(v_tp.discovered_classes, '[]'::jsonb))) INTO v_disc_cls_arr;
+  SELECT ARRAY(SELECT jsonb_array_elements_text(COALESCE(v_tp.discovered_skills, '[]'::jsonb))) INTO v_disc_sk_arr;
+  SELECT ARRAY(SELECT jsonb_array_elements_text(COALESCE(v_tp.seen_classes, '[]'::jsonb))) INTO v_seen_cls_arr;
+  SELECT ARRAY(SELECT jsonb_array_elements_text(COALESCE(v_tp.seen_skills, '[]'::jsonb))) INTO v_seen_sk_arr;
+
+  SELECT COALESCE(jsonb_agg(
+    to_jsonb(c) || jsonb_build_object(
+      'is_stat_eligible', (v_tp.tcg_level >= c.req_level AND v_tp.stat_atk >= c.req_atk AND v_tp.stat_def >= c.req_def AND v_tp.stat_int >= c.req_int AND v_tp.stat_luk >= c.req_luk)
+    )
+    ORDER BY c.tier ASC, c.req_level ASC, c.code ASC
+  ), '[]'::jsonb)
+  INTO v_classes_json
+  FROM public.math_world_classes c
+  WHERE c.code = ANY(v_disc_cls_arr);
+
+  IF v_tp.class_selected AND COALESCE(v_tp.class_code, '') <> '' THEN
+    SELECT to_jsonb(c) || jsonb_build_object(
+      'is_stat_eligible', (v_tp.tcg_level >= c.req_level AND v_tp.stat_atk >= c.req_atk AND v_tp.stat_def >= c.req_def AND v_tp.stat_int >= c.req_int AND v_tp.stat_luk >= c.req_luk)
+    )
+    INTO v_eq_cls
+    FROM public.math_world_classes c WHERE c.code = v_tp.class_code;
+  END IF;
+
+  SELECT COALESCE(jsonb_agg(
+    to_jsonb(s) || jsonb_build_object(
+      'is_stat_eligible', (v_tp.tcg_level >= s.req_level AND v_tp.stat_atk >= s.req_atk AND v_tp.stat_def >= s.req_def AND v_tp.stat_int >= s.req_int AND v_tp.stat_luk >= s.req_luk)
+    )
+    ORDER BY s.sort_order ASC, s.code ASC
+  ), '[]'::jsonb)
+  INTO v_skills_json
+  FROM public.mw_skills s
+  WHERE s.code = ANY(v_disc_sk_arr);
+
+  SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY c.tier ASC, c.code ASC), '[]'::jsonb)
+  INTO v_new_cls
+  FROM public.math_world_classes c
+  WHERE c.code = ANY(v_disc_cls_arr) AND NOT (c.code = ANY(v_seen_cls_arr));
+
+  SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY s.sort_order ASC, s.code ASC), '[]'::jsonb)
+  INTO v_new_sk
+  FROM public.mw_skills s
+  WHERE s.code = ANY(v_disc_sk_arr) AND NOT (s.code = ANY(v_seen_sk_arr));
+
+  IF jsonb_array_length(v_new_cls) > 0 OR jsonb_array_length(v_new_sk) > 0 THEN
+    UPDATE public.tcg_player_profiles
+    SET seen_classes = COALESCE(discovered_classes, '[]'::jsonb),
+        seen_skills = COALESCE(discovered_skills, '[]'::jsonb)
+    WHERE user_id = v_uid;
+  END IF;
+
+  SELECT COALESCE(jsonb_agg(
+    to_jsonb(it) || jsonb_build_object('quantity', COALESCE(ui.quantity, 0))
+    ORDER BY it.sort_order ASC
+  ), '[]'::jsonb)
+  INTO v_inv_json
+  FROM public.mw_items it
+  LEFT JOIN public.mw_user_items ui ON ui.item_code = it.code AND ui.user_id = v_uid;
+
+  v_elixir_used := CASE WHEN v_tp.elixir_last_date = v_today THEN COALESCE(v_tp.elixir_used_today, 0) ELSE 0 END;
+
+  RETURN jsonb_build_object(
+    'status', 'success',
+    'character_gender', v_tp.character_gender,
+    'stats', jsonb_build_object(
+      'atk', v_tp.stat_atk, 'def', v_tp.stat_def, 'int', v_tp.stat_int, 'luk', v_tp.stat_luk, 'points', v_tp.stat_points
+    ),
+    'equipped_class', v_eq_cls,
+    'discovered_classes', v_classes_json,
+    'discovered_classes_count', jsonb_array_length(v_classes_json),
+    'discovered_skills', v_skills_json,
+    'discovered_skills_count', jsonb_array_length(v_skills_json),
+    'equipped_skills', COALESCE(v_tp.equipped_skills, '[null,null,null]'::jsonb),
+    'inventory', v_inv_json,
+    'drop_charm_active', COALESCE(v_tp.drop_charm_active, FALSE),
+    'elixir_used_today', v_elixir_used,
+    'newly_unlocked_classes', v_new_cls,
+    'newly_unlocked_skills', v_new_sk
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_mw_set_gender(p_gender TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE v_uid UUID := auth.uid();
+BEGIN
+  IF v_uid IS NULL THEN RETURN jsonb_build_object('status','error','message','Unauthorized'); END IF;
+  IF p_gender NOT IN ('male', 'female') THEN RETURN jsonb_build_object('status','error','message','เพศไม่ถูกต้อง'); END IF;
+  INSERT INTO public.tcg_player_profiles (user_id) VALUES (v_uid) ON CONFLICT (user_id) DO NOTHING;
+  UPDATE public.tcg_player_profiles SET character_gender = p_gender WHERE user_id = v_uid;
+  RETURN jsonb_build_object('status','success','gender',p_gender,'message', CASE WHEN p_gender='female' THEN 'เปลี่ยนรูปแบบตัวละครเป็น "หญิง" แล้ว' ELSE 'เปลี่ยนรูปแบบตัวละครเป็น "ชาย" แล้ว' END);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_mw_allocate_stats(p_atk INTEGER DEFAULT 0, p_def INTEGER DEFAULT 0, p_int INTEGER DEFAULT 0, p_luk INTEGER DEFAULT 0)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_tp public.tcg_player_profiles%ROWTYPE;
+  v_total INTEGER;
+  v_unlocked JSONB;
+BEGIN
+  IF v_uid IS NULL THEN RETURN jsonb_build_object('status','error','message','Unauthorized'); END IF;
+  IF p_atk < 0 OR p_def < 0 OR p_int < 0 OR p_luk < 0 THEN RETURN jsonb_build_object('status','error','message','ค่าที่อัปต้องไม่ติดลบ'); END IF;
+  v_total := p_atk + p_def + p_int + p_luk;
+  IF v_total <= 0 THEN RETURN jsonb_build_object('status','error','message','กรุณาเลือกอัปอย่างน้อย 1 แต้ม'); END IF;
+
+  SELECT * INTO v_tp FROM public.tcg_player_profiles WHERE user_id = v_uid FOR UPDATE;
+  IF v_tp.stat_points < v_total THEN RETURN jsonb_build_object('status','error','message','Stat Points ไม่เพียงพอ'); END IF;
+
+  UPDATE public.tcg_player_profiles
+  SET stat_points = stat_points - v_total,
+      stat_atk = stat_atk + p_atk,
+      stat_def = stat_def + p_def,
+      stat_int = stat_int + p_int,
+      stat_luk = stat_luk + p_luk
+  WHERE user_id = v_uid;
+
+  v_unlocked := public._mw_sync_unlocks(v_uid);
+  UPDATE public.tcg_player_profiles
+  SET seen_classes = COALESCE(discovered_classes, '[]'::jsonb),
+      seen_skills = COALESCE(discovered_skills, '[]'::jsonb)
+  WHERE user_id = v_uid;
+
+  RETURN jsonb_build_object(
+    'status', 'success',
+    'newly_unlocked_classes', v_unlocked->'classes',
+    'newly_unlocked_skills', v_unlocked->'skills',
+    'message', format('อัปค่าพลัง +%s แต้มเรียบร้อย!', v_total)
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_mw_equip_skill(p_slot_idx INTEGER, p_skill_code TEXT DEFAULT NULL)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_tp public.tcg_player_profiles%ROWTYPE;
+  v_slots JSONB;
+  v_cur_code TEXT;
+  v_sk public.mw_skills%ROWTYPE;
+  v_disc_sk TEXT[];
+  v_ticket_qty INTEGER := 0;
+  v_other_idx INTEGER;
+BEGIN
+  IF v_uid IS NULL THEN RETURN jsonb_build_object('status','error','message','Unauthorized'); END IF;
+  IF p_slot_idx < 0 OR p_slot_idx > 2 THEN RETURN jsonb_build_object('status','error','message','ช่องสกิลไม่ถูกต้อง'); END IF;
+
+  SELECT * INTO v_tp FROM public.tcg_player_profiles WHERE user_id = v_uid FOR UPDATE;
+  v_slots := COALESCE(v_tp.equipped_skills, '[null,null,null]'::jsonb);
+  v_cur_code := NULLIF(v_slots->>p_slot_idx, '');
+
+  IF p_skill_code IS NOT NULL AND TRIM(p_skill_code) <> '' THEN
+    SELECT * INTO v_sk FROM public.mw_skills WHERE code = TRIM(p_skill_code);
+    IF NOT FOUND THEN RETURN jsonb_build_object('status','error','message','ไม่พบสกิลนี้'); END IF;
+    SELECT ARRAY(SELECT jsonb_array_elements_text(COALESCE(v_tp.discovered_skills, '[]'::jsonb))) INTO v_disc_sk;
+    IF NOT (v_sk.code = ANY(v_disc_sk)) THEN RETURN jsonb_build_object('status','error','message','คุณยังไม่ได้ค้นพบสกิลนี้'); END IF;
+    IF v_tp.tcg_level < v_sk.req_level OR v_tp.stat_atk < v_sk.req_atk OR v_tp.stat_def < v_sk.req_def OR v_tp.stat_int < v_sk.req_int OR v_tp.stat_luk < v_sk.req_luk THEN
+      RETURN jsonb_build_object('status','error','message','Stat ปัจจุบันยังไม่ถึงเกณฑ์ของสกิลนี้');
+    END IF;
+    FOR v_other_idx IN 0..2 LOOP
+      IF v_other_idx <> p_slot_idx AND NULLIF(v_slots->>v_other_idx, '') = v_sk.code THEN
+        RETURN jsonb_build_object('status','error','message','ติดตั้งสกิลนี้ไว้ในอีกช่องแล้ว');
+      END IF;
+    END LOOP;
+  END IF;
+
+  IF v_cur_code IS NOT NULL THEN
+    SELECT COALESCE(quantity, 0) INTO v_ticket_qty FROM public.mw_user_items WHERE user_id = v_uid AND item_code = 'MW_SKILL_TICKET' FOR UPDATE;
+    IF v_ticket_qty < 1 THEN
+      RETURN jsonb_build_object('status','error','code','NEED_TICKET','message','ต้องใช้บัตรเปลี่ยนสกิล 1 ใบ');
+    END IF;
+    UPDATE public.mw_user_items SET quantity = quantity - 1 WHERE user_id = v_uid AND item_code = 'MW_SKILL_TICKET';
+  END IF;
+
+  v_slots := jsonb_set(v_slots, ARRAY[p_slot_idx::TEXT], CASE WHEN p_skill_code IS NULL OR TRIM(p_skill_code)='' THEN 'null'::jsonb ELSE to_jsonb(TRIM(p_skill_code)) END);
+  UPDATE public.tcg_player_profiles SET equipped_skills = v_slots WHERE user_id = v_uid;
+
+  RETURN jsonb_build_object('status','success','equipped_skills',v_slots,
+    'message', CASE WHEN p_skill_code IS NULL OR TRIM(p_skill_code)='' THEN format('ถอดสกิลจากช่อง %s แล้ว', p_slot_idx + 1) ELSE format('ติดตั้งสกิล "%s" ในช่อง %s สำเร็จ!', v_sk.name, p_slot_idx + 1) END);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_mw_buy_item(p_item_code TEXT, p_qty INTEGER DEFAULT 1)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_it public.mw_items%ROWTYPE;
+  v_tp public.tcg_player_profiles%ROWTYPE;
+  v_cost NUMERIC;
+BEGIN
+  IF v_uid IS NULL THEN RETURN jsonb_build_object('status','error','message','Unauthorized'); END IF;
+  IF p_qty IS NULL OR p_qty < 1 THEN RETURN jsonb_build_object('status','error','message','จำนวนไม่ถูกต้อง'); END IF;
+  SELECT * INTO v_it FROM public.mw_items WHERE code = p_item_code;
+  IF NOT FOUND THEN RETURN jsonb_build_object('status','error','message','ไม่พบไอเทมนี้'); END IF;
+
+  v_cost := v_it.price_mtc * p_qty;
+  SELECT * INTO v_tp FROM public.tcg_player_profiles WHERE user_id = v_uid FOR UPDATE;
+  IF v_tp.game_coins < v_cost THEN RETURN jsonb_build_object('status','error','message', format('แมตคอยไม่พอ (ใช้ %s MTC)', v_cost)); END IF;
+
+  UPDATE public.tcg_player_profiles SET game_coins = game_coins - v_cost WHERE user_id = v_uid;
+  INSERT INTO public.mw_user_items (user_id, item_code, quantity) VALUES (v_uid, p_item_code, p_qty)
+  ON CONFLICT (user_id, item_code) DO UPDATE SET quantity = mw_user_items.quantity + p_qty;
+
+  INSERT INTO public.activity_logs (user_id, category, amount, detail)
+  VALUES (v_uid, 'Math World', -v_cost, format('ซื้อไอเทม %s x%s (-%s MTC)', v_it.name, p_qty, v_cost));
+  RETURN jsonb_build_object('status','success','message', format('ซื้อ %s x%s สำเร็จ (-%s MTC)', v_it.name, p_qty, v_cost));
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_mw_use_item(p_item_code TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_today DATE := (NOW() AT TIME ZONE 'Asia/Bangkok')::DATE;
+  v_tp public.tcg_player_profiles%ROWTYPE;
+  v_qty INTEGER := 0;
+  v_refund_pts INTEGER;
+  v_elixir_cnt INTEGER;
+BEGIN
+  IF v_uid IS NULL THEN RETURN jsonb_build_object('status','error','message','Unauthorized'); END IF;
+  SELECT * INTO v_tp FROM public.tcg_player_profiles WHERE user_id = v_uid FOR UPDATE;
+  SELECT COALESCE(quantity, 0) INTO v_qty FROM public.mw_user_items WHERE user_id = v_uid AND item_code = p_item_code FOR UPDATE;
+  IF v_qty < 1 THEN RETURN jsonb_build_object('status','error','message','คุณไม่มีไอเทมนี้ในกระเป๋า'); END IF;
+
+  IF p_item_code = 'MW_STAT_RESET' THEN
+    v_refund_pts := COALESCE(v_tp.stat_atk,0) + COALESCE(v_tp.stat_def,0) + COALESCE(v_tp.stat_int,0) + COALESCE(v_tp.stat_luk,0);
+    IF v_refund_pts <= 0 THEN RETURN jsonb_build_object('status','error','message','ยังไม่มีแต้ม Stat ให้รีเซ็ต'); END IF;
+    UPDATE public.mw_user_items SET quantity = quantity - 1 WHERE user_id = v_uid AND item_code = p_item_code;
+    UPDATE public.tcg_player_profiles
+    SET stat_atk = 0, stat_def = 0, stat_int = 0, stat_luk = 0,
+        stat_points = stat_points + v_refund_pts,
+        equipped_skills = '[null,null,null]'::jsonb,
+        class_selected = FALSE,
+        class_code = NULL
+    WHERE user_id = v_uid;
+    RETURN jsonb_build_object('status','success','message', format('รีเซ็ตแต้มสำเร็จ! คืน +%s Stat Points เรียบร้อยแล้ว', v_refund_pts));
+
+  ELSIF p_item_code = 'MW_STAMINA_ELIXIR' THEN
+    v_elixir_cnt := CASE WHEN v_tp.elixir_last_date = v_today THEN COALESCE(v_tp.elixir_used_today, 0) ELSE 0 END;
+    IF v_elixir_cnt >= 3 THEN RETURN jsonb_build_object('status','error','message','วันนี้ใช้น้ำยาครบ 3 ขวดแล้ว'); END IF;
+    UPDATE public.mw_user_items SET quantity = quantity - 1 WHERE user_id = v_uid AND item_code = p_item_code;
+    UPDATE public.tcg_player_profiles
+    SET game_stamina = LEAST(20, game_stamina + 4),
+        elixir_used_today = v_elixir_cnt + 1,
+        elixir_last_date = v_today
+    WHERE user_id = v_uid;
+    RETURN jsonb_build_object('status','success','message','ดื่มน้ำยาเห็ดฟื้นพลังสำเร็จ! (+4 Stamina)');
+
+  ELSIF p_item_code = 'MW_DROP_CHARM' THEN
+    IF v_tp.drop_charm_active THEN RETURN jsonb_build_object('status','error','message','เปิดใช้งานเครื่องรางล่าบอสอยู่แล้ว'); END IF;
+    UPDATE public.mw_user_items SET quantity = quantity - 1 WHERE user_id = v_uid AND item_code = p_item_code;
+    UPDATE public.tcg_player_profiles SET drop_charm_active = TRUE WHERE user_id = v_uid;
+    RETURN jsonb_build_object('status','success','message','เปิดใช้งานเครื่องรางล่าบอส (+2% ดรอปบอส) สำหรับรอบถัดไปเรียบร้อย!');
+  END IF;
+
+  RETURN jsonb_build_object('status','error','message','ไอเทมนี้ใช้เฉพาะตอนสลับคลาส/เปลี่ยนสกิล');
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.rpc_mw_select_class(p_class_code TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -374,9 +919,9 @@ DECLARE
   v_prof public.tcg_player_profiles%ROWTYPE;
   v_cls public.math_world_classes%ROWTYPE;
   v_old_cls public.math_world_classes%ROWTYPE;
-  v_prog JSONB;
-  v_target_lv INTEGER;
-  v_cost NUMERIC;
+  v_disc_cls TEXT[];
+  v_is_free BOOLEAN := FALSE;
+  v_scroll_qty INTEGER := 0;
 BEGIN
   IF v_uid IS NULL THEN RETURN jsonb_build_object('status','error','message','Unauthorized'); END IF;
   SELECT * INTO v_cls FROM public.math_world_classes WHERE code = p_class_code;
@@ -384,44 +929,36 @@ BEGIN
 
   INSERT INTO public.tcg_player_profiles (user_id) VALUES (v_uid) ON CONFLICT (user_id) DO NOTHING;
   SELECT * INTO v_prof FROM public.tcg_player_profiles WHERE user_id = v_uid FOR UPDATE;
-  v_prog := COALESCE(v_prof.class_progress, '{}'::jsonb);
-
-  IF v_prof.class_selected THEN
-    SELECT * INTO v_old_cls FROM public.math_world_classes WHERE code = v_prof.class_code;
-    IF FOUND THEN
-      v_prog := jsonb_set(v_prog, ARRAY[v_old_cls.base_group], jsonb_build_object('level', v_prof.tcg_level, 'exp', v_prof.tcg_exp));
-    END IF;
+  SELECT ARRAY(SELECT jsonb_array_elements_text(COALESCE(v_prof.discovered_classes, '[]'::jsonb))) INTO v_disc_cls;
+  IF NOT (v_cls.code = ANY(v_disc_cls)) THEN
+    RETURN jsonb_build_object('status','error','message','คุณยังไม่ได้ค้นพบคลาสนี้');
   END IF;
 
-  IF v_cls.tier >= 2 THEN
-    IF NOT v_prof.class_selected OR v_old_cls.base_group <> v_cls.base_group THEN
-      RETURN jsonb_build_object('status','error','message','ต้องเลือกคลาส Tier 1 ในสายเดียวกันก่อนเลื่อนขั้น');
-    END IF;
-    v_target_lv := v_prof.tcg_level;
-    IF v_target_lv < v_cls.req_level THEN
-      RETURN jsonb_build_object('status','error','message', format('ต้องการ Lv.%s ขึ้นไป', v_cls.req_level));
-    END IF;
+  IF v_prof.tcg_level < v_cls.req_level OR v_prof.stat_atk < v_cls.req_atk OR v_prof.stat_def < v_cls.req_def OR v_prof.stat_int < v_cls.req_int OR v_prof.stat_luk < v_cls.req_luk THEN
+    RETURN jsonb_build_object('status','error','message','Stat ปัจจุบันยังไม่ถึงเกณฑ์ของคลาสนี้');
+  END IF;
+
+  IF NOT v_prof.class_selected OR COALESCE(v_prof.class_code, '') = '' THEN
+    v_is_free := TRUE;
   ELSE
-    v_target_lv := COALESCE((v_prog->v_cls.base_group->>'level')::INTEGER, 1);
+    SELECT * INTO v_old_cls FROM public.math_world_classes WHERE code = v_prof.class_code;
+    IF NOT FOUND OR (v_old_cls.base_group = v_cls.base_group AND v_cls.tier > v_old_cls.tier) THEN
+      v_is_free := TRUE;
+    END IF;
   END IF;
 
-  v_cost := CASE WHEN NOT v_prof.class_selected AND v_cls.tier = 1 THEN 0 ELSE v_cls.upgrade_cost END;
-  IF v_prof.game_coins < v_cost THEN
-    RETURN jsonb_build_object('status','error','message', format('แมตคอยไม่พอ (ต้องใช้ %s MTC)', v_cost));
+  IF NOT v_is_free THEN
+    SELECT COALESCE(quantity, 0) INTO v_scroll_qty FROM public.mw_user_items WHERE user_id = v_uid AND item_code = 'MW_CLASS_SCROLL' FOR UPDATE;
+    IF v_scroll_qty < 1 THEN
+      RETURN jsonb_build_object('status','error','code','NEED_SCROLL','message','ต้องใช้ใบสลับคลาส 1 ใบ');
+    END IF;
+    UPDATE public.mw_user_items SET quantity = quantity - 1 WHERE user_id = v_uid AND item_code = 'MW_CLASS_SCROLL';
   END IF;
 
-  UPDATE public.tcg_player_profiles
-  SET game_coins = game_coins - v_cost,
-      class_code = v_cls.code,
-      class_selected = TRUE,
-      class_progress = v_prog,
-      tcg_level = v_target_lv,
-      tcg_exp = CASE WHEN v_cls.tier >= 2 THEN tcg_exp ELSE COALESCE((v_prog->v_cls.base_group->>'exp')::INTEGER, 0) END
-  WHERE user_id = v_uid;
-
+  UPDATE public.tcg_player_profiles SET class_code = v_cls.code, class_selected = TRUE WHERE user_id = v_uid;
   INSERT INTO public.activity_logs (user_id, category, amount, detail)
-  VALUES (v_uid, 'Math World', -v_cost, format('เลือก/เปลี่ยนคลาสเป็น %s (-%s MTC)', v_cls.name, v_cost));
-  RETURN jsonb_build_object('status','success','message', format('เปลี่ยนคลาสเป็น "%s" สำเร็จ!', v_cls.name));
+  VALUES (v_uid, 'Math World', 0, format('สวมใส่คลาส "%s"', v_cls.name));
+  RETURN jsonb_build_object('status','success','message', format('สวมใส่คลาส "%s" สำเร็จ!', v_cls.name));
 END;
 $$;
 
@@ -608,10 +1145,22 @@ BEGIN
   SELECT * INTO v_tp FROM public.tcg_player_profiles WHERE user_id = v_uid FOR UPDATE;
   IF v_tp.class_selected THEN
     SELECT * INTO v_cls FROM public.math_world_classes WHERE code = v_tp.class_code;
-    v_disc := COALESCE(v_cls.pack_discount_pct, 0);
-    v_luck_bonus := COALESCE(v_cls.bonus_luck_pct, 0);
+    IF FOUND AND v_tp.tcg_level >= v_cls.req_level AND v_tp.stat_atk >= v_cls.req_atk AND v_tp.stat_def >= v_cls.req_def AND v_tp.stat_int >= v_cls.req_int AND v_tp.stat_luk >= v_cls.req_luk THEN
+      v_disc := COALESCE(v_cls.pack_discount_pct, 0);
+      v_luck_bonus := COALESCE(v_cls.bonus_luck_pct, 0);
+    END IF;
   END IF;
 
+  SELECT
+    v_disc + COALESCE(SUM((s.effect_value->>'discount_pct')::NUMERIC), 0),
+    v_luck_bonus + COALESCE(SUM((s.effect_value->>'drop_pct')::NUMERIC), 0)
+  INTO v_disc, v_luck_bonus
+  FROM public.mw_skills s
+  WHERE s.code IN (SELECT jsonb_array_elements_text(COALESCE(v_tp.equipped_skills, '[]'::jsonb)))
+    AND s.effect_code IN ('pack_discount', 'wisdom_treasury', 'luck_and_mtc')
+    AND v_tp.tcg_level >= s.req_level AND v_tp.stat_atk >= s.req_atk AND v_tp.stat_def >= s.req_def AND v_tp.stat_int >= s.req_int AND v_tp.stat_luk >= s.req_luk;
+
+  v_disc := LEAST(20, GREATEST(0, COALESCE(v_disc, 0)));
   v_base_cost := CASE WHEN p_packs = 5 THEN 4500 ELSE 1000 END;
   v_cost := ROUND(v_base_cost * (1 - v_disc / 100.0));
   IF v_tp.game_coins < v_cost THEN RETURN jsonb_build_object('status','error','message', format('แมตคอยไม่พอ (ใช้ %s MTC)', v_cost)); END IF;
@@ -852,11 +1401,24 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-DECLARE v_run public.tcg_dungeon_runs%ROWTYPE;
+DECLARE
+  v_run public.tcg_dungeon_runs%ROWTYPE;
+  v_step_cnt INTEGER := 0;
 BEGIN
   SELECT * INTO v_run FROM public.tcg_dungeon_runs WHERE id = p_run_id::UUID AND user_id = auth.uid();
-  IF NOT FOUND OR v_run.status <> 'playing' THEN RETURN jsonb_build_object('status','error','message','ไม่พบสถานะการต่อสู้ที่กำลังเล่นอยู่'); END IF;
-  IF p_boss_hp > 0 AND p_player_marks < 7 THEN RETURN jsonb_build_object('status','error','message','เงื่อนไขชัยชนะยังไม่ครบ'); END IF;
+  IF NOT FOUND OR v_run.status <> 'playing' THEN
+    RETURN jsonb_build_object('status','error','message','ไม่พบสถานะการต่อสู้ที่กำลังเล่นอยู่');
+  END IF;
+  IF p_boss_hp > 0 AND p_player_marks < 7 THEN
+    RETURN jsonb_build_object('status','error','message','เงื่อนไขชัยชนะยังไม่ครบ');
+  END IF;
+  SELECT COUNT(*)::INTEGER INTO v_step_cnt FROM public.tcg_pve_action_steps WHERE run_id = v_run.id AND user_id = auth.uid();
+  IF v_step_cnt < 2 THEN
+    RETURN jsonb_build_object('status','error','message','ไม่พบบันทึกลำดับการต่อสู้ในระบบ (Anti-Cheat)');
+  END IF;
+  IF p_boss_hp > 0 AND p_player_marks >= 7 AND COALESCE(p_turn_num, 1) < 5 THEN
+    RETURN jsonb_build_object('status','error','message','จำนวน Domain Marks เกินเพดานสูงสุดต่อรอบ');
+  END IF;
   RETURN jsonb_build_object('status','success');
 END;
 $$;
@@ -887,10 +1449,12 @@ DECLARE
   v_cls public.math_world_classes%ROWTYPE;
   v_today DATE := (NOW() AT TIME ZONE 'Asia/Bangkok')::DATE;
   v_mtc_gain NUMERIC; v_exp_gain INTEGER;
-  v_new_exp INTEGER; v_new_lvl INTEGER; v_need_exp INTEGER;
+  v_skill_mtc_pct NUMERIC := 0;
+  v_new_exp INTEGER; v_new_lvl INTEGER; v_need_exp INTEGER; v_lvl_gained INTEGER := 0; v_stat_gained INTEGER := 0;
   v_prog JSONB;
   v_relax INTEGER := 0; v_cur_relax_cnt INTEGER := 0;
   v_reward_cards JSONB := '[]'::jsonb; v_card public.tcg_cards%ROWTYPE;
+  v_unlocked JSONB := '{"classes":[],"skills":[]}'::jsonb;
   v_max_floor INTEGER; i INTEGER;
 BEGIN
   IF v_uid IS NULL THEN RETURN jsonb_build_object('status','error','message','ยังไม่ได้เข้าสู่ระบบ'); END IF;
@@ -902,20 +1466,30 @@ BEGIN
   SELECT * INTO v_tp FROM public.tcg_player_profiles WHERE user_id = v_uid FOR UPDATE;
 
   IF NOT p_won THEN
-    UPDATE public.tcg_player_profiles SET losses = losses + 1 WHERE user_id = v_uid;
+    UPDATE public.tcg_player_profiles SET losses = losses + 1, drop_charm_active = FALSE WHERE user_id = v_uid;
     INSERT INTO public.tcg_match_history (user_id, mode, result, opponent_name, stage_label, victory_type, turns, my_hp_left, opp_hp_left, reward_cash, reward_exp, logs_json)
     VALUES (v_uid, 'PVE', 'loss', v_dun.boss_name, v_dun.name, COALESCE(p_victory_type,'พ่ายแพ้'), COALESCE(v_run.current_turn,1), COALESCE(v_run.last_player_hp,0), COALESCE(v_run.last_boss_hp,0), 0, 0, COALESCE(p_logs,'[]'::jsonb));
     RETURN jsonb_build_object('status','success','won',false,'relax_bonus',0,'message','พ่ายแพ้ในดันเจี้ยน ลองปรับเด็คแล้วท้าทายใหม่นะ!');
   END IF;
 
+  SELECT COALESCE(SUM((s.effect_value->>'mtc_pct')::NUMERIC), 0) INTO v_skill_mtc_pct
+  FROM public.mw_skills s
+  WHERE s.code IN (SELECT jsonb_array_elements_text(COALESCE(v_tp.equipped_skills, '[]'::jsonb)))
+    AND s.effect_code = 'luck_and_mtc'
+    AND v_tp.tcg_level >= s.req_level AND v_tp.stat_atk >= s.req_atk AND v_tp.stat_def >= s.req_def AND v_tp.stat_int >= s.req_int AND v_tp.stat_luk >= s.req_luk;
+
   v_mtc_gain := v_dun.reward_cash;
   v_exp_gain := v_dun.reward_exp;
   IF v_tp.class_selected THEN
     SELECT * INTO v_cls FROM public.math_world_classes WHERE code = v_tp.class_code;
-    IF FOUND THEN
-      v_mtc_gain := ROUND(v_mtc_gain * (1 + COALESCE(v_cls.bonus_mtc_pct, 0) / 100.0));
+    IF FOUND AND v_tp.tcg_level >= v_cls.req_level AND v_tp.stat_atk >= v_cls.req_atk AND v_tp.stat_def >= v_cls.req_def AND v_tp.stat_int >= v_cls.req_int AND v_tp.stat_luk >= v_cls.req_luk THEN
+      v_mtc_gain := ROUND(v_mtc_gain * (1 + (COALESCE(v_cls.bonus_mtc_pct, 0) + v_skill_mtc_pct) / 100.0));
       v_exp_gain := ROUND(v_exp_gain * (1 + COALESCE(v_cls.bonus_exp_pct, 0) / 100.0));
+    ELSIF v_skill_mtc_pct > 0 THEN
+      v_mtc_gain := ROUND(v_mtc_gain * (1 + v_skill_mtc_pct / 100.0));
     END IF;
+  ELSIF v_skill_mtc_pct > 0 THEN
+    v_mtc_gain := ROUND(v_mtc_gain * (1 + v_skill_mtc_pct / 100.0));
   END IF;
 
   v_new_lvl := v_tp.tcg_level;
@@ -924,8 +1498,12 @@ BEGIN
   WHILE v_new_exp >= v_need_exp LOOP
     v_new_exp := v_new_exp - v_need_exp;
     v_new_lvl := v_new_lvl + 1;
+    IF v_new_lvl <= 20 THEN
+      v_lvl_gained := v_lvl_gained + 1;
+    END IF;
     v_need_exp := v_new_lvl * 100;
   END LOOP;
+  v_stat_gained := v_lvl_gained * 3;
 
   v_prog := COALESCE(v_tp.class_progress, '{}'::jsonb);
   IF v_tp.class_selected AND v_cls.base_group IS NOT NULL THEN
@@ -942,10 +1520,19 @@ BEGIN
   SELECT COALESCE(MAX(floor), 10) INTO v_max_floor FROM public.tcg_dungeons;
   UPDATE public.tcg_player_profiles
   SET wins = wins + 1, tcg_level = v_new_lvl, tcg_exp = v_new_exp, class_progress = v_prog,
+      stat_points = stat_points + v_stat_gained,
       game_coins = game_coins + v_mtc_gain,
       dungeon_floor = GREATEST(dungeon_floor, LEAST(v_max_floor, v_run.floor + 1)),
       relax_bonus_count = v_cur_relax_cnt, relax_bonus_date = v_today
   WHERE user_id = v_uid;
+
+  IF v_new_lvl > v_tp.tcg_level THEN
+    v_unlocked := public._mw_sync_unlocks(v_uid);
+    UPDATE public.tcg_player_profiles
+    SET seen_classes = COALESCE(discovered_classes, '[]'::jsonb),
+        seen_skills = COALESCE(discovered_skills, '[]'::jsonb)
+    WHERE user_id = v_uid;
+  END IF;
 
   FOR i IN 1..(v_dun.reward_packs * 2) LOOP
     SELECT * INTO v_card FROM public.tcg_cards WHERE card_type <> 'Domain Character' AND card_code NOT LIKE 'DM-BS%' ORDER BY random() LIMIT 1;
@@ -959,7 +1546,13 @@ BEGIN
   INSERT INTO public.activity_logs (user_id, category, amount, detail)
   VALUES (v_uid, 'TCG', v_mtc_gain, format('พิชิตดันเจี้ยนชั้น %s (%s) +%s MTC +%s EXP', v_run.floor, v_dun.boss_name, v_mtc_gain, v_exp_gain));
 
-  RETURN jsonb_build_object('status','success','won',true,'reward_mtc',v_mtc_gain,'reward_cash',v_mtc_gain,'reward_exp',v_exp_gain,'new_level',v_new_lvl,'reward_cards',v_reward_cards,'relax_bonus',v_relax);
+  RETURN jsonb_build_object(
+    'status','success','won',true,
+    'reward_mtc',v_mtc_gain,'reward_cash',v_mtc_gain,'reward_exp',v_exp_gain,
+    'new_level',v_new_lvl,'stat_points_gained',v_stat_gained,
+    'newly_unlocked_classes',v_unlocked->'classes','newly_unlocked_skills',v_unlocked->'skills',
+    'reward_cards',v_reward_cards,'relax_bonus',v_relax
+  );
 END;
 $$;
 
@@ -973,11 +1566,14 @@ DECLARE
   v_uid UUID := auth.uid();
   v_run public.tcg_dungeon_runs%ROWTYPE;
   v_dun public.tcg_dungeons%ROWTYPE;
+  v_tp public.tcg_player_profiles%ROWTYPE;
   v_dom public.tcg_cards%ROWTYPE;
   v_deck_card public.tcg_cards%ROWTYPE;
   v_deck_drops JSONB := '[]'::jsonb;
   v_dom_drop JSONB := NULL;
   v_dom_rate NUMERIC;
+  v_skill_drop NUMERIC := 0;
+  v_deck_codes TEXT[];
 BEGIN
   SELECT * INTO v_run FROM public.tcg_dungeon_runs WHERE id = p_run_id::UUID AND user_id = v_uid FOR UPDATE;
   IF NOT FOUND OR v_run.status <> 'won' OR v_run.boss_drop_claimed THEN
@@ -985,11 +1581,17 @@ BEGIN
   END IF;
   UPDATE public.tcg_dungeon_runs SET boss_drop_claimed = TRUE WHERE id = v_run.id;
   SELECT * INTO v_dun FROM public.tcg_dungeons WHERE floor = p_floor;
+  SELECT * INTO v_tp FROM public.tcg_player_profiles WHERE user_id = v_uid FOR UPDATE;
 
   IF random() <= 0.45 THEN
-    SELECT * INTO v_deck_card FROM public.tcg_cards
-    WHERE card_type <> 'Domain Character' AND (v_dun.boss_color = 'Multicolor' OR color = v_dun.boss_color)
-    ORDER BY random() LIMIT 1;
+    SELECT ARRAY(SELECT elem->>'card_code' FROM jsonb_array_elements(COALESCE(v_dun.boss_deck_config, '[]'::jsonb)) elem) INTO v_deck_codes;
+    IF array_length(v_deck_codes, 1) > 0 THEN
+      SELECT * INTO v_deck_card FROM public.tcg_cards WHERE card_code = ANY(v_deck_codes) ORDER BY random() LIMIT 1;
+    ELSE
+      SELECT * INTO v_deck_card FROM public.tcg_cards
+      WHERE card_type <> 'Domain Character' AND (v_dun.boss_color = 'Multicolor' OR color = v_dun.boss_color)
+      ORDER BY random() LIMIT 1;
+    END IF;
     IF FOUND THEN
       INSERT INTO public.tcg_user_cards (user_id, card_id, quantity) VALUES (v_uid, v_deck_card.id, 1)
       ON CONFLICT (user_id, card_id) DO UPDATE SET quantity = tcg_user_cards.quantity + 1;
@@ -997,7 +1599,20 @@ BEGIN
     END IF;
   END IF;
 
-  v_dom_rate := CASE WHEN p_floor <= 3 THEN 3.0 WHEN p_floor <= 7 THEN 1.5 WHEN p_floor <= 9 THEN 0.8 ELSE 0.6 END;
+  SELECT COALESCE(SUM((s.effect_value->>'drop_pct')::NUMERIC), 0) INTO v_skill_drop
+  FROM public.mw_skills s
+  WHERE s.code IN (SELECT jsonb_array_elements_text(COALESCE(v_tp.equipped_skills, '[]'::jsonb)))
+    AND s.effect_code = 'luck_and_mtc'
+    AND v_tp.tcg_level >= s.req_level AND v_tp.stat_atk >= s.req_atk AND v_tp.stat_def >= s.req_def AND v_tp.stat_int >= s.req_int AND v_tp.stat_luk >= s.req_luk;
+
+  v_dom_rate := (CASE WHEN p_floor <= 3 THEN 3.0 WHEN p_floor <= 7 THEN 1.5 WHEN p_floor <= 9 THEN 0.8 ELSE 0.6 END)
+                + (CASE WHEN COALESCE(v_tp.drop_charm_active, FALSE) THEN 2.0 ELSE 0 END)
+                + COALESCE(v_skill_drop, 0);
+
+  IF COALESCE(v_tp.drop_charm_active, FALSE) THEN
+    UPDATE public.tcg_player_profiles SET drop_charm_active = FALSE WHERE user_id = v_uid;
+  END IF;
+
   IF COALESCE(v_dun.boss_domain_card_code, '') <> '' AND (random() * 100) <= v_dom_rate THEN
     SELECT * INTO v_dom FROM public.tcg_cards WHERE card_code = v_dun.boss_domain_card_code;
     IF FOUND THEN
@@ -1165,6 +1780,13 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.rpc_mw_refresh_stamina() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_mw_set_character_name(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public._mw_sync_unlocks(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_mw_get_rpg_state() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_mw_set_gender(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_mw_allocate_stats(INTEGER, INTEGER, INTEGER, INTEGER) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_mw_equip_skill(INTEGER, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_mw_buy_item(TEXT, INTEGER) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_mw_use_item(TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_mw_select_class(TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_mw_topup_mtc(NUMERIC) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_tcg_claim_level_reward(INTEGER) TO authenticated;

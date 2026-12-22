@@ -125,39 +125,39 @@ export function openInteractivePackModal(cards, packsCount, onComplete, options 
     const hasHolo = withHolo && ['R', 'SR', 'UR'].includes(card.rarity);
 
     return `
-      <div class="reveal-card-front tcg-color-${card.color} rarity-glow-${card.rarity} ${hasHolo ? 'has-holo-foil' : ''}">
+      <div class="reveal-card-front tcg-color-${escapeAttr(card.color)} rarity-glow-${escapeAttr(card.rarity)} ${hasHolo ? 'has-holo-foil' : ''}">
         ${hasHolo ? '<div class="holo-foil-sweep"></div>' : ''}
         <div style="display:flex; justify-content:space-between; align-items:center; position:relative; z-index:2;">
-          <span class="tcg-rarity-badge tcg-rarity-${card.rarity}">${card.rarity} &bull; ${getRarityLabel(card.rarity)}</span>
-          ${!isDomain ? `<span class="tcg-mana-orb">${card.mana_cost}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
+          <span class="tcg-rarity-badge tcg-rarity-${escapeAttr(card.rarity)}">${escapeHtml(card.rarity)} &bull; ${escapeHtml(getRarityLabel(card.rarity))}</span>
+          ${!isDomain ? `<span class="tcg-mana-orb">${Number(card.mana_cost || 0)}</span>` : `<span class="badge-arcane badge-gold" style="font-size:0.65rem;">DOMAIN</span>`}
         </div>
 
         <div class="reveal-art-box is-full-contain" style="position:relative; z-index:2;">
           ${artUrl
-            ? `<img src="${artUrl}" data-fb="${artFb}" referrerpolicy="no-referrer" alt="${card.name}" class="reveal-art-img"
+            ? `<img src="${escapeAttr(artUrl)}" data-fb="${escapeAttr(artFb)}" referrerpolicy="no-referrer" alt="${escapeAttr(card.name)}" class="reveal-art-img"
                     onerror="if(this.dataset.fb && this.src!==this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}" />
-               <div class="reveal-art-placeholder" style="display:none;">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 42)}<span>${card.math_domain}</span></div>`
-            : `<div class="reveal-art-placeholder">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 42)}<span>${card.math_domain}</span></div>`}
+               <div class="reveal-art-placeholder" style="display:none;">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 42)}<span>${escapeHtml(card.math_domain)}</span></div>`
+            : `<div class="reveal-art-placeholder">${iconHtml(isDomain ? 'crown' : (isUnit ? 'shield' : 'wand-sparkles'), 42)}<span>${escapeHtml(card.math_domain)}</span></div>`}
         </div>
 
         <div style="position:relative; z-index:2;">
-          <div style="font-weight:700; color:#fff; font-size:0.96rem; line-height:1.2;">${card.name}</div>
-          <div style="font-size:0.7rem; color:var(--text-secondary); margin-top:2px;">${card.card_type} &bull; ${card.color}</div>
+          <div style="font-weight:700; color:#fff; font-size:0.96rem; line-height:1.2;">${escapeHtml(card.name)}</div>
+          <div style="font-size:0.7rem; color:var(--text-secondary); margin-top:2px;">${escapeHtml(card.card_type)} &bull; ${escapeHtml(card.color)}</div>
         </div>
 
         ${(isDomain || isUnit) ? `
           <div class="font-num" style="position:relative; z-index:2; display:flex; justify-content:space-between; background:rgba(7,10,16,0.85); padding:5px 12px; border-radius:8px; font-size:0.84rem;">
-            <span style="color:#f59e0b;">ATK <b>${card.atk}</b></span>
-            <span style="color:#10b981;">HP <b>${card.hp}</b></span>
+            <span style="color:#f59e0b;">ATK <b>${Number(card.atk || 0)}</b></span>
+            <span style="color:#10b981;">HP <b>${Number(card.hp || 0)}</b></span>
           </div>
         ` : `
           <div style="position:relative; z-index:2; font-size:0.72rem; color:#38bdf8; background:rgba(56,189,248,0.12); padding:5px 10px; border-radius:8px;">
-            ${card.spell_timing || card.card_type}
+            ${escapeHtml(card.spell_timing || card.card_type)}
           </div>
         `}
 
         <div style="position:relative; z-index:2; font-size:0.74rem; color:var(--text-secondary); line-height:1.35; max-height:58px; overflow-y:auto;">
-          ${card.domain_victory_text ? `<b style="color:#fcd34d;">Domain Victory:</b> ${card.domain_victory_text}` : card.description}
+          ${card.domain_victory_text ? `<b style="color:#fcd34d;">Domain Victory:</b> ${escapeHtml(card.domain_victory_text)}` : escapeHtml(card.description || '-')}
         </div>
       </div>
     `;

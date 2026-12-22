@@ -1100,7 +1100,8 @@ function createProStockPlugin(candles, currentPrice, prevPrice, isCandleMode) {
         const boxY = yCur - 9;
         ctx.fillStyle = tagColor;
         ctx.beginPath();
-        ctx.roundRect(boxX, boxY, tw, 18, 4);
+        if (typeof ctx.roundRect === 'function') ctx.roundRect(boxX, boxY, tw, 18, 4);
+        else ctx.rect(boxX, boxY, tw, 18);
         ctx.fill();
         ctx.fillStyle = '#041014';
         ctx.textAlign = 'left';

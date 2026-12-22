@@ -1081,6 +1081,9 @@ BEGIN
     END IF;
   END LOOP;
 
+  INSERT INTO public.admin_audit_logs (admin_id, action_type, target_info, detail)
+  VALUES (auth.uid(), 'ANNOUNCE_LOTTO', p_period, format('ประกาศผลสลากงวด %s (รางวัลที่ 1: %s, ผู้ถูก %s ใบ)', p_period, p_p1, v_won_cnt));
+
   RETURN jsonb_build_object('status','success','message', format('ประกาศผลเรียบร้อย! พบผู้ถูกรางวัล %s ใบ', v_won_cnt));
 END;
 $$;
@@ -1447,6 +1450,13 @@ BEGIN
           comment = COALESCE(p_comment, ''),
           points_awarded = CASE WHEN p_is_pass AND v_sub.is_special THEN GREATEST(0, p_points) ELSE 0 END
       WHERE id = v_id;
+
+      IF NOT v_sub.is_special AND v_sub.assignment_id IS NOT NULL THEN
+        UPDATE public.assignment_submissions
+        SET status = CASE WHEN p_is_pass THEN 'ผ่านแล้ว' ELSE 'ส่งใหม่' END,
+            comment = COALESCE(p_comment, '')
+        WHERE user_id = v_sub.user_id AND assignment_id = v_sub.assignment_id AND status = 'รอตรวจ' AND id <> v_id;
+      END IF;
 
       IF p_is_pass AND v_sub.is_special AND p_points > 0 THEN
         UPDATE public.student_rpg_stats SET available_points = available_points + p_points, updated_at = NOW() WHERE user_id = v_sub.user_id;
