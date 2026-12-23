@@ -619,7 +619,7 @@ export async function renderTcgPvpPane(containerEl, { profile, bundle, onReload 
                   </div>
                 ` : (coinState.status === 'choosing' && coinState.showSkipBtn ? `
                   <button type="button" class="btn-ghost" id="btn-pvp-coin-fallback" style="padding:7px 14px; font-size:0.78rem;">
-                    แสดงผลสุ่มผู้เริ่มก่อนเลย (${firstPlayerName})
+                    แสดงผลสุ่มผู้เริ่มก่อนเลย (${escapeHtml(firstPlayerName)})
                   </button>
                 ` : '')}
               </div>

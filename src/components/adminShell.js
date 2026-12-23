@@ -538,15 +538,15 @@ async function renderRegistrationsTab(containerEl) {
           const m = members.find((x) => x.id === btn.dataset.editMember);
           if (!m) return;
           const r = await Swal.fire({
-            title: `แก้ไขข้อมูล: ${m.member_id}`,
+            title: `แก้ไขข้อมูล: ${escapeHtml(m.member_id)}`,
             html: `
               <div style="text-align:left; display:grid; gap:8px; font-size:0.82rem;">
-                <div><label>ชื่อ-สกุล</label><input type="text" id="em-name" class="dungeon-input" value="${String(m.full_name || '').replace(/"/g, '&quot;')}" /></div>
+                <div><label>ชื่อ-สกุล</label><input type="text" id="em-name" class="dungeon-input" value="${escapeAttr(m.full_name || '')}" /></div>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                  <div><label>ชั้น</label><input type="text" id="em-cls" class="dungeon-input" value="${String(m.class_name || '').replace(/"/g, '&quot;')}" /></div>
-                  <div><label>ห้อง</label><input type="text" id="em-room" class="dungeon-input" value="${String(m.room || '').replace(/"/g, '&quot;')}" /></div>
+                  <div><label>ชั้น</label><input type="text" id="em-cls" class="dungeon-input" value="${escapeAttr(m.class_name || '')}" /></div>
+                  <div><label>ห้อง</label><input type="text" id="em-room" class="dungeon-input" value="${escapeAttr(m.room || '')}" /></div>
                 </div>
-                <div><label>รหัสนักเรียน (SID)</label><input type="text" id="em-sid" class="dungeon-input font-num" value="${String(m.student_sid || '').replace(/"/g, '&quot;')}" /></div>
+                <div><label>รหัสนักเรียน (SID)</label><input type="text" id="em-sid" class="dungeon-input font-num" value="${escapeAttr(m.student_sid || '')}" /></div>
               </div>
             `,
             showCancelButton: true,
