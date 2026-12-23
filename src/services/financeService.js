@@ -5,7 +5,7 @@ export async function getBankBundle(userId) {
     supabase.from('system_settings').select('*').eq('id', 1).single(),
     supabase.from('bank_transactions').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(20),
     supabase.from('loans').select('*').or(`borrower_id.eq.${userId},guarantor_id.eq.${userId}`).order('created_at', { ascending: false }),
-    supabase.from('profiles').select('id, member_id, full_name, class_name, room').eq('role', 'student').neq('id', userId).order('full_name')
+    supabase.from('profiles').select('id, member_id, full_name, class_name, room').eq('role', 'student').eq('is_test_account', false).neq('id', userId).order('full_name')
   ]);
 
   const peers = peersRes.data || [];

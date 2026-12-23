@@ -433,7 +433,7 @@ export async function exportDataToCsv(exportKey) {
 
   if (exportKey === 'students_summary') {
     const [pRes, sRes, aRes] = await Promise.all([
-      supabase.from('profiles').select('*').eq('role', 'student').order('class_name').order('student_sid'),
+      supabase.from('profiles').select('*').eq('role', 'student').eq('is_test_account', false).order('class_name').order('student_sid'),
       supabase.from('student_rpg_stats').select('*'),
       supabase.from('academic_scores').select('*')
     ]);
@@ -491,7 +491,7 @@ export async function exportDataToCsv(exportKey) {
 
   if (exportKey === 'academic_scores') {
     const [pRes, aRes] = await Promise.all([
-      supabase.from('profiles').select('id, email, full_name, class_name').eq('role', 'student'),
+      supabase.from('profiles').select('id, email, full_name, class_name').eq('role', 'student').eq('is_test_account', false),
       supabase.from('academic_scores').select('*')
     ]);
     if (pRes.error) throw pRes.error;

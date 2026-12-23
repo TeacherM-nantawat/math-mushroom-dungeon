@@ -9,7 +9,7 @@ export async function getAdminFullBundle() {
     loansRes,
     subRes
   ] = await Promise.all([
-    supabase.from('profiles').select('*').eq('role', 'student').order('student_sid', { ascending: true }),
+    supabase.from('profiles').select('*').eq('role', 'student').eq('is_test_account', false).order('student_sid', { ascending: true }),
     supabase.from('student_rpg_stats').select('*'),
     supabase.from('academic_scores').select('*'),
     supabase.from('system_settings').select('*').eq('id', 1).single(),
@@ -230,6 +230,16 @@ export async function adminSetUseAcademic(userId, useAcademic) {
   return data;
 }
 
+export async function adminSetTestAccount(userId, isTestAccount) {
+  const { data, error } = await supabase.rpc('rpc_admin_set_test_account', {
+    p_user_id: userId,
+    p_is_test: Boolean(isTestAccount)
+  });
+  if (error) throw new Error(error.message);
+  if (data.status !== 'success') throw new Error(data.message);
+  return data;
+}
+
 export async function adminCloseLottoSales() {
   const { error } = await supabase.from('lotto_periods').update({ status: 'ปิดขาย' }).eq('status', 'เปิดขาย');
   if (error) throw error;
@@ -258,7 +268,7 @@ export async function adminCreateAssignment(className, code, title) {
 export async function adminGetMissingTracking(className, room) {
   const [assignRes, studentsRes, passedRes] = await Promise.all([
     supabase.from('assignments').select('*').eq('class_name', className).order('created_at', { ascending: true }),
-    supabase.from('profiles').select('id, student_sid, full_name, room, use_academic').eq('role', 'student').eq('class_name', className),
+    supabase.from('profiles').select('id, student_sid, full_name, room, use_academic').eq('role', 'student').eq('is_test_account', false).eq('class_name', className),
     supabase.from('assignment_submissions').select('assignment_id, user_id').eq('is_special', false).eq('status', 'ผ่านแล้ว')
   ]);
 

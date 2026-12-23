@@ -6,7 +6,7 @@ import {
   fetchPendingPasswordResets, adminResetStudentPassword, adminResolvePasswordReset
 } from '../services/authService.js';
 import { checkAutoSchedules, getUserNotifications, markNotificationsRead } from '../services/rpgService.js';
-import { getAdminFullBundle, adminSetUseAcademic, adminUpdateStudentProfile, adminSetUserStatus, adminGetAuditLogs } from '../services/adminService.js';
+import { getAdminFullBundle, adminSetUseAcademic, adminSetTestAccount, adminUpdateStudentProfile, adminSetUserStatus, adminGetAuditLogs } from '../services/adminService.js';
 import { renderAdminCsvPanel } from './adminCsvPanel.js';
 import {
   renderAdminDashboardTab, renderAdminTrackingTab, renderAdminStudentsTab,
@@ -353,7 +353,7 @@ async function renderRegistrationsTab(containerEl) {
     const [reqs, pwrReqs, membersRes] = await Promise.all([
       fetchPendingRegistrations(),
       fetchPendingPasswordResets(),
-      supabase.from('profiles').select('id, member_id, email, student_sid, full_name, nickname, english_name, class_name, room, role, status, has_pin, use_academic').order('created_at', { ascending: false })
+      supabase.from('profiles').select('id, member_id, email, student_sid, full_name, nickname, english_name, class_name, room, role, status, has_pin, use_academic, is_test_account').order('created_at', { ascending: false })
     ]);
     const members = membersRes.data || [];
     const distinctClasses = [...new Set(members.map((m) => m.class_name).filter(Boolean))].sort();
@@ -443,6 +443,19 @@ async function renderRegistrationsTab(containerEl) {
           const nextVal = btn.dataset.cur !== 'true';
           try {
             const data = await adminSetUseAcademic(btn.dataset.toggleAcad, nextVal);
+            Swal.fire({ icon: 'success', title: 'อัปเดตแล้ว', text: data?.message, timer: 1400, showConfirmButton: false });
+            renderRegistrationsTab(containerEl);
+          } catch (err) {
+            Swal.fire('ผิดพลาด', err.message, 'error');
+          }
+        };
+      });
+
+      containerEl.querySelectorAll('[data-toggle-test]').forEach((btn) => {
+        btn.onclick = async () => {
+          const nextVal = btn.dataset.curTest !== 'true';
+          try {
+            const data = await adminSetTestAccount(btn.dataset.toggleTest, nextVal);
             Swal.fire({ icon: 'success', title: 'อัปเดตแล้ว', text: data?.message, timer: 1400, showConfirmButton: false });
             renderRegistrationsTab(containerEl);
           } catch (err) {
@@ -608,7 +621,7 @@ async function renderRegistrationsTab(containerEl) {
           <td>
             ${escapeHtml(m.role)}
             ${m.status === 'suspended' ? '<span class="badge-arcane badge-danger" style="margin-left:4px;">ระงับ</span>' : ''}
-            ${m.role === 'student' ? `<br><button class="badge-arcane ${m.use_academic !== false ? 'badge-cyan' : 'badge-gold'}" style="cursor:pointer; margin-top:3px;" data-toggle-acad="${escapeAttr(m.id)}" data-cur="${m.use_academic !== false}">${m.use_academic !== false ? 'ใช้ผลการเรียน' : 'ไม่ใช้ผลเรียน (ทดลอง)'}</button>` : ''}
+            ${m.role === 'student' ? `<br><button class="badge-arcane ${m.use_academic !== false ? 'badge-cyan' : 'badge-gold'}" style="cursor:pointer; margin-top:3px;" data-toggle-acad="${escapeAttr(m.id)}" data-cur="${m.use_academic !== false}">${m.use_academic !== false ? 'ใช้ผลการเรียน' : 'ไม่ใช้ผลเรียน (บุคคลทั่วไป)'}</button> <button class="badge-arcane ${m.is_test_account ? 'badge-violet' : 'badge-cyan'}" style="cursor:pointer; margin-top:3px;" data-toggle-test="${escapeAttr(m.id)}" data-cur-test="${Boolean(m.is_test_account)}">${m.is_test_account ? 'บัญชีทดลอง (ไม่จัดแรงค์)' : 'จัดแรงค์ปกติ'}</button>` : ''}
           </td>
           <td>
             <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">

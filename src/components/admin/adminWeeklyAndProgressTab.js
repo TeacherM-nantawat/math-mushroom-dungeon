@@ -312,7 +312,7 @@ export async function renderAdminProgressTab(containerEl, bundle) {
   const redraw = () => {
     const cls = document.getElementById('prg-cls').value;
     const targetStu = document.getElementById('prg-stu').value;
-    const hist = bundle.weeklyHistory.filter((h) => cls === 'all' || stuClassMap[h.user_id] === cls);
+    const hist = bundle.weeklyHistory.filter((h) => (cls === 'all' ? Boolean(stuClassMap[h.user_id]) : stuClassMap[h.user_id] === cls));
     const weeks = [...new Set(hist.map((h) => h.week_num))].sort((a, b) => a - b);
     const labels = weeks.map((w) => `Week ${w}`);
 
