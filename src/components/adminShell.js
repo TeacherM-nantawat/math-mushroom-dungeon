@@ -652,11 +652,20 @@ async function renderRegistrationsTab(containerEl) {
         appBtn.onclick = async () => {
           const defaultAcad = r.class_name !== 'อื่น ๆ';
           const defaultPass = 'Math' + Math.floor(100000 + Math.random() * 900000);
+          const initSid = String(r.student_sid || '').trim();
+          const sidConflict = members.find((m) => initSid && String(m.student_sid || '').trim() === initSid);
+          const emailConflict = members.find((m) => String(m.email || '').trim().toLowerCase() === String(r.email || '').trim().toLowerCase());
           const { value: formVal, isConfirmed } = await Swal.fire({
             title: `อนุมัติ: ${r.full_name}`,
             html: `
               <div style="text-align:left; font-size:0.84rem; display:grid; gap:10px;">
                 <div style="color:var(--text-secondary);">ชั้น: <b>${escapeHtml(r.class_name)}</b> ${escapeHtml(r.room || '')} &bull; รหัส: <b style="color:#2dd4bf;">${escapeHtml(r.provisional_member_id)}</b></div>
+                ${emailConflict ? `<div style="padding:8px 10px; border-radius:10px; background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.5); color:#fca5a5; font-size:0.78rem;">อีเมลนี้มีบัญชีอยู่แล้ว (${escapeHtml(emailConflict.member_id)} - ${escapeHtml(emailConflict.full_name)})</div>` : ''}
+                ${sidConflict ? `<div style="padding:8px 10px; border-radius:10px; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.5); color:#fde047; font-size:0.78rem;">เลขประจำตัว <b>"${escapeHtml(initSid)}"</b> ซ้ำกับสมาชิก <b>${escapeHtml(sidConflict.member_id)}</b> (${escapeHtml(sidConflict.full_name)}) กรุณาแก้ไขด้านล่างก่อนอนุมัติ</div>` : ''}
+                <div>
+                  <label style="display:block; margin-bottom:4px;">เลขประจำตัว นร. (SID — ห้ามซ้ำกับสมาชิกเดิม):</label>
+                  <input type="text" id="app-sid-inp" class="dungeon-input font-num" value="${escapeAttr(initSid)}" />
+                </div>
                 <div>
                   <label style="display:block; margin-bottom:4px;">กำหนดรหัสผ่านเข้าสู่ระบบ:</label>
                   <input type="text" id="app-pass-inp" class="dungeon-input font-num" value="${escapeAttr(defaultPass)}" />
@@ -672,14 +681,26 @@ async function renderRegistrationsTab(containerEl) {
             confirmButtonText: 'สร้างบัญชี & ส่งรหัสผ่าน',
             confirmButtonColor: '#2dd4bf',
             preConfirm: () => {
+              const sid = document.getElementById('app-sid-inp').value.trim();
               const pass = document.getElementById('app-pass-inp').value.trim();
+              if (!sid) { Swal.showValidationMessage('กรุณากรอกเลขประจำตัว นร. (SID)'); return false; }
+              const dupSid = members.find((m) => String(m.student_sid || '').trim() === sid);
+              if (dupSid) {
+                Swal.showValidationMessage(`เลขประจำตัว "${sid}" ซ้ำกับสมาชิก ${dupSid.member_id} (${dupSid.full_name}) กรุณาเปลี่ยนใหม่`);
+                return false;
+              }
+              const dupEmail = members.find((m) => String(m.email || '').trim().toLowerCase() === String(r.email || '').trim().toLowerCase());
+              if (dupEmail) {
+                Swal.showValidationMessage(`อีเมล "${r.email}" มีบัญชีอยู่ในระบบแล้ว (${dupEmail.member_id})`);
+                return false;
+              }
               if (!pass || pass.length < 6) { Swal.showValidationMessage('รหัสผ่านต้องมีอย่างน้อย 6 ตัว'); return false; }
-              return { pass, useAcademic: document.getElementById('app-use-acad').checked };
+              return { pass, sid, useAcademic: document.getElementById('app-use-acad').checked };
             }
           });
           if (!isConfirmed || !formVal) return;
           try {
-            await withLoader(() => approveRegistrationRequest(r, formVal.pass, formVal.useAcademic));
+            await withLoader(() => approveRegistrationRequest({ ...r, student_sid: formVal.sid }, formVal.pass, formVal.useAcademic));
             await Swal.fire('สำเร็จ', `อนุมัติ ${r.provisional_member_id} และส่งเมลแล้ว`, 'success');
             renderRegistrationsTab(containerEl);
           } catch (err) {

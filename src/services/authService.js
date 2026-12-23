@@ -176,15 +176,19 @@ export async function fetchPendingRegistrations() {
 }
 
 export async function approveRegistrationRequest(reqRow, assignedPassword, useAcademic = true) {
+  const cleanEmail = String(reqRow.email || '').trim().toLowerCase();
+  const cleanSid = String(reqRow.student_sid || '').trim();
   const { data: signUpData, error: signUpErr } = await supabaseIsolatedAuth.auth.signUp({
-    email: reqRow.email,
+    email: cleanEmail,
     password: assignedPassword,
     options: {
       data: {
-        full_name: reqRow.full_name,
-        student_sid: reqRow.student_sid,
+        full_name: String(reqRow.full_name || '').trim(),
+        student_sid: cleanSid,
         class_name: reqRow.class_name,
-        room: reqRow.room
+        room: String(reqRow.room || '').trim(),
+        member_id: reqRow.provisional_member_id,
+        use_academic: Boolean(useAcademic)
       }
     }
   });
@@ -192,23 +196,26 @@ export async function approveRegistrationRequest(reqRow, assignedPassword, useAc
   if (signUpErr) throw new Error('สร้างบัญชีไม่สำเร็จ: ' + signUpErr.message);
 
   if (signUpData.user) {
-    await supabase
+    const { error: profErr } = await supabase
       .from('profiles')
       .update({
         member_id: reqRow.provisional_member_id,
+        student_sid: cleanSid,
         use_academic: Boolean(useAcademic)
       })
       .eq('id', signUpData.user.id);
+    if (profErr) throw new Error('สร้างบัญชีสำเร็จ แต่บันทึกข้อมูลโปรไฟล์ไม่สำเร็จ: ' + profErr.message);
   }
 
   const { data: sessionData } = await supabase.auth.getUser();
-  await supabase
+  const { error: reqErr } = await supabase
     .from('registration_requests')
-    .update({ status: 'approved', reviewed_by: sessionData.user?.id })
+    .update({ status: 'approved', student_sid: cleanSid, reviewed_by: sessionData.user?.id })
     .eq('id', reqRow.id);
+  if (reqErr) throw new Error('สร้างบัญชีสำเร็จ แต่เปลี่ยนสถานะคำขอไม่สำเร็จ: ' + reqErr.message);
 
   await sendPasswordMailToStudent({
-    email: reqRow.email,
+    email: cleanEmail,
     memberId: reqRow.provisional_member_id,
     password: assignedPassword
   });
