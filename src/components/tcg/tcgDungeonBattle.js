@@ -1016,28 +1016,25 @@ export function renderTcgDungeonPane(containerEl, { bundle, rpg, profile, onRelo
         G.b.field.forEach((u) => { u.curAtk += 1; u.curHp += 1; });
         addLog('สกิลบอส [กำแพงไฮเปอร์คิวบ์]: Unit ฝั่งบอสทุกตัวได้ +1/+1');
       } else if (G.b.skillCode === 'skill_bayes_curse') {
-        const drained = G.p.mana >= 3 ? 1 : 0;
+        const drained = G.p.mana > 0 ? 1 : 0;
         if (drained > 0) G.p.mana -= 1;
-        G.b.hp = Math.min(G.b.maxHp, G.b.hp + 1);
-        if (G.b.hand.length < 3 && G.b.deck.length > 0) drawCard('boss', 1, false);
-        addLog(`สกิลบอส [ปรับความน่าจะเป็น]: ${drained > 0 ? 'ดูด -1 Mana คุณ และ' : ''}ฟื้นฟู +1 HP`);
-      } else if (G.b.skillCode === 'skill_omega_overlord') {
         G.b.hp = Math.min(G.b.maxHp, G.b.hp + 2);
+        const drewExtra = G.b.hand.length < 3 && G.b.deck.length > 0;
+        if (drewExtra) drawCard('boss', 1, false);
+        addLog(`สกิลบอส [ปรับความน่าจะเป็น]: ${drained > 0 ? 'ดูด -1 Mana คุณ, ' : ''}ฟื้นฟู +2 HP${drewExtra ? ' และจั่วเพิ่ม 1 ใบ' : ''}`);
+      } else if (G.b.skillCode === 'skill_omega_overlord') {
+        G.b.hp = Math.min(G.b.maxHp, G.b.hp + 3);
         G.b.field.forEach((u) => { u.curAtk += 1; });
-        if (G.turn % 2 === 0) {
-          G.p.hp -= 1;
-          G.anim.hitFlashKey = 'p_dom';
-          G.anim.dmgKey = 'p_dom';
-          G.anim.dmgText = '-1 HP';
-          G.anim.bannerText = `${G.b.name} ใช้ [กฎแห่งโอเมก้า] ฟื้น +2 HP และยิงคุณ -1 HP!`;
-          addLog('สกิลบอส [กฎแห่งโอเมก้า]: บอสฟื้น +2 HP, Unit +1 ATK, คุณโดน -1 HP');
-          renderBoard();
-          await sleep(950);
-          G.anim.hitFlashKey = ''; G.anim.dmgKey = ''; G.anim.dmgText = '';
-          if (G.p.hp <= 0) return await endGame(false, `${G.b.name} โค่นคุณด้วยกฎแห่งโอเมก้า`);
-        } else {
-          addLog('สกิลบอส [กฎแห่งโอเมก้า]: บอสฟื้น +2 HP และเสริม Unit +1 ATK');
-        }
+        G.p.hp -= 2;
+        G.anim.hitFlashKey = 'p_dom';
+        G.anim.dmgKey = 'p_dom';
+        G.anim.dmgText = '-2 HP';
+        G.anim.bannerText = `${G.b.name} ใช้ [กฎแห่งโอเมก้า] ฟื้น +3 HP, Unit +1 ATK และยิงคุณ -2 HP!`;
+        addLog('สกิลบอส [กฎแห่งโอเมก้า]: บอสฟื้น +3 HP, Unit +1 ATK, คุณโดน -2 HP');
+        renderBoard();
+        await sleep(950);
+        G.anim.hitFlashKey = ''; G.anim.dmgKey = ''; G.anim.dmgText = '';
+        if (G.p.hp <= 0) return await endGame(false, `${G.b.name} โค่นคุณด้วยกฎแห่งโอเมก้า`);
       }
 
       // ขั้นที่ 1: บอสจั่วการ์ด
