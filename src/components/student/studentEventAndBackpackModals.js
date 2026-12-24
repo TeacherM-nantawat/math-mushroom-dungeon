@@ -246,7 +246,7 @@ export async function openBackpackModal({ initialTab = 'all', onReload, onRefres
     return `
       <div class="bp-card is-gift">
         <div class="bp-art-box is-chest">
-          <img src="/ui/chest-closed.png" alt="Gift Box"
+          <img src="/ui/gift-box.png" alt="Gift Box"
                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
           <div class="bp-art-fallback" style="display:none; color:#fcd34d;">${iconHtml('gift', 28)}</div>
           <span class="bp-qty-pill font-num">×${Number(gb.quantity)}</span>

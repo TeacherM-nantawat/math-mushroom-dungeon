@@ -124,7 +124,7 @@ export function renderLoginView(rootEl, onAuthenticated) {
           </div>
         ` : ''}
         พัฒนาโดย <span class="portal-footer-author">นายนันทวัฒน์ ขันธวุธ (ครูเอ็ม)</span> | กลุ่มสาระการเรียนรู้คณิตศาสตร์<br>
-        โรงเรียนวิทยาศาสตร์จุฬาภรณราชวิทยาลัย กาฬสินธุ์ &bull; Math Mushroom Dungeon v1.1.1
+        โรงเรียนวิทยาศาสตร์จุฬาภรณราชวิทยาลัย กาฬสินธุ์ &bull; Math Mushroom Dungeon v1.1.2
       </footer>
     </div>
   `;
