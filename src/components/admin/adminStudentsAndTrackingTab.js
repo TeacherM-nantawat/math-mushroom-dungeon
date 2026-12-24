@@ -8,6 +8,7 @@ import { getActivityLogs } from '../../services/rpgService.js';
 import { escapeHtml, escapeAttr, safeHref } from '../../lib/sanitize.js';
 import { copyTextSafe } from '../../lib/clipboardUtils.js';
 import { fmt, getMergedClasses, runAdminCall } from './adminShared.js';
+import { openGrantBackpackGiftModal } from './adminEventGiftTab.js';
 
 export function renderAdminTrackingTab(containerEl, bundle, reloadAdmin) {
   const classes = getMergedClasses(bundle.students);
@@ -211,6 +212,7 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
             ${classes.map((c) => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join('')}
           </select>
           <button class="btn-gold" style="padding:7px 14px; font-size:0.8rem;" id="btn-bulk-god">${iconHtml('wand-sparkles', 15)} เสกคนที่ติ๊ก</button>
+          <button class="btn-violet" style="padding:7px 14px; font-size:0.8rem;" id="btn-bulk-backpack">${iconHtml('gift', 15)} เสกเข้ากระเป๋า</button>
         </div>
       </div>
 
@@ -262,6 +264,7 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
           <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
             <button class="btn-arcane" style="padding:4px 8px; font-size:0.72rem;" data-score-one="${escapeAttr(s.id)}">คะแนน</button>
             <button class="btn-gold" style="padding:4px 8px; font-size:0.72rem;" data-god-one="${escapeAttr(s.id)}" data-name="${escapeAttr(s.full_name)}">เสก</button>
+            <button class="btn-violet" style="padding:4px 8px; font-size:0.72rem;" data-gift-one="${escapeAttr(s.id)}">ของขวัญ</button>
             <button class="btn-violet" style="padding:4px 8px; font-size:0.72rem;" data-title-one="${escapeAttr(s.id)}" data-name="${escapeAttr(s.full_name)}">ฉายา</button>
             <button class="btn-ghost" style="padding:4px 8px; font-size:0.72rem;" data-log-one="${escapeAttr(s.id)}" data-name="${escapeAttr(s.full_name)}">ประวัติ</button>
           </div>
@@ -277,6 +280,12 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
     });
     tbody.querySelectorAll('[data-god-one]').forEach((b) => {
       b.onclick = () => openGodModeModal([b.dataset.godOne], b.dataset.name, reloadAdmin);
+    });
+    tbody.querySelectorAll('[data-gift-one]').forEach((b) => {
+      b.onclick = () => openGrantBackpackGiftModal({
+        students: bundle.students,
+        preselectedIds: [b.dataset.giftOne]
+      });
     });
     tbody.querySelectorAll('[data-title-one]').forEach((b) => {
       b.onclick = async () => {
@@ -312,6 +321,13 @@ export function renderAdminStudentsTab(containerEl, bundle, reloadAdmin) {
     const ids = [...containerEl.querySelectorAll('.chk-stu:checked')].map((c) => c.value);
     if (ids.length === 0) return Swal.fire('แจ้งเตือน', 'กรุณาติ๊กเลือกนักเรียนก่อนครับ', 'warning');
     openGodModeModal(ids, `กลุ่มที่เลือก (${ids.length} คน)`, reloadAdmin);
+  };
+  document.getElementById('btn-bulk-backpack').onclick = () => {
+    const ids = [...containerEl.querySelectorAll('.chk-stu:checked')].map((c) => c.value);
+    openGrantBackpackGiftModal({
+      students: bundle.students,
+      preselectedIds: ids.length > 0 ? ids : null
+    });
   };
 }
 

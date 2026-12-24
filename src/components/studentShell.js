@@ -15,7 +15,7 @@ import { renderStudentFinanceTab } from './student/studentFinanceTab.js';
 import { renderStudentInvestTab } from './student/studentInvestTab.js';
 import { renderStudentLuckTab } from './student/studentLuckTab.js';
 import { renderStudentRankTab } from './student/studentRankTab.js';
-import { mountQuickActionFab, checkAndHealNegativeStats } from './student/studentQuickModals.js';
+import { mountQuickActionFab, checkAndHealNegativeStats, refreshQuickFabBadge } from './student/studentQuickModals.js';
 import { renderMathTcgModule } from './tcg/tcgHubView.js';
 import { isSfxMuted, toggleSfxMuted, syncAllSfxButtons, isBgmMuted, toggleBgmMuted, syncAllBgmButtons, setBgmTrack } from '../lib/soundFx.js';
 import { maybeShowRealWorldOnboarding } from './student/onboardingGuide.js';
@@ -218,6 +218,7 @@ export async function renderStudentShell(rootEl, profile, onLogout) {
         if (!payload.new) return;
         notifList.unshift(payload.new);
         syncNotifBadge();
+        refreshQuickFabBadge();
         showArcaneToast({
           title: payload.new.title,
           text: payload.new.body,

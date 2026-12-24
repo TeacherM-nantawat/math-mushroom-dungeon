@@ -432,3 +432,32 @@ export async function getMyAcademicArchives() {
   if (error) throw new Error(error.message);
   return data?.archives || [];
 }
+
+// --- V1.1.0: แคมเปญเช็คอิน 7 วัน & กระเป๋าเก็บของ (บนปุ่มลอยรูปดาว) ---
+export async function getStudentFabState() {
+  const { data, error } = await supabase.rpc('rpc_get_student_fab_state');
+  if (error) return { enabled: false, active_campaign: null, backpack_items: [], mw_items: [], badge_count: 0 };
+  if (data?.status !== 'success') return { enabled: false, active_campaign: null, backpack_items: [], mw_items: [], badge_count: 0 };
+  return data;
+}
+
+export async function claimCampaignCheckin(campaignId) {
+  const { data, error } = await supabase.rpc('rpc_claim_campaign_checkin', { p_campaign_id: campaignId });
+  if (error) throw new Error(error.message);
+  if (data?.status !== 'success') throw new Error(data?.message || 'ไม่สามารถรับรางวัลเช็คอินได้');
+  return data;
+}
+
+export async function openBackpackPacks(qty = 1) {
+  const { data, error } = await supabase.rpc('rpc_backpack_open_pack', { p_qty: Number(qty) || 1 });
+  if (error) throw new Error(error.message);
+  if (data?.status !== 'success') throw new Error(data?.message || 'เปิดซองไม่สำเร็จ');
+  return data;
+}
+
+export async function openBackpackGift(backpackId) {
+  const { data, error } = await supabase.rpc('rpc_backpack_open_gift', { p_backpack_id: backpackId });
+  if (error) throw new Error(error.message);
+  if (data?.status !== 'success') throw new Error(data?.message || 'เปิดกล่องไม่สำเร็จ');
+  return data;
+}

@@ -14,6 +14,7 @@ import {
   renderAdminWeeklyTab, renderAdminProgressTab
 } from './admin/adminClassroomTabs.js';
 import { renderAdminTcgTab } from './admin/adminTcgTab.js';
+import { renderAdminCampaignsAndGiftTab } from './admin/adminEventGiftTab.js';
 import { escapeHtml, escapeAttr } from '../lib/sanitize.js';
 import { withLoader } from '../lib/uiHelpers.js';
 import { showArcaneToast } from '../lib/toastUtils.js';
@@ -49,6 +50,7 @@ const ADMIN_MENU_GROUPS = [
       { id: 'bank', icon: 'landmark', label: 'ธนาคารกลาง', badgeKey: 'loan' },
       { id: 'market', icon: 'trending-up', label: 'ตลาดหุ้น 8 ตัว & ข่าว' },
       { id: 'lotto', icon: 'ticket', label: 'กองสลากห้องเรียน' },
+      { id: 'events', icon: 'gift', label: 'แคมเปญ & ของขวัญ', gold: true },
       { id: 'weekly', icon: 'calendar-clock', label: 'สรุปรายสัปดาห์' }
     ]
   },
@@ -330,6 +332,7 @@ export async function renderAdminShell(rootEl, profile, onLogout) {
     else if (tabName === 'bank') renderAdminBankTab(tabBody, bundle, reloadAdmin);
     else if (tabName === 'market') renderAdminMarketTab(tabBody, bundle, reloadAdmin);
     else if (tabName === 'lotto') renderAdminLottoTab(tabBody, bundle, reloadAdmin);
+    else if (tabName === 'events') renderAdminCampaignsAndGiftTab(tabBody, bundle, reloadAdmin);
     else if (tabName === 'weekly') renderAdminWeeklyTab(tabBody, bundle, reloadAdmin);
     else if (tabName === 'progress') renderAdminProgressTab(tabBody, bundle);
     else if (tabName === 'registrations') renderRegistrationsTab(tabBody);

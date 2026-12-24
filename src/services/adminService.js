@@ -560,3 +560,65 @@ export async function adminUpdateAcademicScore({
   );
   return { status: 'success', message: 'บันทึกคะแนนและเกรดเรียบร้อยแล้ว' };
 }
+
+// --- V1.1.0: สวิตช์ระบบ / แคมเปญเช็คอิน 7 วัน / เสกของเข้ากระเป๋านักเรียน ---
+export async function adminGetV11Bundle() {
+  const { data, error } = await supabase.rpc('rpc_admin_get_v1_1_bundle');
+  if (error) throw new Error(error.message);
+  if (data?.status !== 'success') throw new Error(data?.message || 'โหลดข้อมูลแคมเปญไม่สำเร็จ');
+  return data;
+}
+
+export async function adminSetV11Mode(mode) {
+  const { data, error } = await supabase.rpc('rpc_admin_set_v1_1_mode', { p_mode: mode });
+  if (error) throw new Error(error.message);
+  if (data?.status !== 'success') throw new Error(data?.message || 'เปลี่ยนโหมดไม่สำเร็จ');
+  await adminLogAction('SET_V1_1_MODE', mode, `เปลี่ยนสถานะระบบ V 1.1.0 เป็น ${mode}`);
+  return data;
+}
+
+export async function adminSaveCampaign(payload) {
+  const { data, error } = await supabase.rpc('rpc_admin_save_campaign', {
+    p_id: payload.id || null,
+    p_title: payload.title,
+    p_subtitle: payload.subtitle || '',
+    p_theme_key: payload.theme_key || 'launch',
+    p_start_at: new Date(payload.start_at).toISOString(),
+    p_end_at: new Date(payload.end_at).toISOString(),
+    p_is_active: Boolean(payload.is_active),
+    p_rewards: payload.rewards || []
+  });
+  if (error) throw new Error(error.message);
+  if (data?.status !== 'success') throw new Error(data?.message || 'บันทึกแคมเปญไม่สำเร็จ');
+  await adminLogAction('SAVE_CHECKIN_CAMPAIGN', payload.title, `บันทึกแคมเปญเช็คอิน 7 วัน (${payload.is_active ? 'เปิด' : 'ปิด'})`);
+  return data;
+}
+
+export async function adminDeleteCampaign(id, title = '') {
+  const { data, error } = await supabase.rpc('rpc_admin_delete_campaign', { p_id: id });
+  if (error) throw new Error(error.message);
+  if (data?.status !== 'success') throw new Error(data?.message || 'ลบแคมเปญไม่สำเร็จ');
+  await adminLogAction('DELETE_CHECKIN_CAMPAIGN', title || String(id), 'ลบแคมเปญเช็คอิน 7 วัน');
+  return data;
+}
+
+export async function adminGrantBackpackGift({ userIds, grantType, packQty, giftTitle, giftMessage, giftPayload }) {
+  const { data, error } = await supabase.rpc('rpc_admin_grant_backpack_gift', {
+    p_user_ids: userIds,
+    p_grant_type: grantType,
+    p_pack_qty: Number(packQty) || 1,
+    p_gift_title: giftTitle || 'ของขวัญจากคุณครู',
+    p_gift_message: giftMessage || '',
+    p_gift_payload: giftPayload || {}
+  });
+  if (error) throw new Error(error.message);
+  if (data?.status !== 'success') throw new Error(data?.message || 'ส่งของเข้ากระเป๋าไม่สำเร็จ');
+  await adminLogAction(
+    'GRANT_BACKPACK_GIFT',
+    `${userIds.length} คน`,
+    grantType === 'standard_pack'
+      ? `เสกซองการ์ดมาตรฐาน ×${packQty} ซองเข้ากระเป๋า (${giftMessage || '-'})`
+      : `เสกกล่องของขวัญ "${giftTitle}" เข้ากระเป๋า`
+  );
+  return data;
+}

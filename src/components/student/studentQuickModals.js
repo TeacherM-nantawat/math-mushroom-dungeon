@@ -6,6 +6,7 @@ import { prepareUploadPayload } from '../../lib/imageUtils.js';
 import { escapeHtml } from '../../lib/sanitize.js';
 import { playSfx } from '../../lib/soundFx.js';
 import { openRealWorldTourModal } from './onboardingGuide.js';
+import { openEventCheckinModal, openBackpackModal } from './studentEventAndBackpackModals.js';
 import {
   performDailyCheckin,
   getShopBundle,
@@ -14,12 +15,102 @@ import {
   buyStudentManual,
   getSpecialSubmissions,
   submitAssignmentToDriveAndDb,
-  healNegativeStats
+  healNegativeStats,
+  getStudentFabState
 } from '../../services/rpgService.js';
+
+let lastFabContext = null;
+let lastFabState = null;
+
+export async function refreshQuickFabBadge() {
+  if (!lastFabContext) return;
+  const drawer = document.getElementById('quick-fab-drawer');
+  const toggleBtn = document.getElementById('quick-fab-toggle');
+  if (!drawer || !toggleBtn) return;
+
+  try {
+    const st = await getStudentFabState();
+    lastFabState = st;
+    if (!document.body.contains(drawer)) return;
+
+    drawer.querySelectorAll('[data-v11-fab="1"]').forEach((el) => el.remove());
+
+    const mainBadgeEl = document.getElementById('quick-fab-main-badge');
+    if (!st?.enabled) {
+      if (mainBadgeEl) mainBadgeEl.style.display = 'none';
+      return;
+    }
+
+    const totalItems = Number(st.pack_count || 0) + Number(st.gift_count || 0);
+    const badgeCount = Number(st.badge_count || 0);
+
+    if (mainBadgeEl) {
+      mainBadgeEl.style.display = badgeCount > 0 ? 'inline-flex' : 'none';
+      mainBadgeEl.textContent = badgeCount > 99 ? '99+' : String(badgeCount);
+    }
+
+    // ปุ่มกระเป๋าเก็บของ (แสดงบนปุ่มดาวเมื่อเปิด V1.1.0)
+    const bpBtn = document.createElement('button');
+    bpBtn.className = 'quick-fab-item fab-color-shop';
+    bpBtn.dataset.qact = 'backpack';
+    bpBtn.dataset.v11Fab = '1';
+    bpBtn.dataset.label = totalItems > 0 ? `กระเป๋าเก็บของ (${totalItems})` : 'กระเป๋าเก็บของ';
+    bpBtn.setAttribute('aria-label', 'กระเป๋าเก็บของ');
+    bpBtn.innerHTML = `
+      ${iconHtml('package', 20)}
+      ${totalItems > 0 ? `<span class="quick-fab-item-badge font-num">${totalItems > 99 ? '99+' : totalItems}</span>` : ''}
+    `;
+    drawer.prepend(bpBtn);
+
+    // ปุ่มเช็คอินกิจกรรม 7 วัน (แสดงเฉพาะช่วงมีแคมเปญเปิดรับ — หมดเขตแล้วซ่อนอัตโนมัติ)
+    if (st.active_campaign) {
+      const evBtn = document.createElement('button');
+      evBtn.className = 'quick-fab-item fab-color-special';
+      evBtn.dataset.qact = 'event-checkin';
+      evBtn.dataset.v11Fab = '1';
+      evBtn.dataset.label = st.can_claim_today
+        ? `${st.active_campaign.title} (รับวันนี้!)`
+        : `${st.active_campaign.title} (${st.active_campaign.days_claimed}/7)`;
+      evBtn.setAttribute('aria-label', 'เช็คอินกิจกรรม 7 วัน');
+      evBtn.innerHTML = `
+        ${iconHtml('gift', 20)}
+        ${st.can_claim_today ? `<span class="quick-fab-item-badge is-dot">!</span>` : ''}
+      `;
+      drawer.prepend(evBtn);
+    }
+
+    refreshIcons();
+
+    drawer.querySelectorAll('[data-v11-fab="1"]').forEach((btn) => {
+      btn.onclick = () => {
+        drawer.classList.remove('open');
+        toggleBtn.classList.remove('is-open');
+        if (btn.dataset.qact === 'event-checkin') {
+          openEventCheckinModal({
+            fabState: lastFabState,
+            onReload: lastFabContext.onReload,
+            onRefreshFab: refreshQuickFabBadge,
+            onCelebrate: launchCheckinCelebration
+          });
+        } else if (btn.dataset.qact === 'backpack') {
+          openBackpackModal({
+            onReload: lastFabContext.onReload,
+            onRefreshFab: refreshQuickFabBadge,
+            onCelebrate: launchCheckinCelebration
+          });
+        }
+      };
+    });
+  } catch (e) {
+    // คงปุ่ม V1.0.0 ไว้หากโหลดสถานะไม่สำเร็จ
+  }
+}
 
 export function mountQuickActionFab({ profile, rpg, checkin, onReload }) {
   const existing = document.getElementById('quick-fab-root');
   if (existing) existing.remove();
+
+  lastFabContext = { profile, rpg, checkin, onReload };
 
   const wrap = document.createElement('div');
   wrap.id = 'quick-fab-root';
@@ -32,6 +123,7 @@ export function mountQuickActionFab({ profile, rpg, checkin, onReload }) {
     </div>
     <button id="quick-fab-toggle" class="quick-fab-main" title="เมนูด่วน">
       ${iconHtml('sparkles', 22)}
+      <span id="quick-fab-main-badge" class="quick-fab-main-badge font-num" style="display:none;">0</span>
     </button>
   `;
   document.body.appendChild(wrap);
@@ -54,6 +146,8 @@ export function mountQuickActionFab({ profile, rpg, checkin, onReload }) {
       if (act === 'install') promptAddToHomeScreen();
     };
   });
+
+  refreshQuickFabBadge();
 }
 
 // 1. ระบบตรวจสอบสถานะติดลบอัตโนมัติ
